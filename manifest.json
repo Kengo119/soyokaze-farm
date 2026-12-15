@@ -1,0 +1,9 @@
+{
+  "name": "そよかぜ牧場 - スマホ牧場ゲーム",
+  "short_name": "そよかぜ牧場",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#5c9e47",
+  "theme_color": "#6b4423"
+}

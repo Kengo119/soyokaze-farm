@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#6b4423" />
+  <link rel="manifest" href="manifest.json" />
+  <title>そよかぜ牧場 - スマホ牧場ゲーム</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top HUD -->
+    <header id="hud">
+      <div class="hud-left">
+        <div class="hud-badge date-badge">
+          <span id="weatherIcon" aria-label="天気">☀️</span>
+          <span id="dateText">1年目 はる 1日</span>
+        </div>
+        <div class="stamina-wrap" title="体力">
+          <span class="stamina-icon">❤️</span>
+          <div class="stamina-bar">
+            <div id="staminaFill" class="stamina-fill"></div>
+          </div>
+          <span id="staminaText" class="stamina-num">100</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-badge gold-badge">
+          <span>🪙</span>
+          <span id="goldText">300</span>
+          <span class="unit">G</span>
+        </div>
+        <button id="muteBtn" class="icon-btn" type="button" aria-label="音のオンオフ">🔊</button>
+        <button id="helpBtn" class="icon-btn" type="button" aria-label="あそびかた">❓</button>
+      </div>
+    </header>
+
+    <!-- Main Game Canvas -->
+    <main id="stage">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Context Prompt Pill -->
+      <div id="contextPrompt" class="context-prompt hidden"></div>
+
+      <!-- Toast Message -->
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- Touch Controls Overlay -->
+      <div id="touchLayer">
+        <!-- Virtual Joystick (Bottom Left) -->
+        <div id="joystickZone" class="joystick-zone" aria-label="移動パッド">
+          <div id="joystickBase" class="joystick-base">
+            <div class="joy-arrow up">▲</div>
+            <div class="joy-arrow down">▼</div>
+            <div class="joy-arrow left">◀</div>
+            <div class="joy-arrow right">▶</div>
+            <div id="joystickKnob" class="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- Action Button (Bottom Right) -->
+        <div class="action-zone">
+          <button id="actionBtn" class="action-btn" type="button">
+            <span id="actionIcon" class="action-icon">⛏️</span>
+            <span id="actionLabel" class="action-label">つかう</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Toolbelt Hotbar -->
+    <nav id="hotbar" aria-label="どうぐ">
+      <button class="slot active" data-tool="hoe" type="button">
+        <span class="slot-icon">⛏️</span>
+        <span class="slot-name">クワ</span>
+      </button>
+      <button class="slot" data-tool="water" type="button">
+        <span class="slot-icon">🚿</span>
+        <span class="slot-name">じょうろ</span>
+        <div class="water-meter"><div id="waterFill" class="water-fill"></div></div>
+      </button>
+      <button class="slot" data-tool="seed" type="button">
+        <span id="seedSlotIcon" class="slot-icon">🌱</span>
+        <span id="seedSlotName" class="slot-name">カブの種</span>
+        <span id="seedSlotCount" class="slot-badge">5</span>
+      </button>
+      <button class="slot" data-tool="hand" type="button">
+        <span class="slot-icon">🧺</span>
+        <span class="slot-name">しゅうかく</span>
+      </button>
+      <button class="slot" id="bagBtn" data-tool="bag" type="button">
+        <span class="slot-icon">🎒</span>
+        <span class="slot-name">リュック</span>
+        <span id="bagCountBadge" class="slot-badge hidden">0</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Seed Picker Popup -->
+  <div id="seedPickerModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🌱 まく種をえらぶ</h2>
+        <button class="close-btn" data-close="seedPickerModal" type="button">✕</button>
+      </div>
+      <div id="seedPickerList" class="modal-body list-grid"></div>
+    </div>
+  </div>
+
+  <!-- Shop Modal -->
+  <div id="shopModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🏪 たね屋さん</h2>
+        <button class="close-btn" data-close="shopModal" type="button">✕</button>
+      </div>
+      <div class="modal-subbar">
+        <span>所持金: <strong id="shopGoldText">300 G</strong></span>
+      </div>
+      <div id="shopList" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Bag Modal -->
+  <div id="bagModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🎒 リュック</h2>
+        <button class="close-btn" data-close="bagModal" type="button">✕</button>
+      </div>
+      <div class="modal-subbar">
+        <span>本日の出荷予定: <strong id="pendingShipText">0 G</strong></span>
+      </div>
+      <div id="bagList" class="modal-body list-stack"></div>
+      <div class="modal-footer">
+        <button id="shipAllBtn" class="primary-btn hidden" type="button">📦 すべて出荷箱へ入れる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sleep Confirmation / Day Summary Modal -->
+  <div id="summaryModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card summary-card">
+      <div class="modal-header">
+        <h2 id="summaryTitle">🌙 おやすみなさい</h2>
+      </div>
+      <div id="summaryBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="nextDayBtn" class="primary-btn" type="button">☀️ あさへすすむ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Settings Modal -->
+  <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📖 あそびかた</h2>
+        <button class="close-btn" data-close="helpModal" type="button">✕</button>
+      </div>
+      <div class="modal-body help-content">
+        <p><strong>そよかぜ牧場</strong>へようこそ！</p>
+        <ul>
+          <li><strong>移動：</strong>左下のパッドをスライド、または地面をタップして移動できます。</li>
+          <li><strong>畑仕事：</strong>下の道具を選んで右下の<strong>「つかう」</strong>ボタン（または目の前のマスをタップ）！</li>
+          <li><strong>育てる流れ：</strong>①クワで耕す → ②種をまく → ③じょうろで水やり → ④育ったら収穫！</li>
+          <li><strong>出荷：</strong>収穫した作物は自宅横の<strong>出荷箱</strong>に入れると、寝たときにお金になります。</li>
+          <li><strong>水くみ：</strong>じょうろが空になったら<strong>井戸</strong>や<strong>池</strong>の前で使おう。</li>
+          <li><strong>種を買う：</strong>赤い屋根の<strong>たね屋さん</strong>の前で「つかう」を押すと種が買えます。</li>
+          <li><strong>寝る：</strong>自宅のドアの前で「つかう」を押すと翌日へ進み、体力が全回復します。</li>
+        </ul>
+        <p class="pc-note">※PCでは矢印キー/WASDで移動、Space/Enterで決定、1〜4で道具切替ができます。</p>
+        <div class="danger-zone">
+          <button id="resetSaveBtn" class="danger-btn" type="button">セーブデータを初期化</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day Transition Curtain -->
+  <div id="fadeCurtain" class="fade-curtain"></div>
+
+  <script src="js/sound.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
