@@ -380,6 +380,42 @@ window.Sprites = (function () {
       ctx.fillRect(6, 3, 4, 8);
       ctx.fillStyle = '#fde047';
       ctx.fillRect(7, 3, 2, 7);
+    } else if (cropId === 'tomato') {
+      // Lush tomato vine
+      ctx.fillStyle = '#267330';
+      ctx.fillRect(3, 3, 10, 10);
+      ctx.fillStyle = '#4cb34c';
+      ctx.fillRect(4, 2, 8, 7);
+      // Plump glossy red tomatoes
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(3, 7, 4, 4);
+      ctx.fillRect(9, 8, 4, 4);
+      ctx.fillRect(6, 4, 4, 4);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(4, 8, 1, 1);
+      ctx.fillRect(10, 9, 1, 1);
+      ctx.fillRect(7, 5, 1, 1);
+    } else if (cropId === 'melon') {
+      // Spreading vine leaves
+      ctx.fillStyle = '#2d7a36';
+      ctx.fillRect(2, 9, 12, 5);
+      ctx.fillStyle = '#52b84e';
+      ctx.fillRect(1, 10, 4, 3);
+      ctx.fillRect(11, 10, 4, 3);
+      // Premium netted green melon
+      ctx.fillStyle = '#65a30d';
+      ctx.fillRect(4, 4, 8, 9);
+      ctx.fillRect(3, 5, 10, 7);
+      ctx.fillStyle = '#a3e635';
+      ctx.fillRect(5, 5, 6, 7);
+      // Netting highlight & T-stem
+      ctx.fillStyle = '#ecfccb';
+      ctx.fillRect(6, 6, 1, 5);
+      ctx.fillRect(9, 6, 1, 5);
+      ctx.fillRect(5, 8, 6, 1);
+      ctx.fillStyle = '#4d7c0f';
+      ctx.fillRect(7, 2, 2, 3);
+      ctx.fillRect(5, 2, 6, 1);
     }
     return c;
   }
@@ -479,7 +515,7 @@ window.Sprites = (function () {
     }
   };
 
-  ['turnip', 'potato', 'strawberry', 'corn'].forEach(id => {
+  ['turnip', 'potato', 'strawberry', 'corn', 'tomato', 'melon'].forEach(id => {
     lib.crops[id] = [0, 1, 2, 3].map(st => createCropSprite(id, st));
   });
 

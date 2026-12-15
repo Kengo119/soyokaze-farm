@@ -142,6 +142,96 @@ html, body {
   transform: scale(0.92);
 }
 
+.shop-hud-btn {
+  background: linear-gradient(180deg, #f59e0b, #d97706);
+  border-color: #fde68a;
+}
+
+.gold-badge.pulse {
+  animation: goldPop 0.32s ease;
+}
+@keyframes goldPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+/* --- Shop Tabs & Quality Badges --- */
+.shop-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shop-tip {
+  font-size: 11px;
+  color: #8a5620;
+  font-weight: 700;
+}
+
+.shop-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 6px 10px 0;
+  background: #e9d7b3;
+  border-bottom: 2px solid var(--cream-border);
+}
+
+.shop-tab {
+  border: 2px solid transparent;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  padding: 7px 4px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.42);
+  color: #6b4e35;
+  cursor: pointer;
+}
+.shop-tab.active {
+  background: var(--cream);
+  color: var(--text-dark);
+  border-color: var(--cream-border);
+}
+
+.quality-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.q-1 {
+  background: #e5e7eb;
+  color: #4b5563;
+}
+.q-2 {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+.q-3 {
+  background: linear-gradient(90deg, #fef08a, #fde047);
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+.sell-btn {
+  background: linear-gradient(180deg, #f59e0b, #d97706);
+  box-shadow: 0 2px 0 #9a3412;
+}
+.upgrade-done {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f8537;
+  padding: 6px 8px;
+  background: #dcfce7;
+  border-radius: 8px;
+}
+
 /* --- Main Stage --- */
 #stage {
   position: relative;

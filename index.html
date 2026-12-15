@@ -29,11 +29,12 @@
       </div>
 
       <div class="hud-right">
-        <div class="hud-badge gold-badge">
+        <div id="goldBadge" class="hud-badge gold-badge">
           <span>🪙</span>
           <span id="goldText">300</span>
           <span class="unit">G</span>
         </div>
+        <button id="shopHudBtn" class="icon-btn shop-hud-btn" type="button" aria-label="ショップを開く" title="ショップ">🏪</button>
         <button id="muteBtn" class="icon-btn" type="button" aria-label="音のオンオフ">🔊</button>
         <button id="helpBtn" class="icon-btn" type="button" aria-label="あそびかた">❓</button>
       </div>
@@ -88,9 +89,10 @@
         <span id="seedSlotName" class="slot-name">カブの種</span>
         <span id="seedSlotCount" class="slot-badge">5</span>
       </button>
-      <button class="slot" data-tool="hand" type="button">
-        <span class="slot-icon">🧺</span>
-        <span class="slot-name">しゅうかく</span>
+      <button class="slot" data-tool="fertilizer" type="button">
+        <span class="slot-icon">✨</span>
+        <span class="slot-name">ひりょう</span>
+        <span id="fertSlotCount" class="slot-badge">3</span>
       </button>
       <button class="slot" id="bagBtn" data-tool="bag" type="button">
         <span class="slot-icon">🎒</span>
@@ -115,11 +117,17 @@
   <div id="shopModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>🏪 たね屋さん</h2>
+        <h2>🏪 牧場ショップ</h2>
         <button class="close-btn" data-close="shopModal" type="button">✕</button>
       </div>
-      <div class="modal-subbar">
+      <div class="modal-subbar shop-subbar">
         <span>所持金: <strong id="shopGoldText">300 G</strong></span>
+        <span class="shop-tip">出荷箱は +10% ボーナス！</span>
+      </div>
+      <div class="shop-tabs" role="tablist">
+        <button class="shop-tab active" data-shop-tab="seeds" type="button">🌱 たね</button>
+        <button class="shop-tab" data-shop-tab="items" type="button">✨ 肥料・強化</button>
+        <button class="shop-tab" data-shop-tab="sell" type="button">💰 売る</button>
       </div>
       <div id="shopList" class="modal-body list-stack"></div>
     </div>
@@ -167,10 +175,10 @@
         <ul>
           <li><strong>移動：</strong>左下のパッドをスライド、または地面をタップして移動できます。</li>
           <li><strong>畑仕事：</strong>下の道具を選んで右下の<strong>「つかう」</strong>ボタン（または目の前のマスをタップ）！</li>
-          <li><strong>育てる流れ：</strong>①クワで耕す → ②種をまく → ③じょうろで水やり → ④育ったら収穫！</li>
-          <li><strong>出荷：</strong>収穫した作物は自宅横の<strong>出荷箱</strong>に入れると、寝たときにお金になります。</li>
-          <li><strong>水くみ：</strong>じょうろが空になったら<strong>井戸</strong>や<strong>池</strong>の前で使おう。</li>
-          <li><strong>種を買う：</strong>赤い屋根の<strong>たね屋さん</strong>の前で「つかう」を押すと種が買えます。</li>
+          <li><strong>育てる流れ：</strong>①クワで耕す → ②種をまく → ③じょうろで水やり → ④育ったら収穫！（どの道具でも収穫できます）</li>
+          <li><strong>作物の出来栄え（★1〜★3）：</strong><strong>✨ひりょう</strong>をまいたり毎日水やりすると、価値の高い<strong>上物(×1.5)</strong>や<strong>極上(×2.2)</strong>が採れます！</li>
+          <li><strong>お金（G）を稼ぐ：</strong>収穫した作物は<strong>🏪ショップの「売る」</strong>で即換金するか、自宅横の<strong>出荷箱</strong>に入れると <strong>+10% ボーナス</strong>で翌日お金になります。</li>
+          <li><strong>ショップ活用：</strong>右上の<strong>🏪ボタン</strong>（またはマップ上のたね屋さん）から、新しい種・ひりょう・道具の強化を購入できます。</li>
           <li><strong>寝る：</strong>自宅のドアの前で「つかう」を押すと翌日へ進み、体力が全回復します。</li>
         </ul>
         <p class="pc-note">※PCでは矢印キー/WASDで移動、Space/Enterで決定、1〜4で道具切替ができます。</p>

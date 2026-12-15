@@ -6,8 +6,19 @@
   const MAP_W = 18;
   const MAP_H = 14;
   const MAX_STAMINA = 100;
-  const MAX_WATER = 12;
   const SEASONS = ['はる', 'なつ', 'あき', 'ふゆ'];
+
+  const QUALITIES = {
+    1: { stars: '★1', label: 'ふつう', mult: 1.0, color: '#fff8e7' },
+    2: { stars: '★2', label: '上物', mult: 1.5, color: '#93c5fd' },
+    3: { stars: '★3', label: '極上', mult: 2.2, color: '#fde047' }
+  };
+
+  const FERTILIZER_PRICE = 30;
+  const UPGRADES = {
+    water: { name: '銅のじょうろ', price: 250, desc: '水容量 12→24、体力消費 2→1' },
+    hoe: { name: '銅のクワ', price: 300, desc: '体力消費 3→1、作物の出来栄えUP！' }
+  };
 
   const CROPS = {
     turnip: {
@@ -30,31 +41,69 @@
       regrow: 0,
       desc: '4日で育つホクホク芋'
     },
+    tomato: {
+      id: 'tomato',
+      name: 'トマト',
+      seedName: 'トマトの種',
+      seedPrice: 70,
+      sellPrice: 165,
+      days: 4,
+      regrow: 2,
+      desc: '収穫後も2日ごとに実る！'
+    },
     strawberry: {
       id: 'strawberry',
       name: 'イチゴ',
       seedName: 'イチゴの種',
       seedPrice: 80,
-      sellPrice: 180,
+      sellPrice: 190,
       days: 5,
       regrow: 3,
-      desc: '収穫後も3日ごとに実る！'
+      desc: '甘くて人気！3日ごとに実る'
     },
     corn: {
       id: 'corn',
       name: 'トウモロコシ',
       seedName: 'トウモロコシの種',
       seedPrice: 100,
-      sellPrice: 300,
+      sellPrice: 310,
       days: 6,
       regrow: 0,
       desc: '高く売れる黄金の恵み'
+    },
+    melon: {
+      id: 'melon',
+      name: 'メロン',
+      seedName: 'メロンの種',
+      seedPrice: 180,
+      sellPrice: 520,
+      days: 6,
+      regrow: 0,
+      desc: '極上(★3)なら1,144Gの高級品！'
     }
   };
   const CROP_IDS = Object.keys(CROPS);
 
-  // Tile types:
-  // 'grass', 'path', 'water', 'fence', 'tree', 'house', 'door', 'bin', 'shop', 'well'
+  function getCropValue(cropId, quality = 1, isShippingBin = false) {
+    const base = CROPS[cropId] ? CROPS[cropId].sellPrice : 50;
+    const mult = (QUALITIES[quality] || QUALITIES[1]).mult;
+    let val = Math.round(base * mult);
+    if (isShippingBin) val = Math.round(val * 1.1); // +10% shipping bin bonus
+    return val;
+  }
+
+  function makeItemKey(cropId, quality) {
+    return `${cropId}_${quality}`;
+  }
+
+  function parseItemKey(key) {
+    const parts = key.split('_');
+    const cropId = parts[0];
+    const quality = Number(parts[1]) || 1;
+    return { cropId, quality };
+  }
+
+  // --- Static Map ---
   const staticMap = [];
   const grassVariants = [];
 
@@ -64,7 +113,6 @@
       grassVariants[y] = [];
       for (let x = 0; x < MAP_W; x++) {
         grassVariants[y][x] = (x * 7 + y * 13) % 3;
-        // Perimeter border
         if (y === 0 || y === MAP_H - 1 || x === 0 || x === MAP_W - 1) {
           staticMap[y][x] = (x + y) % 2 === 0 ? 'tree' : 'fence';
         } else {
@@ -73,35 +121,25 @@
       }
     }
 
-    // Extra decorative trees in corners
     const extraTrees = [[1, 1], [16, 1], [16, 2], [1, 12], [16, 12]];
     extraTrees.forEach(([x, y]) => { staticMap[y][x] = 'tree'; });
 
-    // House footprint: x=2..4, y=1..3 (door at 3,3)
     for (let y = 1; y <= 3; y++) {
       for (let x = 2; x <= 4; x++) {
         staticMap[y][x] = 'house';
       }
     }
     staticMap[3][3] = 'door';
-
-    // Shipping Bin right next to house
     staticMap[3][5] = 'bin';
-
-    // Seed Shop Stall: x=11..12, y=2
     staticMap[2][11] = 'shop';
     staticMap[2][12] = 'shop';
-
-    // Well
     staticMap[5][14] = 'well';
 
-    // Small Pond
     staticMap[9][14] = 'water';
     staticMap[9][15] = 'water';
     staticMap[10][14] = 'water';
     staticMap[10][15] = 'water';
 
-    // Dirt Paths
     const paths = [
       [3, 4], [4, 4], [5, 4], [6, 4], [7, 4], [8, 4], [9, 4], [10, 4], [11, 4], [12, 4], [13, 4],
       [11, 3], [12, 3],
@@ -126,28 +164,30 @@
   // --- Game State ---
   function createInitialState() {
     const plots = {};
-    // Starter tilled 3x2 patch with 2 growing turnips so the farm immediately feels alive
     for (let y = 6; y <= 7; y++) {
       for (let x = 5; x <= 7; x++) {
-        plots[`${x},${y}`] = { tilled: true, watered: false, crop: null };
+        plots[`${x},${y}`] = { tilled: true, watered: false, fertilized: false, crop: null };
       }
     }
-    plots['5,6'].crop = { id: 'turnip', age: 1 };
-    plots['6,6'].crop = { id: 'turnip', age: 2 }; // Ready to harvest right away!
+    plots['5,6'].crop = { id: 'turnip', age: 1, carePoints: 15 };
+    plots['6,6'].fertilized = true;
+    plots['6,6'].crop = { id: 'turnip', age: 2, carePoints: 30 }; // Ready to harvest with high quality!
 
     return {
       year: 1,
       seasonIndex: 0,
       day: 1,
-      weather: 'sunny', // 'sunny' | 'rainy'
+      weather: 'sunny',
       gold: 300,
       stamina: MAX_STAMINA,
-      water: MAX_WATER,
-      tool: 'hoe', // 'hoe' | 'water' | 'seed' | 'hand'
+      water: 12,
+      tool: 'hoe', // 'hoe' | 'water' | 'seed' | 'fertilizer'
       selectedSeed: 'turnip',
-      seeds: { turnip: 5, potato: 2, strawberry: 0, corn: 0 },
-      bag: { turnip: 0, potato: 0, strawberry: 0, corn: 0 },
-      shippedToday: { turnip: 0, potato: 0, strawberry: 0, corn: 0 },
+      fertilizer: 3,
+      upgrades: { hoeLevel: 1, waterLevel: 1 },
+      seeds: { turnip: 5, potato: 2, tomato: 0, strawberry: 0, corn: 0, melon: 0 },
+      bag: {},          // key: `${cropId}_${quality}` -> count
+      shippedToday: {}, // key: `${cropId}_${quality}` -> count
       plots,
       player: {
         x: 6 * TILE + TILE / 2,
@@ -159,13 +199,42 @@
 
   let state = createInitialState();
 
+  function getMaxWater() {
+    return state.upgrades && state.upgrades.waterLevel >= 2 ? 24 : 12;
+  }
+
+  function migrateItemMap(obj) {
+    const out = {};
+    if (!obj || typeof obj !== 'object') return out;
+    Object.keys(obj).forEach(k => {
+      const qty = Number(obj[k]) || 0;
+      if (qty <= 0) return;
+      if (k.includes('_')) {
+        const { cropId } = parseItemKey(k);
+        if (CROPS[cropId]) out[k] = (out[k] || 0) + qty;
+      } else if (CROPS[k]) {
+        // Migrate old flat bag keys to quality 1
+        const nk = makeItemKey(k, 1);
+        out[nk] = (out[nk] || 0) + qty;
+      }
+    });
+    return out;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed && parsed.plots && parsed.player) {
-        state = Object.assign(createInitialState(), parsed);
+        const init = createInitialState();
+        state = Object.assign(init, parsed);
+        state.upgrades = Object.assign({ hoeLevel: 1, waterLevel: 1 }, parsed.upgrades || {});
+        state.seeds = Object.assign(init.seeds, parsed.seeds || {});
+        if (typeof state.fertilizer !== 'number') state.fertilizer = 3;
+        if (state.tool === 'hand') state.tool = 'hoe';
+        state.bag = migrateItemMap(parsed.bag);
+        state.shippedToday = migrateItemMap(parsed.shippedToday);
       }
     } catch (e) {
       console.warn('Failed to load save:', e);
@@ -197,9 +266,10 @@
 
   const keys = {};
   const joy = { active: false, pointerId: null, dx: 0, dy: 0 };
-  let tapTarget = null; // { x, y, interactTile: { tx, ty } | null }
+  let tapTarget = null;
   let modalOpen = false;
   let isSleeping = false;
+  let currentShopTab = 'seeds';
 
   const particles = [];
   const floatTexts = [];
@@ -213,11 +283,13 @@
   const elDate = document.getElementById('dateText');
   const elWeather = document.getElementById('weatherIcon');
   const elGold = document.getElementById('goldText');
+  const elGoldBadge = document.getElementById('goldBadge');
   const elStaminaFill = document.getElementById('staminaFill');
   const elStaminaText = document.getElementById('staminaText');
   const elWaterFill = document.getElementById('waterFill');
   const elSeedSlotName = document.getElementById('seedSlotName');
   const elSeedSlotCount = document.getElementById('seedSlotCount');
+  const elFertSlotCount = document.getElementById('fertSlotCount');
   const elBagCountBadge = document.getElementById('bagCountBadge');
   const elContextPrompt = document.getElementById('contextPrompt');
   const elToast = document.getElementById('toast');
@@ -233,7 +305,13 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       elToast.classList.add('hidden');
-    }, 1800);
+    }, 2000);
+  }
+
+  function pulseGold() {
+    elGoldBadge.classList.remove('pulse');
+    void elGoldBadge.offsetWidth;
+    elGoldBadge.classList.add('pulse');
   }
 
   function spawnParticles(wx, wy, color, count = 8) {
@@ -254,7 +332,20 @@
   }
 
   function spawnFloatText(wx, wy, text, color = '#fff8e7') {
-    floatTexts.push({ x: wx, y: wy, text, color, life: 1.05 });
+    floatTexts.push({ x: wx, y: wy, text, color, life: 1.2 });
+  }
+
+  // --- Quality Calculation ---
+  function rollHarvestQuality(plot) {
+    let score = Math.random() * 36; // base luck 0..36
+    if (plot.fertilized) score += 46;
+    const care = (plot.crop && plot.crop.carePoints) || 0;
+    score += Math.min(30, care);
+    if (state.upgrades.hoeLevel >= 2) score += 15;
+
+    if (score >= 72) return 3; // ★3 極上
+    if (score >= 38) return 2; // ★2 上物
+    return 1;                  // ★1 ふつう
   }
 
   // --- Facing Tile & Interaction Logic ---
@@ -277,8 +368,8 @@
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return null;
     const t = staticMap[ty][tx];
     if (t === 'door' || t === 'house') return { type: 'sleep', icon: '🛏️', label: 'ねる', hint: '自宅：ねて翌日へすすむ' };
-    if (t === 'bin') return { type: 'bin', icon: '📦', label: 'しゅっか', hint: '出荷箱：収穫した作物を出荷する' };
-    if (t === 'shop') return { type: 'shop', icon: '🏪', label: 'たね屋', hint: 'たね屋さん：種を買う' };
+    if (t === 'bin') return { type: 'bin', icon: '📦', label: 'しゅっか', hint: '出荷箱：+10%ボーナスで出荷する' };
+    if (t === 'shop') return { type: 'shop', icon: '🏪', label: 'ショップ', hint: '牧場ショップ：種・肥料・売却' };
     if (t === 'well' || t === 'water') return { type: 'water_src', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
 
     const plot = state.plots[`${tx},${ty}`];
@@ -313,9 +404,9 @@
     } else if (state.tool === 'seed') {
       elActionIcon.textContent = '🌱';
       elActionLabel.textContent = '種まき';
-    } else {
-      elActionIcon.textContent = '🧺';
-      elActionLabel.textContent = 'しらべる';
+    } else if (state.tool === 'fertilizer') {
+      elActionIcon.textContent = '✨';
+      elActionLabel.textContent = 'ひりょう';
     }
   }
 
@@ -339,7 +430,7 @@
     const wy = ty * TILE + TILE / 2;
     const ctxInfo = getTargetContext(tx, ty);
 
-    // 1. Contextual World Interactions (always prioritized!)
+    // 1. Contextual World Interactions
     if (ctxInfo) {
       if (ctxInfo.type === 'sleep') {
         SoundFX.click();
@@ -348,11 +439,11 @@
       }
       if (ctxInfo.type === 'shop') {
         SoundFX.click();
-        openShopModal();
+        openShopModal('seeds');
         return;
       }
       if (ctxInfo.type === 'water_src') {
-        state.water = MAX_WATER;
+        state.water = getMaxWater();
         SoundFX.refill();
         spawnParticles(wx, wy, '#7dd3fc', 12);
         spawnFloatText(wx, wy - 6, '水がいっぱい！', '#7dd3fc');
@@ -361,8 +452,7 @@
         return;
       }
       if (ctxInfo.type === 'bin') {
-        const totalBag = getBagTotalCount();
-        if (totalBag > 0) {
+        if (getBagTotalCount() > 0) {
           shipAllFromBag(wx, wy);
         } else {
           openBagModal(true);
@@ -373,22 +463,33 @@
         const key = `${tx},${ty}`;
         const plot = state.plots[key];
         const def = CROPS[plot.crop.id];
-        state.bag[def.id] = (state.bag[def.id] || 0) + 1;
+        const quality = rollHarvestQuality(plot);
+        const qInfo = QUALITIES[quality];
+        const val = getCropValue(def.id, quality, false);
+        const itemKey = makeItemKey(def.id, quality);
+
+        state.bag[itemKey] = (state.bag[itemKey] || 0) + 1;
         if (def.regrow > 0) {
           plot.crop.age = def.days - def.regrow;
+          plot.crop.carePoints = 10;
         } else {
           plot.crop = null;
+          plot.fertilized = false; // fertilizer consumed after harvest
         }
+
         SoundFX.harvest();
-        spawnParticles(wx, wy, '#fde047', 12);
-        spawnFloatText(wx, wy - 6, `+1 ${def.name}`, '#fde047');
+        spawnParticles(wx, wy, qInfo.color, quality === 3 ? 18 : 12);
+        spawnFloatText(wx, wy - 6, `${qInfo.stars} ${def.name} (${val}G)`, qInfo.color);
+        if (quality === 3) {
+          showToast(`✨ 極上(★3)の${def.name}が採れた！（価値 ${val}G）`);
+        }
         updateHUD();
         saveState();
         return;
       }
     }
 
-    // 2. Equipped Tool Actions on Farm Field
+    // 2. Equipped Tool Actions
     const key = `${tx},${ty}`;
     const plot = state.plots[key];
 
@@ -399,13 +500,15 @@
         return;
       }
       if (plot && plot.tilled) {
-        showToast('もう耕してあるよ！種をまこう');
+        showToast('もう耕してあるよ！種やひりょうをまこう');
         return;
       }
-      if (!consumeStamina(3)) return;
+      const cost = state.upgrades.hoeLevel >= 2 ? 1 : 3;
+      if (!consumeStamina(cost)) return;
       state.plots[key] = {
         tilled: true,
         watered: state.weather === 'rainy',
+        fertilized: false,
         crop: null
       };
       SoundFX.hoe();
@@ -420,7 +523,7 @@
       const count = state.seeds[seedId] || 0;
       if (count <= 0) {
         SoundFX.error();
-        showToast('種がないよ！たね屋さんで買おう');
+        showToast('種がないよ！右上の🏪ショップで買おう');
         return;
       }
       if (!plot || !plot.tilled) {
@@ -433,7 +536,7 @@
         return;
       }
       state.seeds[seedId]--;
-      plot.crop = { id: seedId, age: 0 };
+      plot.crop = { id: seedId, age: 0, carePoints: 0 };
       SoundFX.seed();
       spawnParticles(wx, wy, '#86efac', 8);
       spawnFloatText(wx, wy - 6, `${CROPS[seedId].name}の種`, '#bbf7d0');
@@ -453,7 +556,8 @@
         showToast('耕した畑に水をあげよう');
         return;
       }
-      if (!consumeStamina(2)) return;
+      const cost = state.upgrades.waterLevel >= 2 ? 1 : 2;
+      if (!consumeStamina(cost)) return;
       state.water = Math.max(0, state.water - 1);
       plot.watered = true;
       SoundFX.water();
@@ -463,35 +567,67 @@
       return;
     }
 
-    // Hand tool inspect
-    if (plot && plot.crop) {
-      const def = CROPS[plot.crop.id];
-      const rem = Math.max(0, def.days - plot.crop.age);
-      showToast(`${def.name}：あと${rem}日で収穫（${plot.watered ? '水やり済' : '水が必要'}）`);
-    } else {
-      showToast('クワで耕して、種をまいてみよう！');
+    if (state.tool === 'fertilizer') {
+      if (state.fertilizer <= 0) {
+        SoundFX.error();
+        showToast('ひりょうがないよ！🏪ショップで買おう');
+        return;
+      }
+      if (!plot || !plot.tilled) {
+        SoundFX.error();
+        showToast('耕した畑にひりょうをまこう！');
+        return;
+      }
+      if (plot.fertilized) {
+        showToast('この土にはもうひりょうが入っているよ✨');
+        return;
+      }
+      state.fertilizer--;
+      plot.fertilized = true;
+      SoundFX.seed();
+      spawnParticles(wx, wy, '#fde047', 12);
+      spawnFloatText(wx, wy - 6, '品質UP✨', '#fde047');
+      updateHUD();
+      saveState();
+      return;
     }
   }
 
+  // --- Inventory & Economy Helpers ---
+  function getSortedItemEntries(mapObj) {
+    const entries = [];
+    Object.keys(mapObj).forEach(k => {
+      const qty = mapObj[k] || 0;
+      if (qty <= 0) return;
+      const { cropId, quality } = parseItemKey(k);
+      if (!CROPS[cropId]) return;
+      entries.push({ key: k, cropId, quality, qty });
+    });
+    // Sort by quality desc, then crop order
+    entries.sort((a, b) => b.quality - a.quality || CROP_IDS.indexOf(a.cropId) - CROP_IDS.indexOf(b.cropId));
+    return entries;
+  }
+
   function getBagTotalCount() {
-    return CROP_IDS.reduce((sum, id) => sum + (state.bag[id] || 0), 0);
+    return Object.values(state.bag).reduce((s, n) => s + (n || 0), 0);
   }
 
   function getPendingShipGold() {
-    return CROP_IDS.reduce((sum, id) => sum + (state.shippedToday[id] || 0) * CROPS[id].sellPrice, 0);
+    return getSortedItemEntries(state.shippedToday).reduce(
+      (sum, e) => sum + e.qty * getCropValue(e.cropId, e.quality, true),
+      0
+    );
   }
 
   function shipAllFromBag(wx, wy) {
+    const entries = getSortedItemEntries(state.bag);
     let shippedCount = 0;
     let estGold = 0;
-    CROP_IDS.forEach(id => {
-      const qty = state.bag[id] || 0;
-      if (qty > 0) {
-        state.shippedToday[id] = (state.shippedToday[id] || 0) + qty;
-        state.bag[id] = 0;
-        shippedCount += qty;
-        estGold += qty * CROPS[id].sellPrice;
-      }
+    entries.forEach(e => {
+      state.shippedToday[e.key] = (state.shippedToday[e.key] || 0) + e.qty;
+      delete state.bag[e.key];
+      shippedCount += e.qty;
+      estGold += e.qty * getCropValue(e.cropId, e.quality, true);
     });
     if (shippedCount > 0) {
       SoundFX.ship();
@@ -499,10 +635,46 @@
         spawnParticles(wx, wy, '#fbbf24', 12);
         spawnFloatText(wx, wy - 8, `出荷 +${estGold}G予定`, '#fde047');
       }
-      showToast(`${shippedCount}個の作物を出荷箱に入れた！（今夜 +${estGold}G）`);
+      showToast(`${shippedCount}個を出荷箱に入れた！（+10%ボーナスで今夜 +${estGold}G）`);
       updateHUD();
       saveState();
     }
+  }
+
+  function sellItemFromBag(itemKey, qtyToSell) {
+    const owned = state.bag[itemKey] || 0;
+    const qty = Math.min(owned, qtyToSell);
+    if (qty <= 0) return;
+    const { cropId, quality } = parseItemKey(itemKey);
+    const earned = qty * getCropValue(cropId, quality, false);
+    state.bag[itemKey] = owned - qty;
+    if (state.bag[itemKey] <= 0) delete state.bag[itemKey];
+    state.gold += earned;
+    SoundFX.coin();
+    pulseGold();
+    showToast(`${QUALITIES[quality].stars}${CROPS[cropId].name}×${qty} を +${earned}G で売却！`);
+    updateHUD();
+    renderShopContent();
+    saveState();
+  }
+
+  function sellAllFromBagInstant() {
+    const entries = getSortedItemEntries(state.bag);
+    if (entries.length === 0) return;
+    let total = 0;
+    let count = 0;
+    entries.forEach(e => {
+      total += e.qty * getCropValue(e.cropId, e.quality, false);
+      count += e.qty;
+      delete state.bag[e.key];
+    });
+    state.gold += total;
+    SoundFX.coin();
+    pulseGold();
+    showToast(`作物${count}個をまとめて +${total}G で売却！`);
+    updateHUD();
+    renderShopContent();
+    saveState();
   }
 
   // --- Sleep & Next Day ---
@@ -512,21 +684,21 @@
     elFadeCurtain.classList.add('active');
 
     setTimeout(() => {
-      // Calculate shipping earnings
+      const entries = getSortedItemEntries(state.shippedToday);
       const shippedRows = [];
       let totalEarned = 0;
-      CROP_IDS.forEach(id => {
-        const qty = state.shippedToday[id] || 0;
-        if (qty > 0) {
-          const val = qty * CROPS[id].sellPrice;
-          totalEarned += val;
-          shippedRows.push({ name: CROPS[id].name, qty, val });
-          state.shippedToday[id] = 0;
-        }
+      entries.forEach(e => {
+        const val = e.qty * getCropValue(e.cropId, e.quality, true);
+        totalEarned += val;
+        shippedRows.push({
+          name: `${QUALITIES[e.quality].stars} ${CROPS[e.cropId].name}`,
+          qty: e.qty,
+          val
+        });
       });
+      state.shippedToday = {};
       state.gold += totalEarned;
 
-      // Advance calendar
       state.day++;
       if (state.day > 15) {
         state.day = 1;
@@ -537,22 +709,20 @@
         }
       }
 
-      // Roll tomorrow's weather (~24% rain)
       state.weather = Math.random() < 0.24 ? 'rainy' : 'sunny';
 
-      // Grow watered crops & reset watered state (or auto-water if rainy)
       Object.keys(state.plots).forEach(k => {
         const p = state.plots[k];
         if (p.crop && p.watered) {
           const def = CROPS[p.crop.id];
           if (p.crop.age < def.days) {
             p.crop.age++;
+            p.crop.carePoints = (p.crop.carePoints || 0) + 10;
           }
         }
         p.watered = state.weather === 'rainy';
       });
 
-      // Restore stamina & place player in front of house door
       state.stamina = MAX_STAMINA;
       state.player.x = 3 * TILE + TILE / 2;
       state.player.y = 4 * TILE + TILE / 2;
@@ -560,6 +730,7 @@
 
       saveState();
       updateHUD();
+      if (totalEarned > 0) pulseGold();
       openSummaryModal(shippedRows, totalEarned);
     }, 380);
   }
@@ -577,7 +748,7 @@
       shippedRows.forEach(r => {
         html += `<div class="summary-row"><span>${r.name} × ${r.qty}</span><strong>+${r.val} G</strong></div>`;
       });
-      html += `<div class="summary-total"><span>出荷の売上</span><span>+${totalEarned} G</span></div>`;
+      html += `<div class="summary-total"><span>出荷売上 (+10%ボーナス込)</span><span>+${totalEarned} G</span></div>`;
     }
 
     const weatherMsg = state.weather === 'rainy'
@@ -627,38 +798,162 @@
     document.getElementById('seedPickerModal').classList.remove('hidden');
   }
 
-  function openShopModal() {
+  function openShopModal(tab = 'seeds') {
     modalOpen = true;
-    renderShopList();
+    currentShopTab = tab;
+    document.querySelectorAll('.shop-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.shopTab === currentShopTab);
+    });
+    renderShopContent();
     document.getElementById('shopModal').classList.remove('hidden');
   }
 
-  function renderShopList() {
-    document.getElementById('shopGoldText').textContent = `${state.gold} G`;
+  function renderShopContent() {
+    document.getElementById('shopGoldText').textContent = `${state.gold.toLocaleString()} G`;
     const list = document.getElementById('shopList');
     list.innerHTML = '';
-    CROP_IDS.forEach(id => {
-      const def = CROPS[id];
-      const owned = state.seeds[id] || 0;
+
+    if (currentShopTab === 'seeds') {
+      CROP_IDS.forEach(id => {
+        const def = CROPS[id];
+        const owned = state.seeds[id] || 0;
+        const maxVal = getCropValue(id, 3, false);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            <img class="item-pixel-icon" src="${Sprites.cropIconUrl(id)}" alt="${def.name}" />
+            <div>
+              <div class="item-title">${def.seedName} <small>(所持:${owned})</small></div>
+              <div class="item-meta">${def.desc}</div>
+              <div class="item-meta">価値: ★1 ${def.sellPrice}G 〜 ★3 ${maxVal}G</div>
+            </div>
+          </div>
+          <div class="item-actions">
+            <button class="mini-btn buy1" type="button" ${state.gold < def.seedPrice ? 'disabled' : ''}>1こ ${def.seedPrice}G</button>
+            <button class="mini-btn buy5" type="button" ${state.gold < def.seedPrice * 5 ? 'disabled' : ''}>5こ</button>
+          </div>
+        `;
+        row.querySelector('.buy1').addEventListener('click', () => buySeed(id, 1));
+        row.querySelector('.buy5').addEventListener('click', () => buySeed(id, 5));
+        list.appendChild(row);
+      });
+      return;
+    }
+
+    if (currentShopTab === 'items') {
+      // Fertilizer
+      const fRow = document.createElement('div');
+      fRow.className = 'item-row';
+      fRow.innerHTML = `
+        <div class="item-info">
+          <div style="font-size:28px;width:34px;text-align:center;">✨</div>
+          <div>
+            <div class="item-title">ひりょう <small>(所持:${state.fertilizer})</small></div>
+            <div class="item-meta">畑にまくと作物の出来栄え(★2〜★3)が大幅UP！</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          <button class="mini-btn buyF1" type="button" ${state.gold < FERTILIZER_PRICE ? 'disabled' : ''}>1こ ${FERTILIZER_PRICE}G</button>
+          <button class="mini-btn buyF5" type="button" ${state.gold < FERTILIZER_PRICE * 5 ? 'disabled' : ''}>5こ</button>
+        </div>
+      `;
+      fRow.querySelector('.buyF1').addEventListener('click', () => buyFertilizer(1));
+      fRow.querySelector('.buyF5').addEventListener('click', () => buyFertilizer(5));
+      list.appendChild(fRow);
+
+      // Watering Can Upgrade
+      const wDone = state.upgrades.waterLevel >= 2;
+      const wRow = document.createElement('div');
+      wRow.className = 'item-row';
+      wRow.innerHTML = `
+        <div class="item-info">
+          <div style="font-size:28px;width:34px;text-align:center;">🚿</div>
+          <div>
+            <div class="item-title">${UPGRADES.water.name}</div>
+            <div class="item-meta">${UPGRADES.water.desc}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${wDone
+            ? '<span class="upgrade-done">購入済</span>'
+            : `<button class="mini-btn buyW" type="button" ${state.gold < UPGRADES.water.price ? 'disabled' : ''}>${UPGRADES.water.price}G</button>`
+          }
+        </div>
+      `;
+      if (!wDone) wRow.querySelector('.buyW').addEventListener('click', () => buyUpgrade('water'));
+      list.appendChild(wRow);
+
+      // Hoe Upgrade
+      const hDone = state.upgrades.hoeLevel >= 2;
+      const hRow = document.createElement('div');
+      hRow.className = 'item-row';
+      hRow.innerHTML = `
+        <div class="item-info">
+          <div style="font-size:28px;width:34px;text-align:center;">⛏️</div>
+          <div>
+            <div class="item-title">${UPGRADES.hoe.name}</div>
+            <div class="item-meta">${UPGRADES.hoe.desc}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${hDone
+            ? '<span class="upgrade-done">購入済</span>'
+            : `<button class="mini-btn buyH" type="button" ${state.gold < UPGRADES.hoe.price ? 'disabled' : ''}>${UPGRADES.hoe.price}G</button>`
+          }
+        </div>
+      `;
+      if (!hDone) hRow.querySelector('.buyH').addEventListener('click', () => buyUpgrade('hoe'));
+      list.appendChild(hRow);
+      return;
+    }
+
+    // Sell Tab
+    const entries = getSortedItemEntries(state.bag);
+    if (entries.length === 0) {
+      list.innerHTML = `<p style="text-align:center;color:#6b4e35;margin:18px 0;">売れる作物がリュックにありません。<br>畑で育てて収穫しよう！</p>`;
+      return;
+    }
+
+    let grandTotal = 0;
+    entries.forEach(e => {
+      const def = CROPS[e.cropId];
+      const qInfo = QUALITIES[e.quality];
+      const unitVal = getCropValue(e.cropId, e.quality, false);
+      grandTotal += unitVal * e.qty;
+
       const row = document.createElement('div');
       row.className = 'item-row';
       row.innerHTML = `
         <div class="item-info">
-          <img class="item-pixel-icon" src="${Sprites.cropIconUrl(id)}" alt="${def.name}" />
+          <img class="item-pixel-icon" src="${Sprites.cropIconUrl(e.cropId)}" alt="${def.name}" />
           <div>
-            <div class="item-title">${def.seedName} <small>(所持:${owned})</small></div>
-            <div class="item-meta">${def.desc} / 売値 ${def.sellPrice}G</div>
+            <div class="item-title">
+              ${def.name} × ${e.qty}
+              <span class="quality-badge q-${e.quality}">${qInfo.stars} ${qInfo.label}</span>
+            </div>
+            <div class="item-meta">1こ ${unitVal}G（計 ${unitVal * e.qty}G）</div>
           </div>
         </div>
         <div class="item-actions">
-          <button class="mini-btn buy1" type="button" ${state.gold < def.seedPrice ? 'disabled' : ''}>1こ ${def.seedPrice}G</button>
-          <button class="mini-btn buy5" type="button" ${state.gold < def.seedPrice * 5 ? 'disabled' : ''}>5こ</button>
+          <button class="mini-btn sell-btn sell1" type="button">1こ売る</button>
+          ${e.qty > 1 ? '<button class="mini-btn sell-btn sellAll" type="button">全部</button>' : ''}
         </div>
       `;
-      row.querySelector('.buy1').addEventListener('click', () => buySeed(id, 1));
-      row.querySelector('.buy5').addEventListener('click', () => buySeed(id, 5));
+      row.querySelector('.sell1').addEventListener('click', () => sellItemFromBag(e.key, 1));
+      if (e.qty > 1) {
+        row.querySelector('.sellAll').addEventListener('click', () => sellItemFromBag(e.key, e.qty));
+      }
       list.appendChild(row);
     });
+
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'primary-btn sell-btn';
+    allBtn.style.marginTop = '4px';
+    allBtn.textContent = `💰 すべて売る（+${grandTotal.toLocaleString()} G）`;
+    allBtn.addEventListener('click', sellAllFromBagInstant);
+    list.appendChild(allBtn);
   }
 
   function buySeed(id, qty) {
@@ -671,47 +966,86 @@
     state.seeds[id] = (state.seeds[id] || 0) + qty;
     state.selectedSeed = id;
     SoundFX.coin();
+    pulseGold();
     updateHUD();
-    renderShopList();
+    renderShopContent();
+    saveState();
+  }
+
+  function buyFertilizer(qty) {
+    const cost = FERTILIZER_PRICE * qty;
+    if (state.gold < cost) {
+      SoundFX.error();
+      return;
+    }
+    state.gold -= cost;
+    state.fertilizer += qty;
+    SoundFX.coin();
+    pulseGold();
+    updateHUD();
+    renderShopContent();
+    saveState();
+  }
+
+  function buyUpgrade(type) {
+    const up = UPGRADES[type];
+    if (state.gold < up.price) {
+      SoundFX.error();
+      return;
+    }
+    state.gold -= up.price;
+    if (type === 'water') {
+      state.upgrades.waterLevel = 2;
+      state.water = getMaxWater();
+    } else if (type === 'hoe') {
+      state.upgrades.hoeLevel = 2;
+    }
+    SoundFX.morning();
+    pulseGold();
+    showToast(`${up.name}を手に入れた！`);
+    updateHUD();
+    renderShopContent();
     saveState();
   }
 
   function openBagModal(nearBin = false) {
     modalOpen = true;
-    document.getElementById('pendingShipText').textContent = `${getPendingShipGold()} G`;
+    document.getElementById('pendingShipText').textContent = `${getPendingShipGold().toLocaleString()} G`;
     const list = document.getElementById('bagList');
     list.innerHTML = '';
 
-    // Check if near shipping bin
     const f = getFacingTile();
     const isNearBin = nearBin || (staticMap[f.ty] && staticMap[f.ty][f.tx] === 'bin');
+    const entries = getSortedItemEntries(state.bag);
 
-    let hasAnyCrop = false;
-    CROP_IDS.forEach(id => {
-      const qty = state.bag[id] || 0;
-      if (qty <= 0) return;
-      hasAnyCrop = true;
-      const def = CROPS[id];
-      const row = document.createElement('div');
-      row.className = 'item-row';
-      row.innerHTML = `
-        <div class="item-info">
-          <img class="item-pixel-icon" src="${Sprites.cropIconUrl(id)}" alt="${def.name}" />
-          <div>
-            <div class="item-title">${def.name} × ${qty}</div>
-            <div class="item-meta">1個 ${def.sellPrice}G（合計 ${def.sellPrice * qty}G）</div>
-          </div>
-        </div>
-      `;
-      list.appendChild(row);
-    });
-
-    if (!hasAnyCrop) {
+    if (entries.length === 0) {
       list.innerHTML = `<p style="text-align:center;color:#6b4e35;margin:16px 0;">収穫した作物はまだありません。<br>畑で育てて収穫しよう！</p>`;
+    } else {
+      entries.forEach(e => {
+        const def = CROPS[e.cropId];
+        const qInfo = QUALITIES[e.quality];
+        const unitVal = getCropValue(e.cropId, e.quality, false);
+        const shipVal = getCropValue(e.cropId, e.quality, true);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            <img class="item-pixel-icon" src="${Sprites.cropIconUrl(e.cropId)}" alt="${def.name}" />
+            <div>
+              <div class="item-title">
+                ${def.name} × ${e.qty}
+                <span class="quality-badge q-${e.quality}">${qInfo.stars} ${qInfo.label}</span>
+              </div>
+              <div class="item-meta">店売 ${unitVal}G / 出荷箱 ${shipVal}G</div>
+            </div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
     }
 
     const shipAllBtn = document.getElementById('shipAllBtn');
-    if (hasAnyCrop && isNearBin) {
+    if (entries.length > 0 && isNearBin) {
       shipAllBtn.classList.remove('hidden');
     } else {
       shipAllBtn.classList.add('hidden');
@@ -726,11 +1060,12 @@
     elGold.textContent = state.gold.toLocaleString();
     elStaminaFill.style.width = `${(state.stamina / MAX_STAMINA) * 100}%`;
     elStaminaText.textContent = state.stamina;
-    elWaterFill.style.width = `${(state.water / MAX_WATER) * 100}%`;
+    elWaterFill.style.width = `${(state.water / getMaxWater()) * 100}%`;
 
-    const curSeed = CROPS[state.selectedSeed];
+    const curSeed = CROPS[state.selectedSeed] || CROPS.turnip;
     elSeedSlotName.textContent = curSeed.seedName;
-    elSeedSlotCount.textContent = state.seeds[state.selectedSeed] || 0;
+    elSeedSlotCount.textContent = state.seeds[curSeed.id] || 0;
+    elFertSlotCount.textContent = state.fertilizer;
 
     const bagCount = getBagTotalCount();
     elBagCountBadge.textContent = bagCount;
@@ -745,7 +1080,6 @@
 
   // --- Controls Setup ---
   function setupControls() {
-    // Hotbar
     document.querySelectorAll('#hotbar .slot').forEach(btn => {
       btn.addEventListener('click', () => {
         const tool = btn.dataset.tool;
@@ -764,7 +1098,24 @@
       });
     });
 
-    // Action button
+    // Top HUD Shop Button
+    document.getElementById('shopHudBtn').addEventListener('click', () => {
+      SoundFX.click();
+      openShopModal('seeds');
+    });
+
+    // Shop Tabs
+    document.querySelectorAll('.shop-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        currentShopTab = btn.dataset.shopTab;
+        document.querySelectorAll('.shop-tab').forEach(b => {
+          b.classList.toggle('active', b === btn);
+        });
+        renderShopContent();
+      });
+    });
+
     elActionBtn.addEventListener('pointerdown', e => {
       e.preventDefault();
       elActionBtn.classList.add('pressed');
@@ -824,7 +1175,7 @@
     joyZone.addEventListener('pointerup', endJoy);
     joyZone.addEventListener('pointercancel', endJoy);
 
-    // Tap-to-walk & Tap-to-interact directly on canvas
+    // Tap-to-walk & Tap-to-interact
     canvas.addEventListener('pointerdown', e => {
       if (modalOpen || isSleeping) return;
       const rect = canvas.getBoundingClientRect();
@@ -839,7 +1190,6 @@
       const pTile = getPlayerTile();
       const distTiles = Math.abs(tx - pTile.tx) + Math.abs(ty - pTile.ty);
 
-      // Face tapped tile
       if (tx !== pTile.tx || ty !== pTile.ty) {
         if (Math.abs(tx - pTile.tx) >= Math.abs(ty - pTile.ty)) {
           state.player.dir = tx > pTile.tx ? 'right' : 'left';
@@ -853,7 +1203,6 @@
         performAction({ tx, ty });
         updateContextUI();
       } else {
-        // Walk toward tapped tile (stop adjacent if solid or farmable interactive)
         const shouldStopAdjacent = isSolid(tx, ty) || isFarmable(tx, ty);
         tapTarget = {
           x: tx * TILE + TILE / 2,
@@ -866,7 +1215,7 @@
       }
     });
 
-    // Keyboard support for PC
+    // Keyboard support
     window.addEventListener('keydown', e => {
       if (modalOpen) {
         if (e.key === 'Escape') closeAllModals();
@@ -879,14 +1228,14 @@
       } else if (e.key === '1') { state.tool = 'hoe'; updateHUD(); }
       else if (e.key === '2') { state.tool = 'water'; updateHUD(); }
       else if (e.key === '3') { state.tool = 'seed'; updateHUD(); }
-      else if (e.key === '4') { state.tool = 'hand'; updateHUD(); }
+      else if (e.key === '4') { state.tool = 'fertilizer'; updateHUD(); }
       else if (e.key.toLowerCase() === 'b') { openBagModal(false); }
+      else if (e.key.toLowerCase() === 'p') { openShopModal('seeds'); }
     });
     window.addEventListener('keyup', e => {
       keys[e.key.toLowerCase()] = false;
     });
 
-    // HUD & Modal Buttons
     document.getElementById('muteBtn').addEventListener('click', () => {
       const m = SoundFX.toggleMute();
       document.getElementById('muteBtn').textContent = m ? '🔇' : '🔊';
@@ -926,7 +1275,7 @@
 
   // --- Update Loop ---
   function tryMove(dx, dy) {
-    const r = 4.5; // collision half-box
+    const r = 4.5;
     const nx = state.player.x + dx;
     const ny = state.player.y + dy;
 
@@ -956,7 +1305,6 @@
     animTime += dt;
     if (actionSwing > 0) actionSwing = Math.max(0, actionSwing - dt);
 
-    // Particles & Floating Text
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -972,7 +1320,6 @@
       if (f.life <= 0) floatTexts.splice(i, 1);
     }
 
-    // Raindrops
     if (state.weather === 'rainy') {
       raindrops.forEach(r => {
         r.x -= r.speed * 0.2 * dt;
@@ -986,7 +1333,6 @@
 
     if (modalOpen || isSleeping) return;
 
-    // Movement input
     let vx = 0;
     let vy = 0;
     if (keys['arrowup'] || keys['w']) vy -= 1;
@@ -1011,7 +1357,6 @@
         const t = tapTarget;
         tapTarget = null;
         if (t.interact) {
-          // Face target tile
           const pTile = getPlayerTile();
           if (Math.abs(t.tx - pTile.tx) >= Math.abs(t.ty - pTile.ty)) {
             state.player.dir = t.tx > pTile.tx ? 'right' : 'left';
@@ -1026,7 +1371,7 @@
       }
     }
 
-    const speed = 64; // world pixels per second
+    const speed = 64;
     if (vx !== 0 || vy !== 0) {
       if (Math.abs(vx) > Math.abs(vy)) {
         state.player.dir = vx > 0 ? 'right' : 'left';
@@ -1034,9 +1379,7 @@
         state.player.dir = vy > 0 ? 'down' : 'up';
       }
       const moved = tryMove(vx * speed * dt, vy * speed * dt);
-      if (!moved && tapTarget) {
-        tapTarget = null; // Avoid getting stuck on obstacles
-      }
+      if (!moved && tapTarget) tapTarget = null;
       walkTimer += dt;
       if (walkTimer >= 0.16) {
         walkTimer = 0;
@@ -1047,22 +1390,13 @@
       walkFrame = 0;
     }
 
-    // Smooth camera centered on player, clamped to map
     const worldW = MAP_W * TILE;
     const worldH = MAP_H * TILE;
     const visW = viewW / scale;
     const visH = viewH / scale;
 
-    if (visW >= worldW) {
-      camX = -(visW - worldW) / 2;
-    } else {
-      camX = Math.max(0, Math.min(worldW - visW, state.player.x - visW / 2));
-    }
-    if (visH >= worldH) {
-      camY = -(visH - worldH) / 2;
-    } else {
-      camY = Math.max(0, Math.min(worldH - visH, state.player.y - visH / 2));
-    }
+    camX = visW >= worldW ? -(visW - worldW) / 2 : Math.max(0, Math.min(worldW - visW, state.player.x - visW / 2));
+    camY = visH >= worldH ? -(visH - worldH) / 2 : Math.max(0, Math.min(worldH - visH, state.player.y - visH / 2));
   }
 
   // --- Render ---
@@ -1077,25 +1411,29 @@
 
     const waterFrame = Math.floor(animTime * 2) % 2;
 
-    // 1. Ground & Soil Layer
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const px = x * TILE;
         const py = y * TILE;
         const t = staticMap[y][x];
 
-        if (t === 'path') {
-          ctx.drawImage(Sprites.path, px, py);
-        } else if (t === 'water') {
-          ctx.drawImage(Sprites.water[waterFrame], px, py);
-        } else {
-          ctx.drawImage(Sprites.grass[grassVariants[y][x]], px, py);
-        }
+        if (t === 'path') ctx.drawImage(Sprites.path, px, py);
+        else if (t === 'water') ctx.drawImage(Sprites.water[waterFrame], px, py);
+        else ctx.drawImage(Sprites.grass[grassVariants[y][x]], px, py);
 
-        // Farm plot soil
         const plot = state.plots[`${x},${y}`];
         if (plot && plot.tilled) {
           ctx.drawImage(plot.watered ? Sprites.soilWet : Sprites.soilDry, px, py);
+          // Fertilizer golden sparkles on soil
+          if (plot.fertilized) {
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(px + 3, py + 4, 1, 1);
+            ctx.fillRect(px + 11, py + 11, 1, 1);
+            if (Math.floor(animTime * 3 + x + y) % 2 === 0) {
+              ctx.fillStyle = '#fef9c3';
+              ctx.fillRect(px + 11, py + 4, 1, 1);
+            }
+          }
         }
 
         if (t === 'fence') ctx.drawImage(Sprites.fence, px, py);
@@ -1104,7 +1442,6 @@
       }
     }
 
-    // 2. Facing Tile Highlight Cursor
     const f = getFacingTile();
     if (f.tx >= 0 && f.ty >= 0 && f.tx < MAP_W && f.ty < MAP_H) {
       const pulse = 0.55 + Math.sin(animTime * 6) * 0.25;
@@ -1113,12 +1450,12 @@
       ctx.strokeRect(f.tx * TILE + 0.5, f.ty * TILE + 0.5, TILE - 1, TILE - 1);
     }
 
-    // 3. Crops Layer
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const plot = state.plots[`${x},${y}`];
         if (!plot || !plot.crop) continue;
         const def = CROPS[plot.crop.id];
+        if (!def) continue;
         const ratio = plot.crop.age / def.days;
         let stage = 0;
         if (ratio >= 1) stage = 3;
@@ -1128,30 +1465,22 @@
         const bob = stage === 3 ? Math.sin(animTime * 5 + x + y) * 0.8 : 0;
         ctx.drawImage(Sprites.crops[plot.crop.id][stage], x * TILE, y * TILE + bob);
 
-        // Sparkle indicator when ripe
         if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
-          ctx.fillStyle = '#fff9c4';
+          ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
           ctx.fillRect(x * TILE + 11, y * TILE + 2, 2, 2);
         }
       }
     }
 
-    // 4. Structures & Y-sorted Entities (House, Shop, Trees, Player)
     const drawables = [];
-
-    // House (top-left at tile 2,1, size 48x48)
     drawables.push({
       sortY: 4 * TILE,
       draw: () => ctx.drawImage(Sprites.house, 2 * TILE, 1 * TILE)
     });
-
-    // Seed Shop Stall (at tile 11,2, size 32x24)
     drawables.push({
       sortY: 3 * TILE,
       draw: () => ctx.drawImage(Sprites.shopStall, 11 * TILE, 1.5 * TILE)
     });
-
-    // Trees
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         if (staticMap[y][x] === 'tree') {
@@ -1162,8 +1491,6 @@
         }
       }
     }
-
-    // Player
     drawables.push({
       sortY: state.player.y + 4,
       draw: () => {
@@ -1180,7 +1507,6 @@
     drawables.sort((a, b) => a.sortY - b.sortY);
     drawables.forEach(d => d.draw());
 
-    // 5. Particles
     particles.forEach(p => {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
@@ -1188,12 +1514,11 @@
     });
     ctx.globalAlpha = 1;
 
-    // 6. Floating Texts
     ctx.font = 'bold 6px sans-serif';
     ctx.textAlign = 'center';
     floatTexts.forEach(ft => {
       ctx.globalAlpha = Math.min(1, ft.life * 1.4);
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillText(ft.text, Math.round(ft.x) + 0.5, Math.round(ft.y) + 0.5);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
@@ -1202,7 +1527,6 @@
 
     ctx.restore();
 
-    // 7. Rain Overlay (screen space)
     if (state.weather === 'rainy') {
       ctx.fillStyle = 'rgba(30, 64, 110, 0.14)';
       ctx.fillRect(0, 0, viewW, viewH);
@@ -1217,7 +1541,6 @@
     }
   }
 
-  // --- Resize Handling ---
   function handleResize() {
     const stage = document.getElementById('stage');
     const rect = stage.getBoundingClientRect();
@@ -1227,8 +1550,6 @@
     canvas.width = Math.floor(viewW * dpr);
     canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // Choose crisp pixel scale so ~9-11 tiles fit horizontally on phones
     scale = Math.max(2.5, Math.min(4.5, viewW / 148));
   }
 
