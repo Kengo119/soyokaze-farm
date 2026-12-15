@@ -1,7 +1,23 @@
-// Retro chiptune SFX using Web Audio API (no external assets required)
+// Retro chiptune SFX + gentle pastoral seasonal BGM using Web Audio API
 window.SoundFX = (function () {
   let ctx = null;
   let muted = false;
+  let bgmEnabled = true;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let currentSeason = 0;
+
+  // Cozy pentatonic seasonal melodies (Hz)
+  const MELODIES = [
+    // Spring (bright & breezy)
+    [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 0, 440, 523.25, 659.25, 587.33, 523.25, 0, 392, 0],
+    // Summer (cheerful & sunny)
+    [659.25, 783.99, 880, 783.99, 659.25, 587.33, 659.25, 0, 587.33, 659.25, 783.99, 880, 783.99, 0, 659.25, 0],
+    // Autumn (warm & nostalgic)
+    [440, 523.25, 659.25, 587.33, 523.25, 440, 392, 0, 392, 440, 523.25, 440, 392, 329.63, 392, 0],
+    // Winter (gentle & crystalline)
+    [659.25, 0, 783.99, 659.25, 523.25, 0, 587.33, 0, 440, 0, 523.25, 440, 392, 0, 523.25, 0]
+  ];
 
   function ensureCtx() {
     if (muted) return null;
@@ -24,9 +40,7 @@ window.SoundFX = (function () {
     const gain = c.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) {
-      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
-    }
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
@@ -35,11 +49,48 @@ window.SoundFX = (function () {
     osc.stop(now + duration);
   }
 
+  function tickBGM() {
+    if (muted || !bgmEnabled) return;
+    if (!ctx || ctx.state !== 'running') return;
+    const notes = MELODIES[currentSeason % MELODIES.length];
+    const freq = notes[bgmStep % notes.length];
+    bgmStep++;
+    if (freq > 0) {
+      playTone(freq, 0.34, 'triangle', 0.025, 0);
+      // Soft bass every 4 beats
+      if ((bgmStep - 1) % 4 === 0) {
+        playTone(freq / 2, 0.5, 'sine', 0.022, 0);
+      }
+    }
+  }
+
+  function startBGM() {
+    if (bgmTimer) return;
+    bgmTimer = setInterval(tickBGM, 460);
+  }
+
+  // Unlock AudioContext on first user interaction
+  ['pointerdown', 'keydown'].forEach(evt => {
+    window.addEventListener(evt, () => {
+      if (!muted) {
+        ensureCtx();
+        startBGM();
+      }
+    }, { once: true, passive: true });
+  });
+
   return {
     isMuted() { return muted; },
+    isBgmEnabled() { return bgmEnabled; },
+    setSeason(s) { currentSeason = s || 0; },
     toggleMute() {
       muted = !muted;
       return muted;
+    },
+    toggleBgm() {
+      bgmEnabled = !bgmEnabled;
+      if (bgmEnabled && !muted) { ensureCtx(); startBGM(); }
+      return bgmEnabled;
     },
     hoe() {
       playTone(160, 0.08, 'triangle', 0.14, 0, 75);
@@ -72,8 +123,38 @@ window.SoundFX = (function () {
       playTone(1318.51, 0.18, 'square', 0.07, 0.07);
     },
     morning() {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((n, i) => playTone(n, 0.14, 'triangle', 0.1, i * 0.09));
+      [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => playTone(n, 0.14, 'triangle', 0.1, i * 0.09));
+    },
+    fanfare() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, i) => playTone(n, 0.16, 'square', 0.07, i * 0.09));
+    },
+    wedding() {
+      [523.25, 659.25, 783.99, 1046.5, 880, 1046.5, 1318.5].forEach((n, i) => playTone(n, 0.2, 'triangle', 0.11, i * 0.13));
+    },
+    cook() {
+      playTone(440, 0.08, 'triangle', 0.1, 0, 550);
+      playTone(550, 0.08, 'triangle', 0.1, 0.09, 660);
+      playTone(880, 0.15, 'sine', 0.1, 0.18);
+    },
+    eat() {
+      playTone(260, 0.06, 'triangle', 0.11, 0, 340);
+      playTone(320, 0.07, 'triangle', 0.11, 0.08, 440);
+    },
+    bite() {
+      playTone(880, 0.08, 'square', 0.1, 0, 1200);
+      playTone(1100, 0.1, 'square', 0.1, 0.08, 1400);
+    },
+    mine() {
+      playTone(220, 0.07, 'sawtooth', 0.09, 0, 110);
+      playTone(620, 0.06, 'triangle', 0.07, 0.04, 480);
+    },
+    pet() {
+      playTone(587.33, 0.08, 'sine', 0.1, 0, 783.99);
+      playTone(783.99, 0.1, 'sine', 0.09, 0.08, 987.77);
+    },
+    bark() {
+      playTone(420, 0.06, 'square', 0.07, 0, 580);
+      playTone(460, 0.07, 'square', 0.07, 0.09, 620);
     },
     error() {
       playTone(200, 0.12, 'sawtooth', 0.06, 0, 140);

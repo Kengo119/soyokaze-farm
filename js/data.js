@@ -1,0 +1,214 @@
+// Game Data Definitions for Soyokaze Island (キミと育つ島 inspired)
+window.GameData = (function () {
+  const SEASONS = ['はる', 'なつ', 'あき', 'ふゆ'];
+
+  const WEATHERS = {
+    sunny:  { id: 'sunny',  icon: '☀️', label: 'はれ',     sun: 2, autoWater: false },
+    cloudy: { id: 'cloudy', icon: '☁️', label: 'くもり',   sun: 1, autoWater: false },
+    rainy:  { id: 'rainy',  icon: '☔', label: 'あめ',     sun: 0, autoWater: true  },
+    storm:  { id: 'storm',  icon: '🌀', label: 'たいふう', sun: 0, autoWater: true  }
+  };
+
+  const QUALITIES = {
+    1: { stars: '★1', label: 'ふつう', mult: 1.0, color: '#fff8e7' },
+    2: { stars: '★2', label: '上物',   mult: 1.5, color: '#93c5fd' },
+    3: { stars: '★3', label: '極上',   mult: 2.2, color: '#fde047' }
+  };
+
+  // Crops (season: 0=春, 1=夏, 2=秋, 3=冬; seasons array allows multi-season)
+  const CROPS = {
+    turnip:     { id: 'turnip',     name: 'カブ',         seedName: 'カブの種',         seasons: [0, 3], seedPrice: 20,  sellPrice: 60,  days: 2, regrow: 0, eatStamina: 12, eatFull: 12, desc: '2日で育つ定番やさい（春・冬）' },
+    potato:     { id: 'potato',     name: 'ジャガイモ',   seedName: 'ジャガイモの種',   seasons: [0],    seedPrice: 40,  sellPrice: 130, days: 4, regrow: 0, eatStamina: 16, eatFull: 20, desc: '4日で育つホクホク芋（春）' },
+    strawberry: { id: 'strawberry', name: 'イチゴ',       seedName: 'イチゴの種',       seasons: [0],    seedPrice: 80,  sellPrice: 190, days: 5, regrow: 3, eatStamina: 20, eatFull: 18, desc: '3日ごとに実る人気果物（春）' },
+    tomato:     { id: 'tomato',     name: 'トマト',       seedName: 'トマトの種',       seasons: [1],    seedPrice: 70,  sellPrice: 170, days: 4, regrow: 2, eatStamina: 18, eatFull: 16, desc: '2日ごとに実る夏野菜（夏）' },
+    corn:       { id: 'corn',       name: 'トウモロコシ', seedName: 'トウモロコシの種', seasons: [1],    seedPrice: 100, sellPrice: 310, days: 6, regrow: 0, eatStamina: 24, eatFull: 28, desc: '高く売れる黄金の恵み（夏）' },
+    melon:      { id: 'melon',      name: 'メロン',       seedName: 'メロンの種',       seasons: [1],    seedPrice: 180, sellPrice: 520, days: 6, regrow: 0, eatStamina: 35, eatFull: 30, desc: '極上なら1,144Gの高級品！（夏）' },
+    pumpkin:    { id: 'pumpkin',    name: 'カボチャ',     seedName: 'カボチャの種',     seasons: [2],    seedPrice: 90,  sellPrice: 290, days: 5, regrow: 0, eatStamina: 25, eatFull: 32, desc: '秋の味覚！ずっしり高値（秋）' },
+    yam:        { id: 'yam',        name: 'サツマイモ',   seedName: 'サツマイモの種',   seasons: [2],    seedPrice: 60,  sellPrice: 160, days: 3, regrow: 2, eatStamina: 22, eatFull: 30, desc: '2日ごとに採れる秋の稼ぎ頭（秋）' },
+    winterherb: { id: 'winterherb', name: 'ふゆのハーブ', seedName: '冬ハーブの種',     seasons: [3],    seedPrice: 75,  sellPrice: 240, days: 3, regrow: 0, eatStamina: 30, eatFull: 22, desc: '雪の中でも育つ香り豊かな草（冬）' }
+  };
+
+  // Non-crop items (herbs, animal products, fish, ores)
+  const ITEMS = {
+    // Wild herbs
+    blue_herb:  { id: 'blue_herb',  name: '青い草',     category: 'herb',   sellPrice: 25,  eatStamina: 18, eatFull: 15, emoji: '🌿', desc: '島に生える野草。食べると体力回復' },
+    red_herb:   { id: 'red_herb',   name: '赤い草',     category: 'herb',   sellPrice: 35,  eatStamina: 10, eatFull: 28, emoji: '🌺', desc: 'おなかがいっぱいになる野草' },
+    heart_herb: { id: 'heart_herb', name: 'ハート草',   category: 'herb',   sellPrice: 65,  eatStamina: 38, eatFull: 35, emoji: '🍀', desc: '体力もおなかも大回復するレア草！' },
+    // Animal products
+    egg:        { id: 'egg',        name: 'たまご',     category: 'animal', sellPrice: 80,  eatStamina: 20, eatFull: 22, emoji: '🥚', desc: 'ニワトリが産んだ新鮮たまご' },
+    milk:       { id: 'milk',       name: 'ミルク',     category: 'animal', sellPrice: 150, eatStamina: 30, eatFull: 28, emoji: '🥛', desc: 'ウシから搾った濃厚ミルク' },
+    // Fish
+    funa:       { id: 'funa',       name: 'フナ',       category: 'fish',   sellPrice: 55,  eatStamina: 15, eatFull: 18, emoji: '🐟', desc: '池や川でよく釣れる魚' },
+    tai:        { id: 'tai',        name: 'マダイ',     category: 'fish',   sellPrice: 170, eatStamina: 28, eatFull: 32, emoji: '🐠', desc: '海辺で釣れるおめでたい魚！' },
+    maguro:     { id: 'maguro',     name: 'マグロ',     category: 'fish',   sellPrice: 380, eatStamina: 45, eatFull: 50, emoji: '🦈', desc: '東の桟橋で釣れる大物！' },
+    // Mine ores
+    copper_ore: { id: 'copper_ore', name: '銅鉱石',     category: 'ore',    sellPrice: 70,  eatStamina: 0,  eatFull: 0,  emoji: '🪨', desc: '鉱山で採れる鉱石' },
+    silver_ore: { id: 'silver_ore', name: '銀鉱石',     category: 'ore',    sellPrice: 150, eatStamina: 0,  eatFull: 0,  emoji: '🥈', desc: 'キラキラ光る銀の鉱石' },
+    gold_ore:   { id: 'gold_ore',   name: '金鉱石',     category: 'ore',    sellPrice: 280, eatStamina: 0,  eatFull: 0,  emoji: '🥇', desc: '高値で売れる黄金の鉱石！' },
+    diamond:    { id: 'diamond',    name: 'ダイヤ',     category: 'ore',    sellPrice: 650, eatStamina: 0,  eatFull: 0,  emoji: '💎', desc: '鉱山の奥で見つかる超レア宝石！' },
+    // Cooked Dishes
+    turnip_soup:     { id: 'turnip_soup',     name: 'かぶのスープ',     category: 'dish', sellPrice: 120, eatStamina: 45, eatFull: 40, emoji: '🍲', desc: '体がぽかぽか温まる手作りスープ' },
+    fried_potato:    { id: 'fried_potato',    name: 'ホクホクポテト',   category: 'dish', sellPrice: 210, eatStamina: 42, eatFull: 58, emoji: '🍟', desc: 'おなか大満足の揚げたてポテト' },
+    strawberry_milk: { id: 'strawberry_milk', name: 'いちごミルク',     category: 'dish', sellPrice: 440, eatStamina: 75, eatFull: 65, emoji: '🍓', desc: '甘くて贅沢！住人にも大人気' },
+    omelet:          { id: 'omelet',          name: 'ふわとろオムレツ', category: 'dish', sellPrice: 320, eatStamina: 65, eatFull: 62, emoji: '🍳', desc: '新鮮たまごとミルクの定番料理' },
+    grilled_fish:    { id: 'grilled_fish',    name: 'こんがり焼き魚',   category: 'dish', sellPrice: 240, eatStamina: 60, eatFull: 65, emoji: '🐟', desc: '香ばしく焼いた島のごちそう' },
+    relax_tea:       { id: 'relax_tea',       name: 'リラックスティー', category: 'dish', sellPrice: 150, eatStamina: 65, eatFull: 45, emoji: '🍵', desc: '野草をブレンドした癒やしの香り' },
+    pumpkin_pudding: { id: 'pumpkin_pudding', name: 'かぼちゃプリン',   category: 'dish', sellPrice: 680, eatStamina: 100, eatFull: 100, emoji: '🍮', desc: '体力＆おなか全回復！究極スイーツ' },
+    // Special Marriage Item
+    blue_feather:    { id: 'blue_feather',    name: '青い羽根',         category: 'special', sellPrice: 0, eatStamina: 0, eatFull: 0, emoji: '🪶', desc: '♥5の住人に渡すとプロポーズできる伝説の羽根！' }
+  };
+
+  // Cooking Recipes
+  const RECIPES = [
+    { id: 'turnip_soup',     ingredients: [{ id: 'turnip', qty: 1 }] },
+    { id: 'fried_potato',    ingredients: [{ id: 'potato', qty: 1 }] },
+    { id: 'relax_tea',       ingredients: [{ id: 'blue_herb', qty: 1 }, { id: 'red_herb', qty: 1 }] },
+    { id: 'grilled_fish',    ingredients: [{ id: 'funa', qty: 1 }] },
+    { id: 'omelet',          ingredients: [{ id: 'egg', qty: 1 }, { id: 'milk', qty: 1 }] },
+    { id: 'strawberry_milk', ingredients: [{ id: 'strawberry', qty: 1 }, { id: 'milk', qty: 1 }] },
+    { id: 'pumpkin_pudding', ingredients: [{ id: 'pumpkin', qty: 1 }, { id: 'egg', qty: 1 }, { id: 'milk', qty: 1 }] }
+  ];
+
+  // Achievements / Trophies
+  const ACHIEVEMENTS = [
+    { id: 'first_harvest', name: 'はじめての収穫',   reward: 80,   emoji: '🌱', desc: '作物を1回収穫する',                 check: s => (s.stats.harvests || 0) >= 1 },
+    { id: 'star3_crop',    name: '極上の匠',         reward: 200,  emoji: '⭐', desc: '★3（極上）の作物を収穫する',       check: s => (s.stats.star3 || 0) >= 1 },
+    { id: 'first_cook',    name: '島の名シェフ',     reward: 150,  emoji: '🍳', desc: '料理を1回つくる',                   check: s => (s.stats.cooked || 0) >= 1 },
+    { id: 'fisher_5',      name: 'そよかぜ釣り師',   reward: 200,  emoji: '🎣', desc: '魚を5匹釣り上げる',                 check: s => (s.stats.fishCaught || 0) >= 5 },
+    { id: 'miner_5',       name: '鉱山ハンター',     reward: 250,  emoji: '⛏️', desc: '鉱山で鉱石を5回掘る',               check: s => (s.stats.mined || 0) >= 5 },
+    { id: 'animal_friend', name: '動物と大親友',     reward: 300,  emoji: '🐄', desc: '動物のハートを5にする',             check: s => (s.animals || []).some(a => a.hearts >= 5) },
+    { id: 'island_100',    name: '島の発展100%',     reward: 1000, emoji: '🏝️', desc: 'すべての開拓プロジェクトを完成！',  check: s => s.projects.bridge && s.projects.barn && s.projects.field && s.projects.plaza },
+    { id: 'married',       name: '幸せな家庭',       reward: 500,  emoji: '💍', desc: '青い羽根でパートナーと結婚する',    check: s => !!s.spouse },
+    { id: 'rich_5000',     name: '牧場大富豪',       reward: 500,  emoji: '👑', desc: '累計で5,000G以上稼ぐ',              check: s => (s.stats.totalEarned || 0) >= 5000 }
+  ];
+
+  const BLUE_FEATHER_PRICE = 1000;
+
+  // Wonderfuls (すてき) - signature DS Island of Happiness customization!
+  const WONDERFULS = {
+    red:    { id: 'red',    name: '赤のすてき', emoji: '🔴', price: 350, desc: 'クワ・じょうろが前方3マス同時になる！' },
+    blue:   { id: 'blue',   name: '青のすてき', emoji: '🔵', price: 550, desc: 'クワ・じょうろが3×3（9マス）一括になる！' },
+    green:  { id: 'green',  name: '緑のすてき', emoji: '🟢', price: 300, desc: '道具の体力消費を大幅カット！' },
+    yellow: { id: 'yellow', name: '黄のすてき', emoji: '🟡', price: 450, desc: '作物の出来栄え(★)＆売値ボーナスUP！' }
+  };
+
+  // Island Development Projects (島の発展)
+  const PROJECTS = {
+    bridge: {
+      id: 'bridge',
+      name: '東の橋をかける',
+      price: 400,
+      emoji: '🌉',
+      desc: '東の島へ行けるようになり、海釣り桟橋と鉱山が解放！住人「リリィ」が移住します。'
+    },
+    barn: {
+      id: 'barn',
+      name: '動物小屋を建てる',
+      price: 600,
+      emoji: '🐄',
+      desc: 'ニワトリ・ウシを飼える牧草地が完成！住人「ミラ」が移住します。'
+    },
+    field: {
+      id: 'field',
+      name: '畑の開拓・拡張',
+      price: 500,
+      emoji: '🌾',
+      desc: '畑の岩や木を片付けて、耕せる畑エリアがさらに広くなります！'
+    },
+    plaza: {
+      id: 'plaza',
+      name: 'お祭り広場を整備',
+      price: 800,
+      emoji: '🎪',
+      desc: '季節の「作物祭り」がさらに豪華に！優勝賞金UP＆島の発展度100%へ！'
+    }
+  };
+
+  // Villagers
+  const VILLAGERS = {
+    goran: {
+      id: 'goran', name: 'ゴラン', role: '大工',
+      unlockedBy: null,
+      tx: 7, ty: 3,
+      favorites: ['copper_ore', 'silver_ore', 'gold_ore', 'corn'],
+      lines: [
+        'おう！この島をみんなで立派な島にしようぜ！',
+        'お金が貯まったら「🔨開拓」で橋や小屋を建てよう！',
+        '鉱山で採れる鉱石は俺の大好物なんだ。'
+      ]
+    },
+    chen: {
+      id: 'chen', name: 'チェン', role: '行商人',
+      unlockedBy: null,
+      tx: 10, ty: 3,
+      favorites: ['turnip', 'strawberry', 'melon', 'diamond'],
+      lines: [
+        'いらっしゃい！季節に合った種をそろえてるよ！',
+        '「すてき」を手に入れると、一気に3マスや9マス作業できて便利だよ！',
+        '15日の「作物祭り」では、★3の極上作物で優勝を目指そう！'
+      ]
+    },
+    mirabelle: {
+      id: 'mirabelle', name: 'ミラ', role: '動物屋',
+      unlockedBy: 'barn',
+      tx: 13, ty: 3,
+      favorites: ['egg', 'milk', 'blue_herb', 'heart_herb'],
+      lines: [
+        'すてきな動物小屋ね！私もこの島に移住してきたわ♪',
+        '動物は毎日なでてエサをあげると、★3のたまごやミルクをくれるわよ！',
+        '野草は食べてもよし、動物好きの私へのプレゼントにも最高ね！'
+      ]
+    },
+    lily: {
+      id: 'lily', name: 'リリィ', role: '釣り名人',
+      unlockedBy: 'bridge',
+      tx: 19, ty: 6,
+      favorites: ['tai', 'maguro', 'gold_ore', 'tomato'],
+      lines: [
+        '橋をかけてくれてありがとう！東の海は最高の釣りスポットだよ！',
+        '桟橋で「❗」が出たらすぐタップすると大物が釣れるよ！',
+        '北の洞窟は鉱山になってるよ。ダイヤが出るかも！？'
+      ]
+    }
+  };
+
+  const ANIMALS = {
+    chicken: { id: 'chicken', name: 'ニワトリ', price: 300, product: 'egg',  emoji: '🐔', desc: '毎日たまごを産むよ！' },
+    cow:     { id: 'cow',     name: 'ウシ',     price: 700, product: 'milk', emoji: '🐄', desc: '毎日濃厚ミルクが搾れるよ！' }
+  };
+
+  function getItemDef(id) {
+    return CROPS[id] || ITEMS[id] || null;
+  }
+
+  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false) {
+    const def = getItemDef(id);
+    if (!def) return 10;
+    const mult = (QUALITIES[quality] || QUALITIES[1]).mult;
+    let val = Math.round(def.sellPrice * mult);
+    if (hasYellowWonderful) val = Math.round(val * 1.15);
+    if (isShippingBin) val = Math.round(val * 1.1);
+    return val;
+  }
+
+  return {
+    SEASONS,
+    WEATHERS,
+    QUALITIES,
+    CROPS,
+    CROP_IDS: Object.keys(CROPS),
+    ITEMS,
+    WONDERFULS,
+    PROJECTS,
+    VILLAGERS,
+    ANIMALS,
+    RECIPES,
+    ACHIEVEMENTS,
+    BLUE_FEATHER_PRICE,
+    FERTILIZER_PRICE: 30,
+    FEED_PRICE: 15,
+    getItemDef,
+    getItemValue,
+    ALL_ENCYCLOPEDIA_IDS: [...Object.keys(CROPS), ...Object.keys(ITEMS).filter(k => k !== 'blue_feather')]
+  };
+})();

@@ -7,7 +7,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#6b4423" />
   <link rel="manifest" href="manifest.json" />
-  <title>そよかぜ牧場 - スマホ牧場ゲーム</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>そよかぜ島 - スマホ牧場物語</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -15,16 +17,28 @@
     <!-- Top HUD -->
     <header id="hud">
       <div class="hud-left">
-        <div class="hud-badge date-badge">
-          <span id="weatherIcon" aria-label="天気">☀️</span>
-          <span id="dateText">1年目 はる 1日</span>
-        </div>
-        <div class="stamina-wrap" title="体力">
-          <span class="stamina-icon">❤️</span>
-          <div class="stamina-bar">
-            <div id="staminaFill" class="stamina-fill"></div>
+        <div class="hud-row">
+          <div class="hud-badge date-badge">
+            <span id="weatherIcon" aria-label="天気">☀️</span>
+            <span id="dateText">1年目 はる 1日</span>
+            <span id="clockText" class="clock-text">06:00</span>
           </div>
-          <span id="staminaText" class="stamina-num">100</span>
+          <div class="hud-badge dev-badge" title="島の発展度">
+            <span>🏝️</span>
+            <span id="devText">0%</span>
+          </div>
+        </div>
+        <div class="hud-row bars-row">
+          <div class="mini-bar-wrap" title="体力">
+            <span>❤️</span>
+            <div class="mini-bar"><div id="staminaFill" class="stamina-fill"></div></div>
+            <span id="staminaText" class="bar-num">100</span>
+          </div>
+          <div class="mini-bar-wrap" title="満腹度（おなか）">
+            <span>🍙</span>
+            <div class="mini-bar"><div id="fullnessFill" class="fullness-fill"></div></div>
+            <span id="fullnessText" class="bar-num">100</span>
+          </div>
         </div>
       </div>
 
@@ -34,6 +48,7 @@
           <span id="goldText">300</span>
           <span class="unit">G</span>
         </div>
+        <button id="devHudBtn" class="icon-btn dev-hud-btn" type="button" aria-label="島を開拓する" title="島の開拓">🔨</button>
         <button id="shopHudBtn" class="icon-btn shop-hud-btn" type="button" aria-label="ショップを開く" title="ショップ">🏪</button>
         <button id="muteBtn" class="icon-btn" type="button" aria-label="音のオンオフ">🔊</button>
         <button id="helpBtn" class="icon-btn" type="button" aria-label="あそびかた">❓</button>
@@ -47,12 +62,25 @@
       <!-- Context Prompt Pill -->
       <div id="contextPrompt" class="context-prompt hidden"></div>
 
+      <!-- Fishing Status Banner -->
+      <div id="fishingBanner" class="fishing-banner hidden"></div>
+
       <!-- Toast Message -->
       <div id="toast" class="toast hidden"></div>
 
+      <!-- Compact Side Quick Dock (Cooking, Book/Trophies, Map, BGM) -->
+      <div class="side-dock" aria-label="メニュー">
+        <button id="cookDockBtn" class="dock-btn" type="button" title="料理（キッチン）">🍳</button>
+        <button id="bookDockBtn" class="dock-btn" type="button" title="図鑑と実績">
+          📖
+          <span id="achDot" class="notify-dot hidden"></span>
+        </button>
+        <button id="mapDockBtn" class="dock-btn" type="button" title="島のマップ">🗺️</button>
+        <button id="bgmDockBtn" class="dock-btn" type="button" title="BGMオン/オフ">🎵</button>
+      </div>
+
       <!-- Touch Controls Overlay -->
       <div id="touchLayer">
-        <!-- Virtual Joystick (Bottom Left) -->
         <div id="joystickZone" class="joystick-zone" aria-label="移動パッド">
           <div id="joystickBase" class="joystick-base">
             <div class="joy-arrow up">▲</div>
@@ -63,7 +91,6 @@
           </div>
         </div>
 
-        <!-- Action Button (Bottom Right) -->
         <div class="action-zone">
           <button id="actionBtn" class="action-btn" type="button">
             <span id="actionIcon" class="action-icon">⛏️</span>
@@ -78,6 +105,7 @@
       <button class="slot active" data-tool="hoe" type="button">
         <span class="slot-icon">⛏️</span>
         <span class="slot-name">クワ</span>
+        <span id="hoeRangeBadge" class="range-tag hidden">3マス</span>
       </button>
       <button class="slot" data-tool="water" type="button">
         <span class="slot-icon">🚿</span>
@@ -85,7 +113,7 @@
         <div class="water-meter"><div id="waterFill" class="water-fill"></div></div>
       </button>
       <button class="slot" data-tool="seed" type="button">
-        <span id="seedSlotIcon" class="slot-icon">🌱</span>
+        <span class="slot-icon">🌱</span>
         <span id="seedSlotName" class="slot-name">カブの種</span>
         <span id="seedSlotCount" class="slot-badge">5</span>
       </button>
@@ -113,6 +141,21 @@
     </div>
   </div>
 
+  <!-- Island Development Modal -->
+  <div id="devModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🏝️ 島の発展・開拓</h2>
+        <button class="close-btn" data-close="devModal" type="button">✕</button>
+      </div>
+      <div class="modal-subbar shop-subbar">
+        <span>発展度: <strong id="devModalPct">0%</strong>（住人 <strong id="devResidents">2</strong>人）</span>
+        <span>所持金: <strong id="devGoldText">300 G</strong></span>
+      </div>
+      <div id="devList" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
   <!-- Shop Modal -->
   <div id="shopModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -124,9 +167,10 @@
         <span>所持金: <strong id="shopGoldText">300 G</strong></span>
         <span class="shop-tip">出荷箱は +10% ボーナス！</span>
       </div>
-      <div class="shop-tabs" role="tablist">
+      <div class="shop-tabs four-tabs" role="tablist">
         <button class="shop-tab active" data-shop-tab="seeds" type="button">🌱 たね</button>
-        <button class="shop-tab" data-shop-tab="items" type="button">✨ 肥料・強化</button>
+        <button class="shop-tab" data-shop-tab="items" type="button">✨ すてき</button>
+        <button class="shop-tab" data-shop-tab="animals" type="button">🐄 動物</button>
         <button class="shop-tab" data-shop-tab="sell" type="button">💰 売る</button>
       </div>
       <div id="shopList" class="modal-body list-stack"></div>
@@ -137,11 +181,12 @@
   <div id="bagModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>🎒 リュック</h2>
+        <h2>🎒 リュック（食べる・確認）</h2>
         <button class="close-btn" data-close="bagModal" type="button">✕</button>
       </div>
-      <div class="modal-subbar">
-        <span>本日の出荷予定: <strong id="pendingShipText">0 G</strong></span>
+      <div class="modal-subbar shop-subbar">
+        <span>出荷予定: <strong id="pendingShipText">0 G</strong></span>
+        <span>エサ: <strong id="bagFeedText">5</strong>こ</span>
       </div>
       <div id="bagList" class="modal-body list-stack"></div>
       <div class="modal-footer">
@@ -150,7 +195,102 @@
     </div>
   </div>
 
-  <!-- Sleep Confirmation / Day Summary Modal -->
+  <!-- Villager Dialogue & Gift Modal -->
+  <div id="villagerModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="villagerName">💬 住人</h2>
+        <button class="close-btn" data-close="villagerModal" type="button">✕</button>
+      </div>
+      <div class="modal-subbar shop-subbar">
+        <span id="villagerRole">住人</span>
+        <span id="villagerHearts" class="hearts-text">♡ 0 / 5</span>
+      </div>
+      <div class="modal-body">
+        <div id="villagerSpeech" class="speech-box"></div>
+        <div class="gift-section-title">🎁 プレゼントをわたす</div>
+        <div id="villagerGiftList" class="list-stack"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crop Festival Modal -->
+  <div id="festivalModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="festivalTitle">🏆 季節の作物祭り！</h2>
+        <button class="close-btn" data-close="festivalModal" type="button">✕</button>
+      </div>
+      <div id="festivalBody" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Cooking Modal -->
+  <div id="cookModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🍳 自宅キッチン（料理）</h2>
+        <button class="close-btn" data-close="cookModal" type="button">✕</button>
+      </div>
+      <div class="modal-subbar">
+        <span>採れた作物・魚・卵・ミルクで回復＆高値料理をつくろう！</span>
+      </div>
+      <div id="cookList" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Encyclopedia & Achievements Modal -->
+  <div id="bookModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📖 島民ノート（図鑑・実績）</h2>
+        <button class="close-btn" data-close="bookModal" type="button">✕</button>
+      </div>
+      <div class="shop-tabs" style="grid-template-columns:repeat(2,1fr);">
+        <button class="shop-tab active" data-book-tab="achievements" type="button">🏆 実績＆報酬</button>
+        <button class="shop-tab" data-book-tab="encyclopedia" type="button">📚 アイテム図鑑</button>
+      </div>
+      <div id="bookSubbar" class="modal-subbar"></div>
+      <div id="bookList" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Island Minimap Modal -->
+  <div id="mapModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🗺️ そよかぜ島マップ</h2>
+        <button class="close-btn" data-close="mapModal" type="button">✕</button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <canvas id="minimapCanvas" width="240" height="180" class="minimap-canvas"></canvas>
+        <div class="map-legend">
+          <span>🔴 あなた</span>
+          <span>🏠 自宅・出荷箱</span>
+          <span>🏪 ショップ</span>
+          <span>🐄 動物小屋</span>
+          <span>🌉 東の橋</span>
+          <span>⛏️ 鉱山</span>
+          <span>🎣 海桟橋</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wedding Celebration Modal -->
+  <div id="weddingModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header" style="background:linear-gradient(90deg,#db2777,#f43f5e);">
+        <h2>💍 結婚式おめでとう！！</h2>
+      </div>
+      <div id="weddingBody" class="modal-body" style="text-align:center;line-height:1.7;"></div>
+      <div class="modal-footer">
+        <button class="primary-btn" data-close="weddingModal" type="button">💖 新婚生活をはじめる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day Summary Modal -->
   <div id="summaryModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card summary-card">
       <div class="modal-header">
@@ -167,21 +307,19 @@
   <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>📖 あそびかた</h2>
+        <h2>📖 あそびかた（そよかぜ島）</h2>
         <button class="close-btn" data-close="helpModal" type="button">✕</button>
       </div>
       <div class="modal-body help-content">
-        <p><strong>そよかぜ牧場</strong>へようこそ！</p>
+        <p><strong>無人島を発展させる牧場生活！</strong></p>
         <ul>
-          <li><strong>移動：</strong>左下のパッドをスライド、または地面をタップして移動できます。</li>
-          <li><strong>畑仕事：</strong>下の道具を選んで右下の<strong>「つかう」</strong>ボタン（または目の前のマスをタップ）！</li>
-          <li><strong>育てる流れ：</strong>①クワで耕す → ②種をまく → ③じょうろで水やり → ④育ったら収穫！（どの道具でも収穫できます）</li>
-          <li><strong>作物の出来栄え（★1〜★3）：</strong><strong>✨ひりょう</strong>をまいたり毎日水やりすると、価値の高い<strong>上物(×1.5)</strong>や<strong>極上(×2.2)</strong>が採れます！</li>
-          <li><strong>お金（G）を稼ぐ：</strong>収穫した作物は<strong>🏪ショップの「売る」</strong>で即換金するか、自宅横の<strong>出荷箱</strong>に入れると <strong>+10% ボーナス</strong>で翌日お金になります。</li>
-          <li><strong>ショップ活用：</strong>右上の<strong>🏪ボタン</strong>（またはマップ上のたね屋さん）から、新しい種・ひりょう・道具の強化を購入できます。</li>
-          <li><strong>寝る：</strong>自宅のドアの前で「つかう」を押すと翌日へ進み、体力が全回復します。</li>
+          <li><strong>🏝️ 島を開拓（🔨）：</strong>お金（G）を貯めて橋・動物小屋・畑拡張・お祭り広場を作ると、住人が移住して新エリアが解放されます！</li>
+          <li><strong>🌱 季節と品質（★1〜★3）：</strong>季節に合った種を育て、<strong>✨ひりょう</strong>＆太陽と水のバランスで<strong>極上(★3)</strong>を目指そう！</li>
+          <li><strong>✨ すてき：</strong>ショップで「赤・青のすてき」を買うと、クワ・じょうろが<strong>3マス／9マス一括</strong>になって超快適！</li>
+          <li><strong>🌿 野草＆おなか（🍙）：</strong>毎日島に生える野草を拾い、リュックから<strong>食べて</strong>体力＆満腹度を回復！</li>
+          <li><strong>🐄 動物・🎣 釣り・⛏️ 鉱山：</strong>動物をなでて卵・ミルク収穫！池や東の桟橋でタイミング釣り、東の洞窟で鉱石掘りも！</li>
+          <li><strong>💬 住人＆🏆 作物祭り：</strong>住人に会話・プレゼントで仲良くなろう。各季節<strong>15日</strong>は作物祭り開催！</li>
         </ul>
-        <p class="pc-note">※PCでは矢印キー/WASDで移動、Space/Enterで決定、1〜4で道具切替ができます。</p>
         <div class="danger-zone">
           <button id="resetSaveBtn" class="danger-btn" type="button">セーブデータを初期化</button>
         </div>
@@ -193,6 +331,7 @@
   <div id="fadeCurtain" class="fade-curtain"></div>
 
   <script src="js/sound.js"></script>
+  <script src="js/data.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/game.js"></script>
 </body>
