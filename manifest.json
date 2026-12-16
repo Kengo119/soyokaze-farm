@@ -1,17 +1,30 @@
 {
   "name": "そよかぜ島 - スマホ牧場物語",
   "short_name": "そよかぜ島",
+  "description": "スマホ縦画面でゆったり遊べるドット絵の牧場＆無人島開拓スローライフゲーム",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#2a5926",
   "theme_color": "#6e3616",
+  "categories": ["games"],
   "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }
