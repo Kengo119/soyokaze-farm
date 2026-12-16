@@ -1279,16 +1279,16 @@ window.Sprites = (function () {
     }
 
     const pal = {
-      O: '#472816', // 温かみのある焦げ茶アウトライン
-      u: '#875438', // 肌まわりのやさしいセルアウト輪郭
-      S: '#f5c79c', // スタバレ風の自然な肌色
-      s: '#dba072', // 前髪・顎のやわらかい肌影
-      h: '#ffe1bf', // さりげない額ハイライト
+      O: opts.outline || '#472816', // キャラごとの濃い同系色輪郭（黒禁止）
+      u: opts.skinO || '#875438',   // 肌まわりのやさしいセルアウト輪郭
+      S: opts.skin || '#f2c9a0',    // 肌A/B/C
+      s: opts.skinSh || '#d19a6e',  // 肌影
+      h: opts.skinHi || '#ffe9c9',  // 肌ハイライト
       E: '#3d2315', // 上まぶた・まつ毛ライン
-      W: '#f5f2ea', // 自然なオフホワイト白目（スタバレ特有の配置）
-      I: opts.eyeColor || '#3b628f', // キャラごとの色付き虹彩
-      F: opts.beard ? (opts.hair || '#693d20') : '#dba072', // ゴランの自然な顎ひげ
-      H: opts.hair || '#693d20',
+      W: '#f5f2ea', // 自然なオフホワイト白目
+      I: opts.eyeColor || '#2e4a68', // キャラごとの色付き虹彩
+      F: opts.beard ? (opts.hair || '#6b4a2e') : (opts.skinSh || '#d19a6e'), // ゴランの自然な顎ひげ
+      H: opts.hair || '#6b4a2e',
       L: opts.hairHi || '#965c34',
       D: opts.hairSh || '#472612',
       C: opts.shirt || '#d44b38',
@@ -1305,8 +1305,8 @@ window.Sprites = (function () {
       R: opts.ribbon || opts.shirt || '#c94032'
     };
 
-    // 足元のやわらかい影
-    pixelEllipse(ctx, 16, 40, 8, 2.4, 'rgba(24, 18, 10, 0.26)');
+    // 足元のやわらかい落陰影
+    pixelEllipse(ctx, 16, 40, 8, 2.4, 'rgba(0, 0, 0, 0.22)');
 
     const ox = 4;
     const oy = 6 + bob;
@@ -1622,6 +1622,49 @@ window.Sprites = (function () {
       drawGrid(ctx, sideTop, pal, ox, oy);
     }
 
+    // 固有シルエット要素（仕様書 3-4：シルエットだけで誰か判別できる小物）
+    if (opts.prop && dir === 'down') {
+      const O2 = pal.O;
+      if (opts.prop === 'belt') {
+        // ゴラン：腰の道具ベルト＋黄色い巻尺
+        px(ctx, 10, 29 + bob, 12, 3, O2);
+        px(ctx, 11, 30 + bob, 10, 1, '#5e3b1f');
+        px(ctx, 19, 29 + bob, 4, 4, O2);
+        px(ctx, 20, 30 + bob, 2, 2, '#facc15');
+      } else if (opts.prop === 'pack') {
+        // チェン：左右にはみ出す大きな行商人背負い袋
+        px(ctx, 2, 19 + bob, 5, 11, O2);
+        px(ctx, 3, 20 + bob, 3, 9, '#b57b3c');
+        px(ctx, 25, 19 + bob, 5, 11, O2);
+        px(ctx, 26, 20 + bob, 3, 9, '#b57b3c');
+        px(ctx, 3, 21 + bob, 2, 3, '#e8bc72');
+      } else if (opts.prop === 'bucket') {
+        // ミラ：手に持ったミルクバケツ
+        px(ctx, 23, 28 + bob, 6, 7, O2);
+        px(ctx, 24, 29 + bob, 4, 5, '#cbd5e1');
+        px(ctx, 24, 29 + bob, 4, 2, '#fffdf5');
+      } else if (opts.prop === 'rod') {
+        // リリィ：肩から斜めに伸びる釣竿
+        for (let i = 0; i < 11; i++) {
+          px(ctx, 22 + Math.floor(i * 0.6), 24 - i + bob, 2, 2, O2);
+          px(ctx, 22 + Math.floor(i * 0.6), 24 - i + bob, 1, 1, '#d9a452');
+        }
+        px(ctx, 28, 14 + bob, 1, 8, '#e0f2fe');
+      } else if (opts.prop === 'staff') {
+        // リリア：森の薬草師の細い魔法の杖＋光る葉宝石
+        px(ctx, 25, 15 + bob, 3, 22, O2);
+        px(ctx, 26, 16 + bob, 1, 20, '#8f623d');
+        px(ctx, 24, 12 + bob, 5, 5, O2);
+        px(ctx, 25, 13 + bob, 3, 3, '#6ee7b7');
+        px(ctx, 26, 13 + bob, 1, 1, '#ecfdf5');
+      } else if (opts.prop === 'forge') {
+        // レン：前掛けの赤い炎マーク
+        px(ctx, 14, 28 + bob, 4, 5, O2);
+        px(ctx, 15, 29 + bob, 2, 3, '#f97316');
+        px(ctx, 15, 30 + bob, 2, 1, '#fef08a');
+      }
+    }
+
     return c;
   }
 
@@ -1733,56 +1776,56 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 64x64 ネイティブ解像度・斜め向き（3/4アングル）スタバレ風住人ポートレート ---
-  function createPortrait(id) {
+  // --- 64x64 ネイティブ解像度・斜め向き（3/4アングル）スタバレ風住人ポートレート（5表情差分対応） ---
+  function createPortrait(id, mood = 'normal') {
     const c = makeCanvas(64, 64);
     const ctx = c.getContext('2d');
 
     const cfg = {
       goran: {
         bgTop: '#dcebc6', bgBot: '#bfd4a1', bgGlow: '#f2f7e4',
-        shirt: '#d97626', shirtHi: '#ed9447', shirtSh: '#9e4c14', collar: '#6e4526', suspenders: '#57331a',
-        hair: '#693d20', hairHi: '#965d36', hairSh: '#472612',
+        shirt: '#7a4a2e', shirtHi: '#a36844', shirtSh: '#4f2e1b', collar: '#d9c2a3', suspenders: '#3e2a1a',
+        hair: '#6b4a2e', hairHi: '#966b47', hairSh: '#472e1a',
         irisDark: '#59361c', irisLight: '#9e6835',
         hat: '#5d753b', hatHi: '#85a356', hatSh: '#3d4f25', ribbon: '#4a2e19',
         hatStyle: 'cap', beard: true
       },
       chen: {
         bgTop: '#f8ebd0', bgBot: '#e3ca9b', bgGlow: '#fff7e6',
-        shirt: '#2e7d47', shirtHi: '#489e62', shirtSh: '#1c542e', collar: '#f5cc53',
-        hair: '#323745', hairHi: '#596175', hairSh: '#1e212b',
+        shirt: '#c9a15e', shirtHi: '#e6c380', shirtSh: '#8f6c34', collar: '#3b2416',
+        hair: '#2e2620', hairHi: '#574a40', hairSh: '#1a140f',
         irisDark: '#473624', irisLight: '#856746',
-        hat: '#b33436', hatHi: '#db5c5c', hatSh: '#7d1e20', ribbon: '#f5cc53',
+        hat: '#a84a3e', hatHi: '#cf6b5d', hatSh: '#752d24', ribbon: '#f5cc53',
         hatStyle: 'cap', glasses: true
       },
       mirabelle: {
-        bgTop: '#fce4ec', bgBot: '#f0bfd0', bgGlow: '#fff2f7',
-        shirt: '#cf4673', shirtHi: '#eb6c95', shirtSh: '#94274c', collar: '#fff7e8',
-        hair: '#995224', hairHi: '#cf7f46', hairSh: '#663212',
+        bgTop: '#dcf2e6', bgBot: '#b2dec7', bgGlow: '#f0fbf5',
+        shirt: '#3f6b5a', shirtHi: '#5e947f', shirtSh: '#26473a', collar: '#fff7e8',
+        hair: '#a8763e', hairHi: '#d49f61', hairSh: '#734d22',
         irisDark: '#266140', irisLight: '#5ab87c',
         ribbon: '#f56e98', hatStyle: null, longHair: true, lashes: true, rosy: true
       },
       lily: {
         bgTop: '#d9effc', bgBot: '#b0d8f2', bgGlow: '#edf8ff',
-        shirt: '#2f82b5', shirtHi: '#54a3d4', shirtSh: '#1c5980', collar: '#ffffff',
-        hair: '#e3ad2e', hairHi: '#fce683', hairSh: '#ad7a16',
+        shirt: '#3e5a7a', shirtHi: '#6083ab', shirtSh: '#253952', collar: '#ffffff',
+        hair: '#c9a15e', hairHi: '#ebd094', hairSh: '#947034',
         irisDark: '#24588a', irisLight: '#5ea9e6',
-        hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', ribbon: '#2f82b5',
+        hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', ribbon: '#3e5a7a',
         hatStyle: 'straw', longHair: true, lashes: true, rosy: true
       },
       lilia: {
-        bgTop: '#dff5e8', bgBot: '#b3e0c8', bgGlow: '#f2fcf6',
-        shirt: '#6e4e9e', shirtHi: '#9370c7', shirtSh: '#49316e', collar: '#e8f7e4',
-        hair: '#2c7d5c', hairHi: '#5cb88e', hairSh: '#1a4f3a',
+        bgTop: '#ebe3f7', bgBot: '#cabce6', bgGlow: '#f7f3fc',
+        shirt: '#8a6ba0', shirtHi: '#ad8ec4', shirtSh: '#593f6e', collar: '#e8f7e4',
+        hair: '#7a6a9a', hairHi: '#a796c9', hairSh: '#4e406b',
         irisDark: '#4f367d', irisLight: '#9774d4',
         ribbon: '#f2a2c4', hatStyle: null, longHair: true, lashes: true, rosy: true
       },
       ren: {
-        bgTop: '#e6e2dc', bgBot: '#c7bfb4', bgGlow: '#f5f2ed',
-        shirt: '#4a4340', shirtHi: '#6b625e', shirtSh: '#2e2927', collar: '#c43b33',
-        hair: '#2a334a', hairHi: '#4f5d80', hairSh: '#171c2b',
-        irisDark: '#8c5319', irisLight: '#d48d3b',
-        ribbon: '#c43b33', hatStyle: null
+        bgTop: '#f5e2de', bgBot: '#d9bab4', bgGlow: '#fcf2f0',
+        shirt: '#a84a3e', shirtHi: '#cf6b5d', shirtSh: '#6e2a22', collar: '#3b2416',
+        hair: '#8a3e2e', hairHi: '#b85c48', hairSh: '#592318',
+        irisDark: '#7a4a2e', irisLight: '#c4804d',
+        ribbon: '#a84a3e', hatStyle: null
       }
     }[id] || {
       bgTop: '#f8ebd0', bgBot: '#e3ca9b', bgGlow: '#fff7e6',
@@ -1951,49 +1994,85 @@ window.Sprites = (function () {
     px(ctx, 39, 30, 3, 2, skinHi);
     px(ctx, 34, 30, 1, 2, skinHi);
 
-    // ほんのり自然な頬の赤み（濃いピンク四角にしない！）
-    ctx.fillStyle = cfg.rosy ? 'rgba(235, 125, 138, 0.28)' : 'rgba(225, 125, 118, 0.16)';
+    // 頬の赤み（blush/happy はあたたかく強調）
+    ctx.fillStyle = mood === 'blush'
+      ? 'rgba(235, 105, 130, 0.48)'
+      : mood === 'happy'
+        ? 'rgba(235, 125, 138, 0.34)'
+        : cfg.rosy ? 'rgba(235, 125, 138, 0.26)' : 'rgba(225, 125, 118, 0.16)';
     ctx.fillRect(24, 31, 5, 2);
     ctx.fillRect(38, 31, 4, 2);
-
-    // 7. スタバレ風の表情ゆたかな目（ネイティブ64x64：上まぶた＋白目＋色付き虹彩＋極小キャッチライト）
-    // 左（手前）の目 (x=24..30, y=25..29)
-    px(ctx, 24, 22, 6, 1, cfg.hairSh);
-    px(ctx, 25, 23, 5, 1, cfg.hair);
-    px(ctx, 24, 25, 7, 1, '#422314');
-    px(ctx, 24, 26, 7, 3, '#f7f4ec'); // 白目
-    px(ctx, 26, 26, 4, 3, cfg.irisDark);
-    px(ctx, 27, 27, 2, 1, '#261712'); // 瞳孔
-    px(ctx, 26, 28, 4, 1, cfg.irisLight); // 下側の明るい虹彩
-    px(ctx, 26, 26, 1, 1, '#ffffff'); // さりげない1pxハイライト
-    px(ctx, 25, 29, 5, 1, skinSh);    // 下まぶたの柔らかな影
-
-    // 右（奥）の目 (x=36..41, y=25..29)
-    px(ctx, 36, 22, 5, 1, cfg.hairSh);
-    px(ctx, 36, 23, 5, 1, cfg.hair);
-    px(ctx, 36, 25, 6, 1, '#422314');
-    px(ctx, 36, 26, 6, 3, '#f7f4ec'); // 白目
-    px(ctx, 37, 26, 4, 3, cfg.irisDark);
-    px(ctx, 38, 27, 2, 1, '#261712'); // 瞳孔
-    px(ctx, 37, 28, 4, 1, cfg.irisLight);
-    px(ctx, 37, 26, 1, 1, '#ffffff');
-    px(ctx, 37, 29, 4, 1, skinSh);
-
-    if (cfg.lashes) {
-      px(ctx, 23, 25, 1, 1, '#422314');
-      px(ctx, 23, 26, 1, 1, '#6e3f27');
-      px(ctx, 42, 25, 1, 1, '#422314');
+    if (mood === 'blush') {
+      ctx.fillStyle = 'rgba(244, 114, 150, 0.35)';
+      ctx.fillRect(25, 32, 3, 2);
+      ctx.fillRect(38, 32, 3, 2);
     }
 
-    // 8. 繊細な3/4アングルの鼻＆あたたかい微笑み
+    // 7. 眉＆スタバレ風の表情ゆたかな目（5表情差分：normal / happy / blush / angry / sad）
+    if (mood === 'angry') {
+      px(ctx, 24, 22, 4, 1, cfg.hairSh); px(ctx, 28, 23, 3, 1, cfg.hairSh);
+      px(ctx, 36, 23, 3, 1, cfg.hairSh); px(ctx, 39, 22, 3, 1, cfg.hairSh);
+    } else if (mood === 'sad') {
+      px(ctx, 24, 23, 3, 1, cfg.hairSh); px(ctx, 27, 22, 3, 1, cfg.hairSh);
+      px(ctx, 36, 22, 3, 1, cfg.hairSh); px(ctx, 39, 23, 3, 1, cfg.hairSh);
+    } else {
+      px(ctx, 24, 22, 6, 1, cfg.hairSh);
+      px(ctx, 25, 23, 5, 1, cfg.hair);
+      px(ctx, 36, 22, 5, 1, cfg.hairSh);
+      px(ctx, 36, 23, 5, 1, cfg.hair);
+    }
+
+    if (mood === 'happy') {
+      // にっこりアーチ目
+      px(ctx, 24, 27, 2, 1, '#422314'); px(ctx, 26, 26, 3, 1, '#422314'); px(ctx, 29, 27, 2, 1, '#422314');
+      px(ctx, 36, 27, 2, 1, '#422314'); px(ctx, 38, 26, 2, 1, '#422314'); px(ctx, 40, 27, 2, 1, '#422314');
+    } else {
+      // 左（手前）の目 (x=24..30, y=25..29)
+      px(ctx, 24, 25, 7, 1, '#422314');
+      px(ctx, 24, 26, 7, 3, '#f7f4ec');
+      px(ctx, 26, 26, 4, 3, cfg.irisDark);
+      px(ctx, 27, 27, 2, 1, '#261712');
+      px(ctx, 26, 28, 4, 1, cfg.irisLight);
+      px(ctx, 26, 26, 1, 1, '#ffffff');
+      px(ctx, 25, 29, 5, 1, skinSh);
+
+      // 右（奥）の目 (x=36..41, y=25..29)
+      px(ctx, 36, 25, 6, 1, '#422314');
+      px(ctx, 36, 26, 6, 3, '#f7f4ec');
+      px(ctx, 37, 26, 4, 3, cfg.irisDark);
+      px(ctx, 38, 27, 2, 1, '#261712');
+      px(ctx, 37, 28, 4, 1, cfg.irisLight);
+      px(ctx, 37, 26, 1, 1, '#ffffff');
+      px(ctx, 37, 29, 4, 1, skinSh);
+
+      if (cfg.lashes) {
+        px(ctx, 23, 25, 1, 1, '#422314');
+        px(ctx, 23, 26, 1, 1, '#6e3f27');
+        px(ctx, 42, 25, 1, 1, '#422314');
+      }
+    }
+
+    // 8. 繊細な3/4アングルの鼻＆表情別の口
     px(ctx, 35, 32, 1, 1, skinDeep);
     px(ctx, 34, 33, 2, 1, skinSh);
-    // 微笑み（口角が上がって自然な表情）
-    px(ctx, 29, 36, 1, 1, '#c97e68');
-    px(ctx, 30, 37, 7, 1, '#a85644');
-    px(ctx, 37, 36, 1, 1, '#c97e68');
-    px(ctx, 32, 38, 4, 1, '#ebb294');
-    px(ctx, 32, 39, 3, 1, skinSh);
+    if (mood === 'angry' || mood === 'sad') {
+      px(ctx, 30, 37, 6, 1, '#a85644');
+      px(ctx, 29, 38, 1, 1, '#c97e68');
+      px(ctx, 36, 38, 1, 1, '#c97e68');
+    } else if (mood === 'happy' || mood === 'blush') {
+      px(ctx, 28, 35, 1, 1, '#c97e68');
+      px(ctx, 29, 36, 2, 1, '#a85644');
+      px(ctx, 31, 37, 5, 1, '#a85644');
+      px(ctx, 36, 36, 2, 1, '#a85644');
+      px(ctx, 38, 35, 1, 1, '#c97e68');
+      px(ctx, 31, 38, 5, 1, '#ebb294');
+    } else {
+      px(ctx, 29, 36, 1, 1, '#c97e68');
+      px(ctx, 30, 37, 7, 1, '#a85644');
+      px(ctx, 37, 36, 1, 1, '#c97e68');
+      px(ctx, 32, 38, 4, 1, '#ebb294');
+      px(ctx, 32, 39, 3, 1, skinSh);
+    }
 
     // 9. ゴランさんの自然なスタバレ風あごひげ＆口ひげ（笑顔が見える！）
     if (cfg.beard) {
@@ -2480,49 +2559,80 @@ window.Sprites = (function () {
     return c;
   }
 
-  // キャラメイク用カラー＆スタイルプリセット
+  // キャラメイク用カラー＆スタイルプリセット（仕様書 3-2 / 3-5 準拠・旧セーブ完全互換）
   const APPEARANCE_PRESETS = {
+    skin: [
+      { id: 'light',  label: '肌A(明)',  skin: '#f2c9a0', skinSh: '#d19a6e', skinHi: '#ffe9c9', skinO: '#875438' },
+      { id: 'normal', label: '肌B(標準)', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', skinO: '#734529' },
+      { id: 'tan',    label: '肌C(日焼)', skin: '#c68a5a', skinSh: '#96603a', skinHi: '#e3b083', skinO: '#5c341d' }
+    ],
+    hairStyle: [
+      { id: 'h1', label: 'ショート', longHair: false },
+      { id: 'h2', label: 'ロング',   longHair: true },
+      { id: 'h3', label: 'ポニテ',   longHair: true },
+      { id: 'h4', label: 'おかっぱ', longHair: true },
+      { id: 'h5', label: '三つ編み', longHair: true },
+      { id: 'h6', label: '短め',     longHair: false },
+      { id: 'h7', label: 'ボブ',     longHair: true },
+      { id: 'h8', label: 'スパイキー', longHair: false }
+    ],
     hair: [
-      { id: 'chestnut', label: 'くりいろ', hair: '#693d20', hairHi: '#9c6238', hairSh: '#472612' },
-      { id: 'dark',     label: 'くろかみ', hair: '#2c303b', hairHi: '#555d70', hairSh: '#1a1d24' },
-      { id: 'blonde',   label: 'きんぱつ', hair: '#d9a42e', hairHi: '#fae278', hairSh: '#9e7014' },
-      { id: 'auburn',   label: 'あかげ',   hair: '#a84428', hairHi: '#db6e48', hairSh: '#732915' },
-      { id: 'sakura',   label: 'さくら',   hair: '#d97396', hairHi: '#f7a8c2', hairSh: '#9e4362' },
-      { id: 'silver',   label: 'ぎんぱつ', hair: '#8d99ae', hairHi: '#cbd5e1', hairSh: '#5c677d' }
+      { id: 'chestnut', label: '茶',   hair: '#6b4a2e', hairHi: '#966b47', hairSh: '#472e1a' },
+      { id: 'dark',     label: '黒茶', hair: '#2e2620', hairHi: '#574a40', hairSh: '#1a140f' },
+      { id: 'lightbr',  label: '明茶', hair: '#a8763e', hairHi: '#d49f61', hairSh: '#734d22' },
+      { id: 'blonde',   label: '亜麻', hair: '#c9a15e', hairHi: '#ebd094', hairSh: '#947034' },
+      { id: 'auburn',   label: '赤茶', hair: '#8a3e2e', hairHi: '#b85c48', hairSh: '#592318' },
+      { id: 'bluegray', label: '青灰', hair: '#4a5a7a', hairHi: '#7588ad', hairSh: '#2e384f' },
+      { id: 'sakura',   label: '薄紫', hair: '#7a6a9a', hairHi: '#a796c9', hairSh: '#4e406b' },
+      { id: 'silver',   label: '白銀', hair: '#b8b8b0', hairHi: '#e0e0d8', hairSh: '#7d7d76' }
+    ],
+    outfit: [
+      { id: 'overalls', label: '作業着',   outfit: 'overalls' },
+      { id: 'apron',    label: 'エプロン', outfit: 'apron' },
+      { id: 'tunic',    label: 'ジャケット', outfit: 'tunic' },
+      { id: 'robe',     label: 'ローブ',   outfit: 'apron' },
+      { id: 'sailor',   label: '前掛け',   outfit: 'sailor' },
+      { id: 'advent',   label: 'チュニック', outfit: 'tunic' }
     ],
     shirt: [
-      { id: 'red',    label: 'あか',       shirt: '#d44b38', shirtSh: '#962b1d', ribbon: '#c94032' },
-      { id: 'green',  label: 'みどり',     shirt: '#378c4b', shirtSh: '#225e30', ribbon: '#2d7a40' },
-      { id: 'blue',   label: 'あお',       shirt: '#3278b8', shirtSh: '#1e4f80', ribbon: '#2665a3' },
-      { id: 'yellow', label: 'きいろ',     shirt: '#dea22a', shirtSh: '#a16f14', ribbon: '#c9881c' },
-      { id: 'purple', label: 'ラベンダー', shirt: '#8558b5', shirtSh: '#593680', ribbon: '#7448a3' },
-      { id: 'orange', label: 'オレンジ',   shirt: '#de782a', shirtSh: '#9e4e15', ribbon: '#cc6418' }
+      { id: 'red',    label: '朱',     shirt: '#a84a3e', shirtSh: '#6e2a22', ribbon: '#a84a3e' },
+      { id: 'brown',  label: 'こげ茶', shirt: '#7a4a2e', shirtSh: '#4f2e1b', ribbon: '#7a4a2e' },
+      { id: 'green',  label: '深緑',   shirt: '#3f6b5a', shirtSh: '#26473a', ribbon: '#3f6b5a' },
+      { id: 'blue',   label: '紺青',   shirt: '#3e5a7a', shirtSh: '#253952', ribbon: '#3e5a7a' },
+      { id: 'purple', label: '藤',     shirt: '#8a6ba0', shirtSh: '#593f6e', ribbon: '#8a6ba0' },
+      { id: 'yellow', label: '芥子',   shirt: '#c9a15e', shirtSh: '#8f6c34', ribbon: '#c9a15e' }
     ],
     eye: [
-      { id: 'blue',   label: 'ブルー',   eyeColor: '#36608f' },
-      { id: 'brown',  label: 'ブラウン', eyeColor: '#5c3820' },
-      { id: 'green',  label: 'グリーン', eyeColor: '#2d734b' },
-      { id: 'amber',  label: 'アンバー', eyeColor: '#a66924' },
-      { id: 'violet', label: 'パープル', eyeColor: '#6b4899' }
+      { id: 'brown',  label: '茶',   eyeColor: '#4a3626' },
+      { id: 'blue',   label: '青',   eyeColor: '#2e4a68' },
+      { id: 'green',  label: '緑',   eyeColor: '#3f5a2e' },
+      { id: 'violet', label: '紫',   eyeColor: '#6b4a78' },
+      { id: 'amber',  label: '琥珀', eyeColor: '#7a4a2e' }
     ],
     hat: [
-      { id: 'straw', label: '麦わら帽', hatStyle: 'straw', hat: '#e6bc58', hatHi: '#fae48c', hatSh: '#b58430' },
-      { id: 'cap',   label: 'キャップ', hatStyle: 'cap',   hat: '#4f7a42', hatHi: '#78ab63', hatSh: '#335229' },
-      { id: 'none',  label: 'なし',     hatStyle: null,    hat: null,      hatHi: null,      hatSh: null }
+      { id: 'straw',   label: '麦わら帽',   hatStyle: 'straw', hat: '#e6bc58', hatHi: '#fae48c', hatSh: '#b58430' },
+      { id: 'cap',     label: 'てっちゃん帽', hatStyle: 'cap',   hat: '#4f7a42', hatHi: '#78ab63', hatSh: '#335229' },
+      { id: 'hood',    label: '頭巾',       hatStyle: 'cap',   hat: '#8a6ba0', hatHi: '#b091c7', hatSh: '#593f6e' },
+      { id: 'bandana', label: 'バンダナ',   hatStyle: 'cap',   hat: '#a84a3e', hatHi: '#d16b5e', hatSh: '#6e2a22' },
+      { id: 'none',    label: 'なし',       hatStyle: null,    hat: null,      hatHi: null,      hatSh: null }
     ]
   };
 
   function resolvePlayerStyle(appearance) {
     const ap = appearance || {};
+    const sk = APPEARANCE_PRESETS.skin.find(x => x.id === ap.skin) || APPEARANCE_PRESETS.skin[0];
+    const hs = APPEARANCE_PRESETS.hairStyle.find(x => x.id === ap.hairStyle) || APPEARANCE_PRESETS.hairStyle[0];
     const h = APPEARANCE_PRESETS.hair.find(x => x.id === ap.hair) || APPEARANCE_PRESETS.hair[0];
+    const of = APPEARANCE_PRESETS.outfit.find(x => x.id === ap.outfit) || APPEARANCE_PRESETS.outfit[0];
     const s = APPEARANCE_PRESETS.shirt.find(x => x.id === ap.shirt) || APPEARANCE_PRESETS.shirt[0];
     const e = APPEARANCE_PRESETS.eye.find(x => x.id === ap.eye) || APPEARANCE_PRESETS.eye[0];
     const ht = APPEARANCE_PRESETS.hat.find(x => x.id === ap.hat) || APPEARANCE_PRESETS.hat[0];
     return {
+      skin: sk.skin, skinSh: sk.skinSh, skinHi: sk.skinHi, skinO: sk.skinO,
       shirt: s.shirt, shirtSh: s.shirtSh, collar: '#fff6e4',
-      pants: '#426ea8', pantsSh: '#284875',
-      outfit: 'overalls', overalls: true,
-      hair: h.hair, hairHi: h.hairHi, hairSh: h.hairSh,
+      pants: '#3e5a7a', pantsSh: '#253952',
+      outfit: of.outfit, overalls: of.outfit === 'overalls',
+      hair: h.hair, hairHi: h.hairHi, hairSh: h.hairSh, longHair: hs.longHair,
       eyeColor: e.eyeColor,
       hat: ht.hat, hatHi: ht.hatHi, hatSh: ht.hatSh,
       hatStyle: ht.hatStyle, ribbon: s.ribbon
@@ -2742,17 +2852,25 @@ window.Sprites = (function () {
       dog: [createDog(0), createDog(1)]
     },
     villagers: {
-      goran:     createPerson({ shirt: '#de7c28', shirtSh: '#a65214', collar: '#6e4526', pants: '#4f3e2e', pantsSh: '#33271d', hair: '#522f18', hairHi: '#804d2b', hairSh: '#381e0e', eyeColor: '#5c381f', hat: '#5f783c', hatHi: '#88a856', hatSh: '#405226', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'tunic', beard: true }, 'down', 0),
-      chen:      createPerson({ shirt: '#2f8249', shirtSh: '#1d5930', collar: '#f7d15c', pants: '#6e4222', pantsSh: '#4a2b15', hair: '#2b303b', hairHi: '#525a6b', hairSh: '#1a1d24', eyeColor: '#4a3a28', hat: '#b33234', hatHi: '#db5858', hatSh: '#7d1e20', ribbon: '#f7d15c', hatStyle: 'cap', outfit: 'tunic', glasses: true }, 'down', 0),
-      mirabelle: createPerson({ shirt: '#d44876', shirtSh: '#99284f', collar: '#fff7e8', pants: '#a8325c', pantsSh: '#751f3e', hair: '#965024', hairHi: '#cc7b43', hairSh: '#663314', eyeColor: '#2c704a', hat: null, hatStyle: null, ribbon: '#f56c96', outfit: 'apron', longHair: true }, 'down', 0),
-      lily:      createPerson({ shirt: '#3289bd', shirtSh: '#1e5f87', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', hair: '#e6b232', hairHi: '#fce583', hairSh: '#b58118', eyeColor: '#2e6da6', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc5b0', ribbon: '#3289bd', hatStyle: 'straw', outfit: 'sailor', longHair: true }, 'down', 0),
-      lilia:     createPerson({ shirt: '#6e4e9e', shirtSh: '#49316e', collar: '#e8f7e4', pants: '#3b2859', pantsSh: '#241838', hair: '#2c7d5c', hairHi: '#5cb88e', hairSh: '#1a4f3a', eyeColor: '#6d4db5', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true }, 'down', 0),
-      ren:       createPerson({ shirt: '#4a4340', shirtSh: '#2e2927', collar: '#c43b33', pants: '#2c303b', pantsSh: '#1a1c24', hair: '#2a334a', hairHi: '#4f5d80', hairSh: '#171c2b', eyeColor: '#a86522', hat: null, hatStyle: null, ribbon: '#c43b33', outfit: 'tunic' }, 'down', 0)
+      goran:     createPerson({ outline: '#3e2a1a', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#7a4a2e', shirtSh: '#4f2e1b', collar: '#d9c2a3', pants: '#4f3e2e', pantsSh: '#33271d', hair: '#6b4a2e', hairHi: '#966b47', hairSh: '#472e1a', eyeColor: '#5c381f', hat: '#5f783c', hatHi: '#88a856', hatSh: '#405226', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt' }, 'down', 0),
+      chen:      createPerson({ outline: '#1a140f', skin: '#c68a5a', skinSh: '#96603a', skinHi: '#e3b083', shirt: '#c9a15e', shirtSh: '#8f6c34', collar: '#3b2416', pants: '#5e3b1f', pantsSh: '#3d2411', hair: '#2e2620', hairHi: '#574a40', hairSh: '#1a140f', eyeColor: '#4a3626', hat: '#a84a3e', hatHi: '#cf6b5d', hatSh: '#752d24', ribbon: '#f5cc53', hatStyle: 'cap', outfit: 'tunic', glasses: true, prop: 'pack' }, 'down', 0),
+      mirabelle: createPerson({ outline: '#5a3a20', skin: '#f2c9a0', skinSh: '#d19a6e', skinHi: '#ffe9c9', shirt: '#3f6b5a', shirtSh: '#26473a', collar: '#fff7e8', pants: '#2c4d40', pantsSh: '#1b332a', hair: '#a8763e', hairHi: '#d49f61', hairSh: '#734d22', eyeColor: '#3f5a2e', hat: null, hatStyle: null, ribbon: '#f56e98', outfit: 'apron', longHair: true, prop: 'bucket' }, 'down', 0),
+      lily:      createPerson({ outline: '#5a4a2e', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#3e5a7a', shirtSh: '#253952', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', hair: '#c9a15e', hairHi: '#ebd094', hairSh: '#947034', eyeColor: '#2e4a68', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc5b0', ribbon: '#3e5a7a', hatStyle: 'straw', outfit: 'sailor', longHair: false, prop: 'rod' }, 'down', 0),
+      lilia:     createPerson({ outline: '#4a3a5e', skin: '#f2c9a0', skinSh: '#d19a6e', skinHi: '#ffe9c9', shirt: '#8a6ba0', shirtSh: '#593f6e', collar: '#e8f7e4', pants: '#523c66', pantsSh: '#342442', hair: '#7a6a9a', hairHi: '#a796c9', hairSh: '#4e406b', eyeColor: '#6b4a78', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true, prop: 'staff' }, 'down', 0),
+      ren:       createPerson({ outline: '#4a1e14', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#a84a3e', shirtSh: '#6e2a22', collar: '#3b2416', pants: '#2c303b', pantsSh: '#1a1c24', hair: '#8a3e2e', hairHi: '#b85c48', hairSh: '#592318', eyeColor: '#7a4a2e', hat: null, hatStyle: null, ribbon: '#a84a3e', outfit: 'sailor', longHair: true, prop: 'forge' }, 'down', 0)
     },
     crops: {},
     uiIcons,
     uiIconUrl(id) { return uiIconUrls[id] || ''; },
-    portraitUrl(id) { return portraitUrls[id] || ''; },
+    portraitUrl(id, mood = 'normal') {
+      const m = mood || 'normal';
+      if (m === 'normal' && portraitUrls[id]) return portraitUrls[id];
+      const key = `${id}_${m}`;
+      if (!portraitUrls[key]) {
+        portraitUrls[key] = createPortrait(id, m).toDataURL();
+      }
+      return portraitUrls[key];
+    },
     player: buildPlayerSet(),
     applyPlayerAppearance(appearance) {
       lib.player = buildPlayerSet(appearance);
@@ -2771,7 +2889,7 @@ window.Sprites = (function () {
     },
     portraitCanvas(id) {
       if (!lib._portraitCache) lib._portraitCache = {};
-      if (!lib._portraitCache[id]) lib._portraitCache[id] = createPortrait(id);
+      if (!lib._portraitCache[id]) lib._portraitCache[id] = createPortrait(id, 'normal');
       return lib._portraitCache[id];
     }
   };
