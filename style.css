@@ -1036,11 +1036,14 @@ html, body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.35s ease;
-  z-index: 60;
+  z-index: 45;
 }
 .fade-curtain.active {
   opacity: 0.92;
   pointer-events: auto;
+}
+#summaryModal {
+  z-index: 70;
 }
 
 /* --- Pixel-Art UI Icons --- */
