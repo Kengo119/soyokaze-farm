@@ -79,6 +79,7 @@ window.GameData = (function () {
     fish_roe:      { id: 'fish_roe',      name: '熟成魚卵',         category: 'artisan', sellPrice: 190, eatStamina: 30, eatFull: 35, emoji: '🟠', desc: '魚の養殖池で採れるぷちぷち高級魚卵！' },
     pearl:         { id: 'pearl',         name: 'そよかぜ真珠',     category: 'ore',    sellPrice: 480, eatStamina: 0,  eatFull: 0,  emoji: '🦪', desc: 'マダイ養殖池で見つかる美しい真珠！' },
     prism_shard:   { id: 'prism_shard',   name: 'にじいろの欠片',   category: 'ore',    sellPrice: 900, eatStamina: 0,  eatFull: 0,  emoji: '🌈', desc: 'マグロ養殖池で稀に採れる伝説の虹色結晶！' },
+    star_shard:    { id: 'star_shard',    name: '星の欠片',         category: 'ore',    sellPrice: 600, eatStamina: 0,  eatFull: 0,  emoji: '🌠', desc: '流星群の夜に島へ降り注ぐ神秘的な欠片！珍品商が高値買取' },
     // Special Marriage Item
     blue_feather:    { id: 'blue_feather',    name: '青い羽根',         category: 'special', sellPrice: 0, eatStamina: 0, eatFull: 0, emoji: '🪶', desc: '♥5の住人に渡すとプロポーズできる伝説の羽根！' }
   };
@@ -621,15 +622,32 @@ window.GameData = (function () {
     { count: 14, label: '博物館コンプ！！', rewardGold: 2500, rewardItem: 'star_wine', rewardQty: 2, desc: '2,500G ＋ 島の果実酒×2' }
   ];
 
+  // C3: 季節ごとの祭りバリエーション（15日開催）＆珍品コレクター来訪日＆週替わり相場
+  const FESTIVALS_BY_SEASON = [
+    { name: '春の作物祭り',       emoji: '🌸', category: 'crop', desc: '自慢の作物を出品して品評会で優勝を目指そう！' },
+    { name: '夏の釣り大会',       emoji: '🎣', category: 'fish', desc: '釣り上げた自慢の魚でサイズ＆品質を競おう！' },
+    { name: '秋の収穫ビュッフェ', emoji: '🍲', category: 'dish', desc: '手作り料理を出品して島のグルメ王を決めよう！' },
+    { name: '冬の雪まつり',       emoji: '⛄', category: 'any',  desc: '冬の恵みや鉱石でかまくらを飾ってお祝いしよう！' }
+  ];
+  const COLLECTOR_DAYS = [5, 12];
+
+  function getWeeklyMarket(year = 1, seasonIndex = 0, day = 1) {
+    const weekSeed = (year * 17 + seasonIndex * 5 + (day >= 8 ? 1 : 0));
+    const ids = Object.keys(CROPS);
+    const hotId = ids[weekSeed % ids.length];
+    const dipId = ids[(weekSeed + 4) % ids.length];
+    return { hotId, hotMult: 1.25, dipId, dipMult: 0.8 };
+  }
+
   function getItemDef(id) {
     return CROPS[id] || ITEMS[id] || null;
   }
 
-  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false, professions = null, isShiny = false) {
+  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false, professions = null, isShiny = false, marketMult = 1.0) {
     const def = getItemDef(id);
     if (!def) return 10;
     const mult = (QUALITIES[quality] || QUALITIES[1]).mult;
-    let val = Math.round(def.sellPrice * mult);
+    let val = Math.round(def.sellPrice * mult * (marketMult || 1.0));
     if (isShiny) val = Math.round(val * 2.0);
     if (hasYellowWonderful) val = Math.round(val * 1.15);
     if (professions) {
@@ -666,11 +684,14 @@ window.GameData = (function () {
     HOME_DECOR,
     MUSEUM_ITEMS,
     MUSEUM_REWARDS,
+    FESTIVALS_BY_SEASON,
+    COLLECTOR_DAYS,
     BLUE_FEATHER_PRICE,
     FERTILIZER_PRICE: 30,
     FEED_PRICE: 15,
     getItemDef,
     getItemValue,
+    getWeeklyMarket,
     getVillagerDialogue,
     ALL_ENCYCLOPEDIA_IDS: [...Object.keys(CROPS), ...Object.keys(ITEMS).filter(k => k !== 'blue_feather')]
   };
