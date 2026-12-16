@@ -1156,10 +1156,28 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 32x32 Wild Herbs ---
+  // --- 32x32 Wild Herbs & Secret Woods Forage ---
   function createHerb(type) {
     const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
+    if (type === 'truffle') {
+      pixelEllipse(ctx, 16, 26, 9, 3, 'rgba(20, 18, 12, 0.28)');
+      drawBlobCluster(ctx, [[16, 19, 9, 7], [11, 20, 5, 5], [21, 20, 5, 5]], '#2b1b14', '#5c3b28');
+      pixelEllipse(ctx, 14, 16, 5, 3, '#85583c');
+      px(ctx, 18, 18, 2, 2, '#3d2417');
+      px(ctx, 12, 21, 2, 2, '#3d2417');
+      px(ctx, 15, 14, 2, 1, '#a87856');
+      return c;
+    }
+    if (type === 'forest_berry') {
+      pixelEllipse(ctx, 16, 26, 9, 3, 'rgba(20, 26, 14, 0.25)');
+      drawBlobCluster(ctx, [[16, 20, 10, 7], [10, 20, 5, 5], [22, 20, 5, 5]], '#183820', '#2e6e3c');
+      drawBlobCluster(ctx, [[12, 17, 3, 3], [19, 16, 3, 3], [16, 21, 3, 3]], '#1e1645', '#5244b8');
+      px(ctx, 11, 16, 1, 1, '#b8b2ff');
+      px(ctx, 18, 15, 1, 1, '#b8b2ff');
+      px(ctx, 15, 20, 1, 1, '#b8b2ff');
+      return c;
+    }
     const out = type === 'blue_herb' ? '#162c59' : type === 'red_herb' ? '#591224' : '#13422e';
     const col = type === 'blue_herb' ? '#3674d9' : type === 'red_herb' ? '#db355a' : '#26a668';
     const hi  = type === 'blue_herb' ? '#85bcff' : type === 'red_herb' ? '#ff8ca4' : '#7ef0b8';
@@ -1751,6 +1769,20 @@ window.Sprites = (function () {
         irisDark: '#24588a', irisLight: '#5ea9e6',
         hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', ribbon: '#2f82b5',
         hatStyle: 'straw', longHair: true, lashes: true, rosy: true
+      },
+      lilia: {
+        bgTop: '#dff5e8', bgBot: '#b3e0c8', bgGlow: '#f2fcf6',
+        shirt: '#6e4e9e', shirtHi: '#9370c7', shirtSh: '#49316e', collar: '#e8f7e4',
+        hair: '#2c7d5c', hairHi: '#5cb88e', hairSh: '#1a4f3a',
+        irisDark: '#4f367d', irisLight: '#9774d4',
+        ribbon: '#f2a2c4', hatStyle: null, longHair: true, lashes: true, rosy: true
+      },
+      ren: {
+        bgTop: '#e6e2dc', bgBot: '#c7bfb4', bgGlow: '#f5f2ed',
+        shirt: '#4a4340', shirtHi: '#6b625e', shirtSh: '#2e2927', collar: '#c43b33',
+        hair: '#2a334a', hairHi: '#4f5d80', hairSh: '#171c2b',
+        irisDark: '#8c5319', irisLight: '#d48d3b',
+        ribbon: '#c43b33', hatStyle: null
       }
     }[id] || {
       bgTop: '#f8ebd0', bgBot: '#e3ca9b', bgGlow: '#fff7e6',
@@ -2517,8 +2549,122 @@ window.Sprites = (function () {
     uiIconUrls[id] = uiIcons[id].toDataURL();
   });
 
+  // --- Phase 2 MOD Pack Sprites (Mailbox, Auto-Chest, Minecart, Hot Spring, Big Log) ---
+  function createMailbox() {
+    const c = makeCanvas(32, 40);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 36, 8, 3, 'rgba(20, 20, 12, 0.28)');
+    // Wooden post
+    px(ctx, 13, 18, 6, 18, '#3b2110');
+    px(ctx, 14, 19, 4, 16, '#966136');
+    px(ctx, 15, 19, 1, 16, '#bd8352');
+    // Red Stardew-style curved mailbox head
+    px(ctx, 6, 6, 20, 15, '#3b2110');
+    px(ctx, 7, 7, 18, 13, '#c9382c');
+    px(ctx, 8, 7, 16, 3, '#eb5d4e');
+    px(ctx, 7, 17, 18, 3, '#942119');
+    // Mail slot & white flag
+    px(ctx, 10, 11, 12, 3, '#4a1814');
+    px(ctx, 11, 12, 10, 1, '#fff5d6');
+    px(ctx, 25, 8, 4, 6, '#3b2110');
+    px(ctx, 26, 9, 2, 4, '#ffd447');
+    return c;
+  }
+
+  function createAutoChest() {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 28, 12, 3, 'rgba(20, 18, 12, 0.3)');
+    // Sturdy Automate chest with brass bands & green status gem
+    px(ctx, 4, 7, 24, 21, '#361f10');
+    px(ctx, 5, 8, 22, 19, '#9e6231');
+    px(ctx, 6, 9, 20, 6, '#c48349');
+    px(ctx, 5, 15, 22, 2, '#4a2b16');
+    // Gold/brass corner straps
+    px(ctx, 7, 8, 3, 19, '#d9a438');
+    px(ctx, 22, 8, 3, 19, '#d9a438');
+    px(ctx, 8, 8, 1, 19, '#ffe078');
+    px(ctx, 23, 8, 1, 19, '#ffe078');
+    // Glowing emerald automate core clasp
+    px(ctx, 13, 13, 6, 7, '#361f10');
+    px(ctx, 14, 14, 4, 5, '#4ade80');
+    px(ctx, 15, 15, 2, 2, '#dcfce7');
+    return c;
+  }
+
+  function createMinecart() {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    // Rail ties & steel tracks
+    for (let rx = 2; rx <= 26; rx += 6) {
+      px(ctx, rx, 22, 3, 8, '#5c381f');
+    }
+    px(ctx, 0, 23, 32, 2, '#8b95a3');
+    px(ctx, 0, 27, 32, 2, '#646d7a');
+    // Iron minecart body
+    px(ctx, 4, 8, 24, 15, '#262930');
+    px(ctx, 5, 9, 22, 13, '#57606e');
+    px(ctx, 6, 10, 20, 3, '#8894a6');
+    px(ctx, 5, 18, 22, 3, '#3b424d');
+    // Golden lantern / ore sparkle inside cart
+    px(ctx, 11, 7, 10, 4, '#262930');
+    px(ctx, 12, 8, 8, 3, '#e8a838');
+    px(ctx, 14, 8, 4, 2, '#fff08a');
+    // Wheels
+    px(ctx, 7, 22, 5, 5, '#262930'); px(ctx, 8, 23, 3, 3, '#9aa5b5');
+    px(ctx, 20, 22, 5, 5, '#262930'); px(ctx, 21, 23, 3, 3, '#9aa5b5');
+    return c;
+  }
+
+  function createHotSpring(frame = 0) {
+    const c = makeCanvas(64, 64);
+    const ctx = c.getContext('2d');
+    // Natural stone rim surrounding warm turquoise spring water
+    drawBlobCluster(ctx, [
+      [32, 34, 28, 22], [14, 24, 10, 8], [50, 24, 10, 8], [16, 46, 10, 8], [48, 46, 10, 8]
+    ], '#3d3934', '#8f877d');
+    drawBlobCluster(ctx, [
+      [14, 22, 7, 5], [50, 22, 7, 5], [32, 16, 12, 5]
+    ], '#57514b', '#b5ada1');
+    // Warm glowing turquoise bath water
+    pixelEllipse(ctx, 32, 35, 22, 15, '#29809e');
+    pixelEllipse(ctx, 32, 34, 20, 13, '#4ec5db');
+    pixelEllipse(ctx, 28, 31, 13, 6, '#8ee8f5');
+    // Wooden bathhouse sign ("♨")
+    px(ctx, 48, 8, 12, 14, '#3b2110');
+    px(ctx, 49, 9, 10, 10, '#f5e3be');
+    px(ctx, 51, 11, 6, 6, '#d9483b');
+    px(ctx, 52, 12, 4, 4, '#f5e3be');
+    px(ctx, 53, 19, 2, 7, '#6e4222');
+    // Rising steam wisps (animated 2 frames)
+    const sy = frame ? -3 : 0;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    px(ctx, 20, 20 + sy, 4, 6, 'rgba(255, 255, 255, 0.72)');
+    px(ctx, 32, 16 - sy, 5, 7, 'rgba(255, 255, 255, 0.78)');
+    px(ctx, 42, 22 + sy, 4, 5, 'rgba(255, 255, 255, 0.68)');
+    return c;
+  }
+
+  function createBigLog() {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 26, 14, 4, 'rgba(20, 18, 12, 0.3)');
+    // Thick fallen mossy log blocking Secret Woods
+    px(ctx, 2, 10, 28, 16, '#361f10');
+    px(ctx, 3, 11, 26, 14, '#7d4a26');
+    px(ctx, 4, 12, 24, 4, '#a6693a');
+    px(ctx, 3, 21, 26, 4, '#593318');
+    // Cut end rings on right
+    pixelEllipse(ctx, 26, 18, 4, 6, '#d9b07e');
+    pixelEllipse(ctx, 26, 18, 2, 3, '#a67646');
+    // Moss patches on top
+    px(ctx, 7, 10, 6, 3, '#3b8c34');
+    px(ctx, 16, 11, 5, 3, '#52b046');
+    return c;
+  }
+
   const portraitUrls = {};
-  ['goran', 'chen', 'mirabelle', 'lily'].forEach(id => {
+  ['goran', 'chen', 'mirabelle', 'lily', 'lilia', 'ren'].forEach(id => {
     portraitUrls[id] = createPortrait(id).toDataURL();
   });
 
@@ -2546,6 +2692,11 @@ window.Sprites = (function () {
     shrine: [createShrine(0), createShrine(1)],
     lampDay: createLamp(false),
     lampLit: createLamp(true),
+    mailbox: createMailbox(),
+    autoChest: createAutoChest(),
+    minecart: createMinecart(),
+    hotSpring: [createHotSpring(0), createHotSpring(1)],
+    bigLog: createBigLog(),
     sprinkler: createSprinkler(false),
     qualitySprinkler: createSprinkler(true),
     machines: {
@@ -2581,7 +2732,9 @@ window.Sprites = (function () {
     herbs: {
       blue_herb: createHerb('blue_herb'),
       red_herb: createHerb('red_herb'),
-      heart_herb: createHerb('heart_herb')
+      heart_herb: createHerb('heart_herb'),
+      forest_berry: createHerb('forest_berry'),
+      truffle: createHerb('truffle')
     },
     animals: {
       chicken: [createChicken(0), createChicken(1)],
@@ -2592,7 +2745,9 @@ window.Sprites = (function () {
       goran:     createPerson({ shirt: '#de7c28', shirtSh: '#a65214', collar: '#6e4526', pants: '#4f3e2e', pantsSh: '#33271d', hair: '#522f18', hairHi: '#804d2b', hairSh: '#381e0e', eyeColor: '#5c381f', hat: '#5f783c', hatHi: '#88a856', hatSh: '#405226', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'tunic', beard: true }, 'down', 0),
       chen:      createPerson({ shirt: '#2f8249', shirtSh: '#1d5930', collar: '#f7d15c', pants: '#6e4222', pantsSh: '#4a2b15', hair: '#2b303b', hairHi: '#525a6b', hairSh: '#1a1d24', eyeColor: '#4a3a28', hat: '#b33234', hatHi: '#db5858', hatSh: '#7d1e20', ribbon: '#f7d15c', hatStyle: 'cap', outfit: 'tunic', glasses: true }, 'down', 0),
       mirabelle: createPerson({ shirt: '#d44876', shirtSh: '#99284f', collar: '#fff7e8', pants: '#a8325c', pantsSh: '#751f3e', hair: '#965024', hairHi: '#cc7b43', hairSh: '#663314', eyeColor: '#2c704a', hat: null, hatStyle: null, ribbon: '#f56c96', outfit: 'apron', longHair: true }, 'down', 0),
-      lily:      createPerson({ shirt: '#3289bd', shirtSh: '#1e5f87', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', hair: '#e6b232', hairHi: '#fce583', hairSh: '#b58118', eyeColor: '#2e6da6', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc5b0', ribbon: '#3289bd', hatStyle: 'straw', outfit: 'sailor', longHair: true }, 'down', 0)
+      lily:      createPerson({ shirt: '#3289bd', shirtSh: '#1e5f87', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', hair: '#e6b232', hairHi: '#fce583', hairSh: '#b58118', eyeColor: '#2e6da6', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc5b0', ribbon: '#3289bd', hatStyle: 'straw', outfit: 'sailor', longHair: true }, 'down', 0),
+      lilia:     createPerson({ shirt: '#6e4e9e', shirtSh: '#49316e', collar: '#e8f7e4', pants: '#3b2859', pantsSh: '#241838', hair: '#2c7d5c', hairHi: '#5cb88e', hairSh: '#1a4f3a', eyeColor: '#6d4db5', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true }, 'down', 0),
+      ren:       createPerson({ shirt: '#4a4340', shirtSh: '#2e2927', collar: '#c43b33', pants: '#2c303b', pantsSh: '#1a1c24', hair: '#2a334a', hairHi: '#4f5d80', hairSh: '#171c2b', eyeColor: '#a86522', hat: null, hatStyle: null, ribbon: '#c43b33', outfit: 'tunic' }, 'down', 0)
     },
     crops: {},
     uiIcons,

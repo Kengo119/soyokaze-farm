@@ -1802,4 +1802,113 @@ html, body {
   padding: 6px 4px;
 }
 
+/* --- Phase 2 MOD Pack: Skills, Calendar, Mail, Minecarts & Heart Events --- */
+.skill-card {
+  background: var(--parchment-light);
+  border: 2.5px solid var(--outline);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--text-dark);
+}
+.skill-bar {
+  width: 100%;
+  height: 10px;
+  background: #d9c096;
+  border: 2px solid var(--outline);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.skill-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #52b748, #8ce052);
+  transition: width 0.25s ease;
+}
+.prof-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 2px;
+}
+.prof-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #fef08a;
+  border: 1.5px solid #b45309;
+  color: #78350f;
+  font-size: 11px;
+  font-weight: 900;
+}
+.cal-season-head {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fff6e0;
+  background: linear-gradient(90deg, var(--wood-dark), var(--wood-mid));
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 2px solid var(--outline);
+}
+.cal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 9px;
+  background: var(--parchment-light);
+  border: 2px solid var(--parchment-border);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-dark);
+}
+.cal-row.cal-today {
+  background: #fef9c3;
+  border-color: #d97706;
+}
+.mail-card {
+  background: var(--parchment-light);
+  border: 2.5px solid var(--outline);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mail-card.mail-unread {
+  background: #fffbeb;
+  border-color: #d97706;
+  box-shadow: inset 0 0 0 2px #fde68a;
+}
+.minecart-btn {
+  width: 100%;
+  padding: 11px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(180deg, var(--parchment-light), var(--parchment));
+  border: 2.5px solid var(--outline);
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--text-dark);
+  cursor: pointer;
+}
+.minecart-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.minecart-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+
 

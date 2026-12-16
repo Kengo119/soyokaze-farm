@@ -354,9 +354,11 @@
         <h2>📖 島民ノート（図鑑・実績）</h2>
         <button class="close-btn" data-close="bookModal" type="button">✕</button>
       </div>
-      <div class="shop-tabs" style="grid-template-columns:repeat(2,1fr);">
-        <button class="shop-tab active" data-book-tab="achievements" type="button">🏆 実績＆報酬</button>
-        <button class="shop-tab" data-book-tab="encyclopedia" type="button">📚 アイテム図鑑</button>
+      <div class="shop-tabs" style="grid-template-columns:repeat(4,1fr);">
+        <button class="shop-tab active" data-book-tab="achievements" type="button">🏆 実績</button>
+        <button class="shop-tab" data-book-tab="encyclopedia" type="button">📚 図鑑</button>
+        <button class="shop-tab" data-book-tab="skills" type="button">⭐ スキル</button>
+        <button class="shop-tab" data-book-tab="calendar" type="button">📅 暦</button>
       </div>
       <div id="bookSubbar" class="modal-subbar"></div>
       <div id="bookList" class="modal-body list-stack"></div>
@@ -374,14 +376,14 @@
         <canvas id="minimapCanvas" width="240" height="180" class="minimap-canvas"></canvas>
         <div class="map-legend">
           <span>🔴 あなた</span>
-          <span>🏠 自宅・出荷箱</span>
-          <span>📋 掲示板</span>
+          <span>🏠 自宅・ポスト</span>
           <span>🏪 ショップ</span>
           <span>🌿 精霊の祠</span>
           <span>🐄 動物小屋</span>
-          <span>🌉 東の橋</span>
+          <span>♨️ 温泉</span>
           <span>⛏️ 鉱山</span>
-          <span>🎣 海桟橋</span>
+          <span>🌲 秘密の森</span>
+          <span>🚃 トロッコ</span>
         </div>
       </div>
     </div>
@@ -566,6 +568,59 @@
       </div>
       <div id="homeDecorSubbar" class="modal-subbar"></div>
       <div id="homeDecorList" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Mail Services Modal (Inbox & Remote Gift Delivery) -->
+  <div id="mailModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📮 そよかぜポスト</h2>
+        <button class="close-btn" data-close="mailModal" type="button">✕</button>
+      </div>
+      <div class="shop-tabs" style="grid-template-columns:repeat(2,1fr);">
+        <button class="shop-tab active" data-mail-tab="inbox" type="button">📥 届いた手紙</button>
+        <button class="shop-tab" data-mail-tab="send" type="button">✉️ 郵便で贈る</button>
+      </div>
+      <div id="mailSubbar" class="modal-subbar"></div>
+      <div id="mailBody" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Integrated Minecarts Fast-Travel Modal -->
+  <div id="minecartModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🚃 島内トロッコ移動</h2>
+        <button class="close-btn" data-close="minecartModal" type="button">✕</button>
+      </div>
+      <div class="modal-subbar"><span>行き先を選ぼう（移動時間 10分）</span></div>
+      <div id="minecartList" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Automate Auto-Chest Modal -->
+  <div id="autoChestModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📦 自動加工チェスト（Automate）</h2>
+        <button class="close-btn" data-close="autoChestModal" type="button">✕</button>
+      </div>
+      <div id="autoChestSubbar" class="modal-subbar"></div>
+      <div id="autoChestBody" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Villager Heart Event Modal -->
+  <div id="heartEventModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header" style="background:linear-gradient(90deg,#be185d,#e11d48);">
+        <h2 id="heartEventTitle">💖 特別なイベント</h2>
+      </div>
+      <div id="heartEventBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button class="primary-btn" data-close="heartEventModal" type="button">✨ ありがとう！</button>
+      </div>
     </div>
   </div>
 

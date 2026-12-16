@@ -39,10 +39,12 @@ window.GameData = (function () {
 
   // Non-crop items (herbs, animal products, artisan goods, fish, ores, dishes)
   const ITEMS = {
-    // Wild herbs
-    blue_herb:  { id: 'blue_herb',  name: '青い草',     category: 'herb',   sellPrice: 25,  eatStamina: 18, eatFull: 15, emoji: '🌿', desc: '島に生える野草。食べると体力回復' },
-    red_herb:   { id: 'red_herb',   name: '赤い草',     category: 'herb',   sellPrice: 35,  eatStamina: 10, eatFull: 28, emoji: '🌺', desc: 'おなかがいっぱいになる野草' },
-    heart_herb: { id: 'heart_herb', name: 'ハート草',   category: 'herb',   sellPrice: 65,  eatStamina: 38, eatFull: 35, emoji: '🍀', desc: '体力もおなかも大回復するレア草！' },
+    // Wild herbs & Secret Woods forage
+    blue_herb:    { id: 'blue_herb',    name: '青い草',       category: 'herb',   sellPrice: 25,  eatStamina: 18, eatFull: 15, emoji: '🌿', desc: '島に生える野草。食べると体力回復' },
+    red_herb:     { id: 'red_herb',     name: '赤い草',       category: 'herb',   sellPrice: 35,  eatStamina: 10, eatFull: 28, emoji: '🌺', desc: 'おなかがいっぱいになる野草' },
+    heart_herb:   { id: 'heart_herb',   name: 'ハート草',     category: 'herb',   sellPrice: 65,  eatStamina: 38, eatFull: 35, emoji: '🍀', desc: '体力もおなかも大回復するレア草！' },
+    forest_berry: { id: 'forest_berry', name: '森のベリー',   category: 'herb',   sellPrice: 120, eatStamina: 40, eatFull: 38, emoji: '🫐', desc: '秘密の森で採れる甘酸っぱいレア果実！' },
+    truffle:      { id: 'truffle',      name: '森のトリュフ', category: 'herb',   sellPrice: 340, eatStamina: 45, eatFull: 40, emoji: '🍄', desc: '秘密の森の奥で見つかる高級キノコ！' },
     // Animal products
     egg:        { id: 'egg',        name: 'たまご',     category: 'animal', sellPrice: 80,  eatStamina: 20, eatFull: 22, emoji: '🥚', desc: 'ニワトリが産んだ新鮮たまご' },
     milk:       { id: 'milk',       name: 'ミルク',     category: 'animal', sellPrice: 150, eatStamina: 30, eatFull: 28, emoji: '🥛', desc: 'ウシから搾った濃厚ミルク' },
@@ -83,7 +85,7 @@ window.GameData = (function () {
     { id: 'pumpkin_pudding', ingredients: [{ id: 'pumpkin', qty: 1 }, { id: 'egg', qty: 1 }, { id: 'milk', qty: 1 }] }
   ];
 
-  // Crafting Recipes (Sprinklers & Artisan Machines)
+  // Crafting Recipes (Sprinklers, Artisan Machines & Automate Chest)
   const CRAFTS = {
     sprinkler: {
       id: 'sprinkler',
@@ -129,6 +131,15 @@ window.GameData = (function () {
       gold: 250,
       ingredients: [{ id: 'copper_ore', qty: 2 }, { id: 'silver_ore', qty: 1 }],
       desc: 'イチゴ/トマト/カボチャ→ジャム、メロン→果実酒に！'
+    },
+    auto_chest: {
+      id: 'auto_chest',
+      name: '自動加工チェスト',
+      kind: 'automate',
+      emoji: '📦',
+      gold: 500,
+      ingredients: [{ id: 'copper_ore', qty: 3 }, { id: 'silver_ore', qty: 2 }],
+      desc: 'Automate！預けた原料を空き加工機へ自動投入＆完成品を自動回収！（1台限定）'
     }
   };
 
@@ -258,55 +269,181 @@ window.GameData = (function () {
       name: 'お祭り広場を整備',
       price: 800,
       emoji: '🎪',
-      desc: '季節の「作物祭り」がさらに豪華に！優勝賞金UP＆島の発展度100%へ！'
+      desc: '季節の「作物祭り」がさらに豪華に！優勝賞金UP！'
+    },
+    secret_woods: {
+      id: 'secret_woods',
+      name: '秘密の森の倒木撤去',
+      price: 650,
+      emoji: '🌲',
+      desc: '東の島南部の倒木を片付け、レア野草が採れる「秘密の森」解放！新住人リリア＆レンが登場！'
+    },
+    hotspring: {
+      id: 'hotspring',
+      name: 'そよかぜ温泉の掘削',
+      price: 750,
+      emoji: '♨️',
+      desc: '鉱山の隣に天然温泉をオープン！1日1回（60分）体力＆満腹度を全回復できるよ！'
+    },
+    minecart: {
+      id: 'minecart',
+      name: '島内トロッコ網の整備',
+      price: 900,
+      emoji: '🚃',
+      desc: '牧場・広場・鉱山温泉・秘密の森の4拠点を10分でひとっ飛びできるトロッコ駅を設置！'
     }
   };
 
-  // Villagers
+  // Integrated Minecarts: 4拠点ファストトラベル駅
+  const MINECART_STOPS = [
+    { id: 'farm',   name: '🏡 牧場前',       tx: 1,  ty: 5,  arriveTx: 2,  arriveTy: 5,  requires: null },
+    { id: 'plaza',  name: '🏪 広場・ショップ', tx: 11, ty: 3,  arriveTx: 11, arriveTy: 4,  requires: null },
+    { id: 'mine',   name: '⛏️ 鉱山・温泉',    tx: 18, ty: 4,  arriveTx: 18, arriveTy: 5,  requires: 'bridge' },
+    { id: 'woods',  name: '🌲 秘密の森・海辺', tx: 18, ty: 11, arriveTx: 18, arriveTy: 10, requires: 'bridge' }
+  ];
+
+  // 5 Skills & Lv.3 Profession Choices
+  const SKILL_XP_THRESHOLDS = [0, 40, 110, 220, 380]; // Lv1..Lv5
+  const SKILLS = {
+    farming: {
+      id: 'farming', name: '農業', emoji: '🌾',
+      desc: '耕す・水やり・収穫でアップ',
+      professions: [
+        { id: 'tiller',  name: '耕作者', emoji: '🌱', desc: 'すべての作物の売値 +10%' },
+        { id: 'artisan', name: '職人',   emoji: '🍯', desc: 'すべての加工品の売値 +20%' }
+      ]
+    },
+    mining: {
+      id: 'mining', name: '採掘', emoji: '⛏️',
+      desc: '鉱山での採掘でアップ',
+      professions: [
+        { id: 'miner',     name: '鉱夫',     emoji: '🪨', desc: '鉱石の発見数が+1されやすくなる' },
+        { id: 'geologist', name: '地質学者', emoji: '💎', desc: '金鉱石・ダイヤの出現率アップ' }
+      ]
+    },
+    foraging: {
+      id: 'foraging', name: '採取', emoji: '🌿',
+      desc: '野草・秘密の森の採取でアップ',
+      professions: [
+        { id: 'gatherer',  name: '採集家',   emoji: '🍀', desc: '採取アイテムの品質★ランクUP' },
+        { id: 'forester',  name: '森の守り人', emoji: '🌲', desc: '採取時に確率で追加もう1個ゲット' }
+      ]
+    },
+    fishing: {
+      id: 'fishing', name: '釣り', emoji: '🎣',
+      desc: '川・池・海での釣りでアップ',
+      professions: [
+        { id: 'fisher', name: '釣り師',   emoji: '🐟', desc: 'すべての魚の売値 +20%' },
+        { id: 'angler', name: '大物狙い', emoji: '🦈', desc: 'レア魚＆★3魚の釣り上げ率UP' }
+      ]
+    },
+    ranching: {
+      id: 'ranching', name: '牧畜', emoji: '🐄',
+      desc: '動物のお世話・収穫でアップ',
+      professions: [
+        { id: 'rancher',   name: '牧場主',   emoji: '🥚', desc: 'たまご・ミルクの売値 +15%' },
+        { id: 'shepherd',  name: '動物好き', emoji: '💖', desc: '動物の愛情アップ速度 2倍' }
+      ]
+    }
+  };
+
+  // Villagers (with Birthdays & Heart Events!)
   const VILLAGERS = {
     goran: {
       id: 'goran', name: 'ゴラン', role: '大工',
       unlockedBy: null,
       tx: 7, ty: 3,
+      birthday: { season: 0, day: 10 },
       favorites: ['copper_ore', 'silver_ore', 'gold_ore', 'corn', 'cheese'],
       lines: [
         'おう！この島をみんなで立派な島にしようぜ！',
         '鉱石が貯まったら「クラフト」でスプリンクラーや加工機を作るといいぞ！',
         'ショップ横の掲示板に毎日お手伝いが貼ってあるから見てみな！'
-      ]
+      ],
+      heartEvents: {
+        3: { title: '大工の誇り', text: '「お前の牧場、見違えるほど立派になったな！お礼に余った木材と銅鉱石を分けてやるよ！」', rewardItem: 'copper_ore', rewardQty: 3, rewardGold: 120 },
+        5: { title: 'そよかぜ島の未来', text: '「お前となら、この島を世界一の楽園にできる気がするぜ！これからもよろしくな！」', rewardItem: 'gold_ore', rewardQty: 2, rewardGold: 300 }
+      }
     },
     chen: {
       id: 'chen', name: 'チェン', role: '行商人',
       unlockedBy: null,
       tx: 10, ty: 3,
+      birthday: { season: 1, day: 8 },
       favorites: ['turnip', 'strawberry', 'melon', 'diamond', 'star_wine'],
       lines: [
         'いらっしゃい！季節に合った種をそろえてるよ！',
         '西の森にある「精霊の祠」にバンドルを奉納すると、すごい奇跡が起きるらしいよ！',
         '毎朝おうちのテレビで明日の天気と運勢をチェックするのがコツさ！'
-      ]
+      ],
+      heartEvents: {
+        3: { title: '行商人の秘蔵品', text: '「いつもひいきにしてくれてありがとう！特別な肥料代としてお小遣いとハート草を贈るよ！」', rewardItem: 'heart_herb', rewardQty: 2, rewardGold: 150 },
+        5: { title: '一番のビジネスパートナー', text: '「君の牧場の作物は本土でも評判なんだよ！これからも最高の品を楽しみにしてるね！」', rewardItem: 'star_wine', rewardQty: 1, rewardGold: 300 }
+      }
     },
     mirabelle: {
       id: 'mirabelle', name: 'ミラ', role: '動物屋',
       unlockedBy: 'barn',
       tx: 13, ty: 3,
+      birthday: { season: 2, day: 12 },
       favorites: ['egg', 'milk', 'mayo', 'cheese', 'heart_herb'],
       lines: [
         'すてきな動物小屋ね！私もこの島に移住してきたわ♪',
         'たまごはマヨネーズ機、ミルクはチーズメーカーで加工すると高く売れるわよ！',
         '動物は毎日なでてエサをあげると、★3の極上品をくれるわ！'
-      ]
+      ],
+      heartEvents: {
+        3: { title: '動物たちの歌声', text: '「牧場の動物たちがすごく幸せそうよ♪ あなたへの感謝に特製チーズをおすそわけするわ！」', rewardItem: 'cheese', rewardQty: 2, rewardGold: 150 },
+        5: { title: 'あたたかい牧場家族', text: '「あなたの優しさが島じゅうに広がっているわ。ずっとそばで見守っていたいな♪」', rewardItem: 'pumpkin_pudding', rewardQty: 1, rewardGold: 300 }
+      }
     },
     lily: {
       id: 'lily', name: 'リリィ', role: '釣り名人',
       unlockedBy: 'bridge',
       tx: 19, ty: 6,
+      birthday: { season: 1, day: 13 },
       favorites: ['tai', 'maguro', 'gold_ore', 'tomato', 'jam'],
       lines: [
         '橋をかけてくれてありがとう！東の海は最高の釣りスポットだよ！',
         '北の鉱山は地下10階まであるんだって！運勢がいい日に潜るとダイヤが見つかるかも！？',
         '桟橋で「❗」が出たらすぐタップすると大物が釣れるよ！'
-      ]
+      ],
+      heartEvents: {
+        3: { title: '海辺の秘密スポット', text: '「さっき釣れた新鮮なマダイをおすそわけ！君と釣りのお話するの、すごく楽しいんだ♪」', rewardItem: 'tai', rewardQty: 2, rewardGold: 150 },
+        5: { title: '潮風の約束', text: '「世界中の海を旅してきたけど、君がいるそよかぜ島の海が一番好きだよ！」', rewardItem: 'maguro', rewardQty: 1, rewardGold: 300 }
+      }
+    },
+    lilia: {
+      id: 'lilia', name: 'リリア', role: '森の薬草師',
+      unlockedBy: 'secret_woods',
+      tx: 18, ty: 14,
+      birthday: { season: 0, day: 6 },
+      favorites: ['forest_berry', 'truffle', 'heart_herb', 'relax_tea', 'strawberry'],
+      lines: [
+        '秘密の森を開いてくれてありがとう。ここは精霊の息吹が満ちる場所なの。',
+        '森のベリーやトリュフは毎日少しずつ芽吹くのよ。そっと摘んでいってね♪',
+        '疲れたときはハーブティーや温泉で体を休めるのが一番よ。'
+      ],
+      heartEvents: {
+        3: { title: '森の雫ブレンド', text: '「あなたには森の草花も心を開いているわ。手作りのリラックスティーをどうぞ♪」', rewardItem: 'relax_tea', rewardQty: 2, rewardGold: 150 },
+        5: { title: '精霊と歩む日々', text: '「静かな森でひとり暮らしていたけれど、あなたに出会えて毎日が色づいたの。」', rewardItem: 'truffle', rewardQty: 2, rewardGold: 320 }
+      }
+    },
+    ren: {
+      id: 'ren', name: 'レン', role: '鍛冶職人',
+      unlockedBy: 'secret_woods',
+      tx: 20, ty: 14,
+      birthday: { season: 3, day: 9 },
+      favorites: ['gold_ore', 'diamond', 'silver_ore', 'truffle', 'grilled_fish'],
+      lines: [
+        'いい鉱石を求めてこの島に辿り着いたんだ。鉱山の質はなかなかだな。',
+        '自動加工チェストを作れば、牧場の加工仕事がぐっと楽になるぞ。',
+        '道具もスキルも、毎日コツコツ磨けば必ず応えてくれるさ。'
+      ],
+      heartEvents: {
+        3: { title: '職人の目利き', text: '「お前の仕事ぶり、気に入ったぜ。とっておきの銀鉱石を分けてやろう。」', rewardItem: 'silver_ore', rewardQty: 3, rewardGold: 180 },
+        5: { title: '魂の一振り', text: '「旅を続けるつもりだったが…この島とお前のそばに根を下ろすのも悪くないな。」', rewardItem: 'diamond', rewardQty: 1, rewardGold: 350 }
+      }
     }
   };
 
@@ -352,12 +489,18 @@ window.GameData = (function () {
     const season = (state && state.seasonIndex) || 0;
     const pool = [...(v.lines || [])];
 
+    if (v.birthday && v.birthday.season === season && v.birthday.day === state.day) {
+      return `わぁ、今日は私の誕生日なんだ！覚えていてくれて嬉しいな♪`;
+    }
+
     if (weather === 'rainy' || weather === 'storm') {
       const rainLines = {
         goran: '雨の日は畑の水やりがいらなくて助かるな！こういう日は鉱山やクラフト日和だぞ。',
         chen: '雨の日はお客さんが少ないから、ゆっくり品揃えを見直してるんだ。',
         mirabelle: '雨の音を聞きながら飲むミルクティーって、なんだか落ち着くわね♪',
-        lily: '雨の日の海や池は、普段なかなか出会えない大物が掛かりやすいんだよ！'
+        lily: '雨の日の海や池は、普段なかなか出会えない大物が掛かりやすいんだよ！',
+        lilia: '雨に濡れた秘密の森は、薬草の香りがひときわ濃くなるのよ。',
+        ren: '雨の日は炉の火がよく映えるんだ。鉱石を鍛えるには悪くない天気だな。'
       };
       if (rainLines[v.id]) pool.push(rainLines[v.id]);
     } else if (mins < 540) {
@@ -365,7 +508,9 @@ window.GameData = (function () {
         goran: 'おはよう！朝のそよ風は気持ちいいな。今日も一日、いい汗かこうぜ！',
         chen: 'おはよう！今日も新鮮な種を仕入れてあるから、いつでも寄ってくれよな。',
         mirabelle: 'おはようございます♪ 朝早くから牧場のお世話、えらいわね！',
-        lily: 'おはよー！朝イチの海ってキラキラしてて最高に気持ちいいよね！'
+        lily: 'おはよー！朝イチの海ってキラキラしてて最高に気持ちいいよね！',
+        lilia: 'おはよう。朝露をまとった森のベリー、今日は甘く実っていそうよ♪',
+        ren: 'おはよう。朝イチで鉱山へ潜るなら、回復料理を忘れずにな。'
       };
       if (morningLines[v.id]) pool.push(morningLines[v.id]);
     } else if (mins >= 1080) {
@@ -373,7 +518,9 @@ window.GameData = (function () {
         goran: 'もうこんな時間か。無理しすぎず、暖炉であたたまって休むんだぞ！',
         chen: '今日も一日おつかれさま。出荷箱に入れた品は、夜のうちにきちんと精算されるからね。',
         mirabelle: '夜の島は星がきれいで素敵ね…。風邪をひかないうちに帰って休んでね。',
-        lily: '夜の波音を聞いていると落ち着くんだぁ。また明日も島で会おうね！'
+        lily: '夜の波音を聞いていると落ち着くんだぁ。また明日も島で会おうね！',
+        lilia: '夜の森はホタルや星明かりがきれいで、心がすっと静まるのよ。',
+        ren: '遅くまでお疲れだな。無理は禁物だ、ゆっくり休めよ。'
       };
       if (nightLines[v.id]) pool.push(nightLines[v.id]);
     }
@@ -391,7 +538,9 @@ window.GameData = (function () {
         goran: 'お前がこの島に来てくれて、本当に良かったよ。これからもずっと頼りにしてるぜ！',
         chen: '君のおかげで島がどんどん賑やかになったよ。いつも本当にありがとうな！',
         mirabelle: 'あなたとお話ししていると、なんだか心がぽかぽかしてくるわ♪',
-        lily: '君と一緒に過ごす島での毎日が、私の一番の宝物だよ！'
+        lily: '君と一緒に過ごす島での毎日が、私の一番の宝物だよ！',
+        lilia: 'あなたと一緒に森を歩く時間が、私にとって何よりの癒やしなの♪',
+        ren: 'お前と出会ってから、この島で鍛冶を続ける意味が見つかった気がするよ。'
       };
       if (closeLines[v.id]) pool.push(closeLines[v.id]);
     }
@@ -403,12 +552,18 @@ window.GameData = (function () {
     return CROPS[id] || ITEMS[id] || null;
   }
 
-  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false) {
+  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false, professions = null) {
     const def = getItemDef(id);
     if (!def) return 10;
     const mult = (QUALITIES[quality] || QUALITIES[1]).mult;
     let val = Math.round(def.sellPrice * mult);
     if (hasYellowWonderful) val = Math.round(val * 1.15);
+    if (professions) {
+      if (CROPS[id] && professions.farming === 'tiller') val = Math.round(val * 1.10);
+      if (def.category === 'artisan' && professions.farming === 'artisan') val = Math.round(val * 1.20);
+      if (def.category === 'fish' && professions.fishing === 'fisher') val = Math.round(val * 1.20);
+      if (def.category === 'animal' && professions.ranching === 'rancher') val = Math.round(val * 1.15);
+    }
     if (isShippingBin) val = Math.round(val * 1.1);
     return val;
   }
@@ -427,6 +582,9 @@ window.GameData = (function () {
     MINE_MAX_FLOOR,
     WONDERFULS,
     PROJECTS,
+    MINECART_STOPS,
+    SKILLS,
+    SKILL_XP_THRESHOLDS,
     VILLAGERS,
     ANIMALS,
     RECIPES,
