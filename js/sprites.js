@@ -1202,7 +1202,7 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 32x44 可愛くて自然なスタバレ・牧場物語風ドット絵キャラクター ---
+  // --- 32x44 やさしく可愛いスタバレ・牧場物語風ドット絵キャラクター ---
   function createPerson(opts, dir = 'down', frame = 0) {
     const c = makeCanvas(32, 44);
     const ctx = c.getContext('2d');
@@ -1221,13 +1221,14 @@ window.Sprites = (function () {
     }
 
     const pal = {
-      O: '#3a2012', // 温かみのある焦げ茶アウトライン（黒すぎないSel-out）
-      S: '#fad2aa', // 明るい肌色
-      s: '#e3a97a', // やさしい肌影
-      h: '#ffe8cc', // 額のハイライト
-      E: '#2a1710', // つぶらな瞳
-      W: '#ffffff', // 瞳のハイライト
-      B: '#f59aa8', // ぽわっとしたほっぺ
+      O: '#4d2b18', // やわらかい焦げ茶アウトライン
+      u: '#8f5838', // 肌まわりのやさしいセルアウト輪郭（顔を怖く見せない）
+      S: '#fbd6b2', // 明るく温かみのある肌色
+      s: '#e8b389', // やさしい肌影
+      h: '#ffebd4', // 額ハイライト
+      E: '#3b2114', // やさしい丸い焦げ茶の瞳（白目を入れず自然に）
+      e: '#5c3622', // 瞳のやわらかい下グラデ
+      B: '#f8b2be', // ほんのり淡いほっぺ
       H: opts.hair || '#693d20',
       L: opts.hairHi || '#965c34',
       D: opts.hairSh || '#472612',
@@ -1242,12 +1243,11 @@ window.Sprites = (function () {
       A: opts.hat || opts.hair || '#e6bc58',
       a: opts.hatHi || opts.hairHi || '#fae48c',
       d: opts.hatSh || '#b58430',
-      R: opts.ribbon || opts.shirt || '#c94032',
-      F: opts.beard ? (opts.hair || '#4a2915') : '#e3a97a'
+      R: opts.ribbon || opts.shirt || '#c94032'
     };
 
     // 足元のやわらかい影
-    pixelEllipse(ctx, 16, 40, 8, 2.4, 'rgba(24, 18, 10, 0.28)');
+    pixelEllipse(ctx, 16, 40, 8, 2.4, 'rgba(24, 18, 10, 0.26)');
 
     const ox = 4;
     const oy = 6 + bob;
@@ -1368,27 +1368,27 @@ window.Sprites = (function () {
       ];
       drawGrid(ctx, legRows, pal, ox, 6 + 28);
 
-      // 正面の顔（口ラインなしの可愛いスタバレ・牧場物語風！）
+      // 正面の顔（やわらかい肌輪郭＋つぶらな丸い瞳＋淡いほっぺ）
       const faceRows = [
         '...OOHHHHLLLLLLHHHHOO...',
         '....OHHHShhhhhhSHHHO....',
-        '....OHSSSSSSSSSSSSHO....',
-        '....OSSSWESSSSWESSSO....',
-        '....OSSSEESSSSEESSSO....',
-        '....OSSSEESSSSEESSSO....',
-        '....OSBBSSSSSSSSBBSO....',
-        '.....OSSSSSSSSSSSSO.....',
-        opts.beard ? '......OFSSSSSSSSFO......' : '......OsSSSSSSSSsO......',
-        '.......OOFFFFFFOO.......'
+        '....uHSSSSSSSSSSSSHu....',
+        '....uSSSSSSSSSSSSSSu....',
+        '....uSSSEESSSSEESSSu....',
+        '....uSSSeeSSSSeeSSSu....',
+        '....uSBBSSSSSSSSBBSu....',
+        '.....uSSSSSSSSSSSSu.....',
+        '......usSSSSSSSSsu......',
+        '.......uuSSSSSSuu.......'
       ];
       drawGrid(ctx, faceRows, pal, ox, oy + 9);
       drawGrid(ctx, topRows, pal, ox, oy);
 
       // チェンさんの丸メガネのさりげない表現
       if (opts.glasses) {
-        px(ctx, ox + 7, oy + 20, 4, 1, '#5e3b22');
-        px(ctx, ox + 13, oy + 20, 4, 1, '#5e3b22');
-        px(ctx, ox + 11, oy + 21, 2, 1, '#5e3b22');
+        px(ctx, ox + 7, oy + 21, 4, 1, '#7a4b2c');
+        px(ctx, ox + 13, oy + 21, 4, 1, '#7a4b2c');
+        px(ctx, ox + 11, oy + 22, 2, 1, '#7a4b2c');
       }
       // ミラベルさんの可愛いリボンアクセ
       if (!hatStyle && opts.ribbon) {
@@ -1522,18 +1522,18 @@ window.Sprites = (function () {
       ];
       drawGrid(ctx, sideLegs, pal, ox, 6 + 28);
 
-      // 可愛くて自然な横顔（黒い四角で隠れず、丸い輪郭＋つぶらな片目＋ほっぺ）
+      // やわらかくて可愛い横顔（丸い瞳＋淡いほっぺ＋やさしい肌輪郭）
       const sideHead = [
         '...OOHHHHHLLLLLHHHO.....',
-        '...OHHHLLHHHHHSShhO.....',
-        '..OHHHLHHHHHHSSSSSO.....',
-        '..OHHHHHHHHHSSWESSO.....',
-        '..OHDHHHHHHHSSEESSO.....',
-        '..OHDHHHSHHHSSEESSO.....',
-        '...OOHHHDDHHSBBSSSO.....',
-        '....OOHDDHHSSSSSSSO.....',
-        '......OOOHsSSSSSsO......',
-        '........OOFFFFFFO.......'
+        '...OHHHLLHHHHHSShhu.....',
+        '..OHHHLHHHHHHSSSSSu.....',
+        '..OHHHHHHHHHSSSSSSu.....',
+        '..OHDHHHHHHHSSEESSu.....',
+        '..OHDHHHSHHHSSeeSSu.....',
+        '...OOHHHDDHHSBBSSSu.....',
+        '....OOHDDHHSSSSSSSu.....',
+        '......OOuHsSSSSSsu......',
+        '........uuSSSSSuu.......'
       ];
       drawGrid(ctx, sideHead, pal, ox, oy + 9);
 
@@ -1674,68 +1674,68 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 64x64 温かみのある可愛いスタバレ風・手描きドット絵ポートレート（32x32×2倍） ---
+  // --- 64x64 温かみのあるやさしい笑顔の住人ポートレート（32x32×2倍） ---
   function createPortrait(id) {
     const c = makeCanvas(64, 64);
     const ctx = c.getContext('2d');
 
     const cfg = {
       goran: {
-        bgTop: '#e3f0cf', bgBot: '#c6dba8', bgFrame: '#9ab878',
-        shirt: '#de7c28', shirtSh: '#a65214', collar: '#6e4526',
-        hair: '#522f18', hairHi: '#804d2b', hairSh: '#381e0e',
-        hat: '#5f783c', hatHi: '#88a856', hatSh: '#405226', ribbon: '#3b2416',
-        hatStyle: 'cap', beard: true
+        bgTop: '#e6f2d4', bgBot: '#cce0b0',
+        shirt: '#e3822d', shirtSh: '#b05a17', collar: '#7d502e',
+        hair: '#693d20', hairHi: '#965d36', hairSh: '#4a2914',
+        hat: '#668042', hatHi: '#90b05e', hatSh: '#475c2c', ribbon: '#54341e',
+        hatStyle: 'cap', smileEyes: true, beard: true
       },
       chen: {
-        bgTop: '#faecd0', bgBot: '#e8cfa0', bgFrame: '#cca870',
-        shirt: '#2f8249', shirtSh: '#1d5930', collar: '#f7d15c',
-        hair: '#2b303b', hairHi: '#525a6b', hairSh: '#1a1d24',
-        hat: '#b33234', hatHi: '#db5858', hatSh: '#7d1e20', ribbon: '#f7d15c',
-        hatStyle: 'cap', glasses: true
+        bgTop: '#fcf0d6', bgBot: '#ebd4a7',
+        shirt: '#358c50', shirtSh: '#226336', collar: '#f7d565',
+        hair: '#3a3f4d', hairHi: '#626b80', hairSh: '#252933',
+        hat: '#bd3b3d', hatHi: '#e36464', hatSh: '#872426', ribbon: '#f7d565',
+        hatStyle: 'cap', smileEyes: true, glasses: true
       },
       mirabelle: {
-        bgTop: '#fde8ef', bgBot: '#f5c7d7', bgFrame: '#db9cb2',
-        shirt: '#d44876', shirtSh: '#99284f', collar: '#fff7e8',
-        hair: '#965024', hairHi: '#cc7b43', hairSh: '#663314',
-        ribbon: '#f56c96', hatStyle: null, longHair: true, lashes: true
+        bgTop: '#feecf2', bgBot: '#f7cedc',
+        shirt: '#db517e', shirtSh: '#a32e56', collar: '#fff8ec',
+        hair: '#9e5628', hairHi: '#d4844a', hairSh: '#6e3818',
+        ribbon: '#f5769d', hatStyle: null, longHair: true, lashes: true, iris: '#7a492b'
       },
       lily: {
-        bgTop: '#dcf2fe', bgBot: '#b6def5', bgFrame: '#7db4d9',
-        shirt: '#3289bd', shirtSh: '#1e5f87', collar: '#ffffff',
-        hair: '#e6b232', hairHi: '#fce583', hairSh: '#b58118',
-        hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc5b0', ribbon: '#3289bd',
-        hatStyle: 'straw', longHair: true, lashes: true
+        bgTop: '#e2f4fe', bgBot: '#bee2f7',
+        shirt: '#3991c4', shirtSh: '#236891', collar: '#ffffff',
+        hair: '#ebba3b', hairHi: '#fce98d', hairSh: '#bd8a1e',
+        hat: '#f8f4ea', hatHi: '#ffffff', hatSh: '#d4cab6', ribbon: '#3991c4',
+        hatStyle: 'straw', longHair: true, lashes: true, iris: '#4a7ea8'
       }
     }[id] || {
-      bgTop: '#faecd0', bgBot: '#e8cfa0', bgFrame: '#cca870',
-      shirt: '#d44b38', shirtSh: '#962b1d', collar: '#fff7e8',
+      bgTop: '#fcf0d6', bgBot: '#ebd4a7',
+      shirt: '#d44b38', shirtSh: '#962b1d', collar: '#fff8ec',
       hair: '#693d20', hairHi: '#965c34', hairSh: '#472612',
       hat: '#e6bc58', hatHi: '#fae48c', hatSh: '#b58430', ribbon: '#c94032',
-      hatStyle: 'straw'
+      hatStyle: 'straw', iris: '#704328'
     };
 
     // やさしいパステル背景＋控えめなディザー
     px(ctx, 0, 0, 64, 34, cfg.bgTop);
     ditherRect(ctx, 0, 30, 64, 8, cfg.bgBot, 2, 0);
     px(ctx, 0, 36, 64, 28, cfg.bgBot);
-    // さりげない背景のきらめき
-    px(ctx, 6, 8, 2, 2, 'rgba(255,255,255,0.65)');
-    px(ctx, 54, 12, 2, 2, 'rgba(255,255,255,0.65)');
-    px(ctx, 10, 44, 2, 2, 'rgba(255,255,255,0.45)');
+    px(ctx, 6, 8, 2, 2, 'rgba(255,255,255,0.7)');
+    px(ctx, 54, 12, 2, 2, 'rgba(255,255,255,0.7)');
+    px(ctx, 10, 44, 2, 2, 'rgba(255,255,255,0.5)');
 
     const pal = {
-      O: '#402213', // 温かみのある焦げ茶輪郭
-      S: '#fad3ac', // 明るい肌
-      s: '#e3a97c', // やさしい肌影
-      h: '#ffe9cf', // 額ハイライト
-      E: '#2b1710', // つぶらな瞳
-      I: '#4f3020', // 柔らかな虹彩
-      W: '#ffffff', // 瞳のハイライト
-      B: '#f598a6', // ぽわっとしたほっぺ
-      M: '#ba5e4d', // にっこり笑顔（中央）
-      m: '#db8c7d', // にっこり口角
-      b: cfg.hairSh || '#3b2112', // やさしい眉
+      O: '#54301b', // 温かみのあるココア輪郭（黒すぎない）
+      u: '#945d3b', // 肌まわりのやさしいセルアウト輪郭
+      S: '#fbd8b6', // 明るくやわらかな肌色
+      s: '#e8b58b', // やさしい肌影
+      h: '#ffeed9', // 額ハイライト
+      E: '#402415', // やさしい焦げ茶の瞳・笑顔目
+      I: cfg.iris || '#704328', // 温かみのある虹彩
+      B: '#f8b2be', // ぽわっと淡いほっぺ
+      M: '#c96b59', // にっこり優しい口元
+      m: '#e39b8b', // 柔らかい口角
+      b: cfg.hairHi || '#8a5634', // やわらかい眉（強すぎない）
+      F: '#8f5b38', // ゴランさんの柔らかい自然ひげ
       H: cfg.hair,
       L: cfg.hairHi,
       D: cfg.hairSh,
@@ -1771,10 +1771,10 @@ window.Sprites = (function () {
       ], pal, 0, 18, 2);
     }
 
-    // 2. 首・肩・衣装
+    // 2. 首・肩・衣装（顎と自然につながる柔らかな首元）
     drawGrid(ctx, [
-      '............OOssssOO............',
-      '.........OOCCOTTTTOCCOO.........',
+      '............uSssssSu............',
+      '.........OOCCuTTTTuCCOO.........',
       '.......OOCCCCTTTTTTCCCCOO.......',
       '......OCCCCCcTTTTTTcCCCCCO......',
       '.....OCCCCCCCcTTTTcCCCCCCCO.....',
@@ -1784,49 +1784,49 @@ window.Sprites = (function () {
       '....OCCCcCCCCCCCCCCCCCCcCCCO....'
     ], pal, 0, 46, 2);
 
-    // 3. 顔（すっきり可愛くて優しい笑顔）
+    // 3. 顔（見開いた白目をなくし、にっこり優しい笑顔＆柔らかい輪郭へ）
+    const eyeRow1 = cfg.smileEyes
+      ? '........uSSSEESSSSEESSSu........'
+      : '........uSSSSSSSSSSSSSSu........';
+    const eyeRow2 = cfg.smileEyes
+      ? '........uSSEssESSEssESSu........'
+      : '........uSSSEESSSSEESSSu........';
+    const eyeRow3 = cfg.smileEyes
+      ? '........uSSSSSSSSSSSSSSu........'
+      : '........uSSSIISSSSIISSSu........';
+
     drawGrid(ctx, [
       '.......OOHHHHLLLLLLHHHHOO.......',
       '.......OHHHSShhhhhhSSHHHO.......',
       '.......OHHSSSSSSSSSSSSHHO.......',
-      '........OHSbbSSSSSSbbSHO........',
-      '........OSSSSSSSSSSSSSSO........',
-      '........OSSWESSSSSSWESSO........',
-      '........OSSEISSSSSSEISSO........',
-      '........OSSEESSSSSSEESSO........',
-      '........OSBBSSSSSSSSBBSO........',
-      '.........OSSSSSSSSSSSSO.........',
-      '.........OSSSSmMMmSSSSO.........',
-      '..........OsSSSSSSSSsO..........',
-      '...........OOssssssOO...........',
-      '............OOOOOOOO............'
+      '........uHSbbSSSSSSbbSHu........',
+      '........uSSSSSSSSSSSSSSu........',
+      eyeRow1,
+      eyeRow2,
+      eyeRow3,
+      '........uSBBSSSSSSSSBBSu........',
+      '.........uSSSSSSSSSSSSu.........',
+      '.........uSSSSmMMmSSSSu.........',
+      cfg.beard ? '..........usFFSSSSFFsu..........' : '..........usSSSSSSSSsu..........',
+      cfg.beard ? '...........uuFFFFFFuu...........' : '...........uuSSSSSSuu...........'
     ], pal, 0, 18, 2);
 
-    // まつ毛（ミラベル・リリー）
+    // まつ毛（ミラベル・リリー：やさしいタレ目風のワンポイント）
     if (cfg.lashes) {
-      px(ctx, 20, 28, 2, 2, '#3d2214');
-      px(ctx, 42, 28, 2, 2, '#3d2214');
+      px(ctx, 22, 30, 2, 2, '#5c3520');
+      px(ctx, 40, 30, 2, 2, '#5c3520');
     }
 
-    // ゴランさんの優しく整ったあごひげ（口元や頬はすっきり残す）
-    if (cfg.beard) {
-      drawGrid(ctx, [
-        '..........OHSSSSSSSSHO..........',
-        '...........OOHHHHHHOO...........',
-        '............OOHLLHOO............'
-      ], pal, 0, 38, 2);
-    }
-
-    // チェンさんのクリアな丸メガネ（瞳がしっかり見える透け感）
+    // チェンさんのやさしい丸メガネ（瞳がしっかり見える明るいフレーム）
     if (cfg.glasses) {
-      [18, 34].forEach(gx => {
-        px(ctx, gx, 26, 12, 2, '#57341e');
-        px(ctx, gx, 36, 12, 2, '#57341e');
-        px(ctx, gx, 26, 2, 12, '#57341e');
-        px(ctx, gx + 10, 26, 2, 12, '#57341e');
-        px(ctx, gx + 2, 28, 8, 8, 'rgba(220, 244, 255, 0.25)');
+      [20, 34].forEach(gx => {
+        px(ctx, gx, 26, 10, 2, '#7d4f2e');
+        px(ctx, gx, 34, 10, 2, '#7d4f2e');
+        px(ctx, gx, 26, 2, 10, '#7d4f2e');
+        px(ctx, gx + 8, 26, 2, 10, '#7d4f2e');
+        px(ctx, gx + 2, 28, 6, 6, 'rgba(235, 248, 255, 0.22)');
       });
-      px(ctx, 30, 30, 4, 2, '#57341e');
+      px(ctx, 30, 28, 4, 2, '#7d4f2e');
     }
 
     // 4. 帽子・ヘアトップ
@@ -1869,6 +1869,354 @@ window.Sprites = (function () {
       ], pal, 34, 8, 2);
     }
 
+    return c;
+  }
+
+  // --- わが家（室内）用 2x HD ドット絵スプライト ---
+  function createHouseFloor() {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    px(ctx, 0, 0, 32, 32, '#c89158');
+    for (let y = 0; y < 32; y += 8) {
+      px(ctx, 0, y, 32, 1, '#e0ab70');
+      px(ctx, 0, y + 7, 32, 1, '#996535');
+      const seamX = ((y / 8) % 2 === 0) ? 14 : 26;
+      px(ctx, seamX, y, 1, 8, '#996535');
+      px(ctx, seamX + 1, y + 1, 1, 6, '#db9f63');
+      // さりげない木目と釘
+      px(ctx, (seamX + 6) % 28, y + 3, 5, 1, '#b57b44');
+      px(ctx, seamX - 2, y + 2, 1, 1, '#7a4d24');
+      px(ctx, seamX - 2, y + 5, 1, 1, '#7a4d24');
+    }
+    return c;
+  }
+
+  function createHouseRug() {
+    const c = makeCanvas(128, 128);
+    const ctx = c.getContext('2d');
+    // 左右のフリンジ（房飾り）
+    for (let y = 6; y < 122; y += 6) {
+      px(ctx, 1, y, 5, 3, '#f5e2ba');
+      px(ctx, 1, y + 2, 5, 1, '#c9ab78');
+      px(ctx, 122, y, 5, 3, '#f5e2ba');
+      px(ctx, 122, y + 2, 5, 1, '#c9ab78');
+    }
+    // 外枠・二重ステッチ・温かいテラコッタ織地
+    px(ctx, 6, 4, 116, 120, '#6e3422');
+    px(ctx, 8, 6, 112, 116, '#c75a38');
+    px(ctx, 12, 10, 104, 108, '#f5e1b8');
+    px(ctx, 16, 14, 96, 100, '#b84a2d');
+    px(ctx, 20, 18, 88, 92, '#d97848');
+    ditherRect(ctx, 20, 18, 88, 92, '#c96738', 4, 0);
+    // 四隅の可愛い織り模様
+    [[24, 22], [92, 22], [24, 94], [92, 94]].forEach(([cx, cy]) => {
+      px(ctx, cx, cy, 12, 12, '#f5e1b8');
+      px(ctx, cx + 3, cy + 3, 6, 6, '#b84a2d');
+    });
+    // 中央の温かみあるダイヤ織り模様
+    px(ctx, 42, 42, 44, 44, '#f5e1b8');
+    px(ctx, 46, 46, 36, 36, '#e89d58');
+    ditherRect(ctx, 46, 46, 36, 36, '#d98542', 3, 1);
+    px(ctx, 56, 56, 16, 16, '#f7e9c8');
+    px(ctx, 61, 61, 6, 6, '#c75a38');
+    return c;
+  }
+
+  function createHouseWall(lower = false) {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    if (!lower) {
+      // 上部：クリーム漆喰壁＋天井の木の梁
+      px(ctx, 0, 0, 32, 32, '#f5e3be');
+      px(ctx, 0, 0, 32, 6, '#6e4022');
+      px(ctx, 0, 5, 32, 2, '#4a2812');
+      px(ctx, 0, 1, 32, 2, '#8f5732');
+      // 柱のアクセント
+      px(ctx, 0, 6, 2, 26, '#e3ca98');
+      px(ctx, 30, 6, 2, 26, '#e3ca98');
+      ditherRect(ctx, 2, 8, 28, 24, '#edd6a8', 4, 1);
+    } else {
+      // 下部：木の腰板パネル＋巾木
+      px(ctx, 0, 0, 32, 32, '#a86e3b');
+      px(ctx, 0, 0, 32, 3, '#6e4022');
+      px(ctx, 0, 3, 32, 2, '#d4995d');
+      for (let x = 0; x < 32; x += 8) {
+        px(ctx, x, 5, 1, 23, '#7d4c24');
+        px(ctx, x + 1, 5, 1, 23, '#c4874d');
+      }
+      px(ctx, 0, 28, 32, 4, '#593319');
+      px(ctx, 0, 28, 32, 1, '#8a542d');
+    }
+    return c;
+  }
+
+  function createHouseWindow() {
+    const c = makeCanvas(64, 48);
+    const ctx = c.getContext('2d');
+    const O = '#4a2814';
+    // 木の窓枠（ガラス部分は透明にして室内描画で外空・雨・夜を表示！）
+    px(ctx, 4, 4, 56, 40, O);
+    px(ctx, 6, 6, 52, 36, '#9c6032');
+    px(ctx, 8, 8, 48, 32, '#c4834b');
+    ctx.clearRect(10, 10, 44, 28);
+    // 十字の桟
+    px(ctx, 30, 10, 4, 28, '#9c6032');
+    px(ctx, 10, 22, 44, 4, '#9c6032');
+    px(ctx, 31, 10, 2, 28, '#d49a60');
+    px(ctx, 10, 23, 44, 2, '#d49a60');
+    // 可愛いチェック柄のカーテン（左右）
+    px(ctx, 10, 10, 8, 26, '#e6757e');
+    px(ctx, 12, 10, 2, 26, '#f7adb4');
+    px(ctx, 16, 10, 2, 20, '#c4525c');
+    px(ctx, 46, 10, 8, 26, '#e6757e');
+    px(ctx, 50, 10, 2, 26, '#f7adb4');
+    px(ctx, 46, 10, 2, 20, '#c4525c');
+    // 窓台
+    px(ctx, 2, 40, 60, 6, O);
+    px(ctx, 4, 41, 56, 4, '#b87640');
+    px(ctx, 4, 41, 56, 1, '#e0a56b');
+    return c;
+  }
+
+  function createHousePainting() {
+    const c = makeCanvas(32, 32);
+    const ctx = c.getContext('2d');
+    px(ctx, 3, 4, 26, 22, '#4a2814');
+    px(ctx, 5, 6, 22, 18, '#b57b3c');
+    px(ctx, 7, 8, 18, 14, '#7ac6f0'); // 青空
+    px(ctx, 20, 9, 3, 3, '#fff3a8');  // 太陽
+    px(ctx, 7, 15, 18, 7, '#64ad45'); // 緑の丘
+    px(ctx, 10, 13, 6, 4, '#478730'); // 木
+    px(ctx, 15, 16, 10, 6, '#4898c9'); // 海
+    return c;
+  }
+
+  function createHouseFireplace(frame = 0) {
+    const c = makeCanvas(64, 56);
+    const ctx = c.getContext('2d');
+    const O = '#3d2010';
+    // レンガ本体
+    px(ctx, 4, 8, 56, 46, O);
+    px(ctx, 6, 10, 52, 42, '#a84d32');
+    for (let y = 12; y < 50; y += 6) {
+      px(ctx, 6, y + 5, 52, 1, '#78321e');
+      const off = ((y / 6) % 2) * 8;
+      for (let x = 8 + off; x < 56; x += 14) {
+        px(ctx, x, y, 1, 5, '#78321e');
+        px(ctx, x + 2, y + 1, 8, 2, '#c46445');
+      }
+    }
+    // 木のマントルピース棚＋小物
+    px(ctx, 2, 6, 60, 8, O);
+    px(ctx, 4, 7, 56, 6, '#9c5f32');
+    px(ctx, 4, 7, 56, 2, '#cc8b52');
+    // 棚の上の小さなキャンドルと小瓶
+    px(ctx, 12, 1, 4, 6, '#fff8e1'); px(ctx, 13, 0, 2, 2, '#ffd447');
+    px(ctx, 48, 2, 6, 5, '#5ca86e'); px(ctx, 50, 0, 2, 3, '#8be08b');
+    // 炉の開口部
+    px(ctx, 16, 26, 32, 24, O);
+    px(ctx, 18, 28, 28, 22, '#241612');
+    // 薪
+    px(ctx, 21, 43, 22, 5, '#6e3d1e');
+    px(ctx, 23, 44, 18, 2, '#8f542d');
+    // パチパチ燃える炎（アニメ2フレーム）
+    const shift = frame ? 2 : 0;
+    drawBlobCluster(ctx, [
+      [32, 39, 9, 7],
+      [27 + shift, 35, 5, 6],
+      [37 - shift, 36, 5, 5]
+    ], '#d9481c', '#f58426');
+    pixelEllipse(ctx, 32, 39, 6, 5, '#ffd447');
+    pixelEllipse(ctx, 32 + (frame ? 1 : -1), 40, 3, 3, '#fff7c2');
+    // 炉前の石タイル
+    px(ctx, 8, 50, 48, 5, O);
+    px(ctx, 10, 51, 44, 3, '#968b80');
+    return c;
+  }
+
+  function createHouseBed() {
+    const c = makeCanvas(64, 64);
+    const ctx = c.getContext('2d');
+    const O = '#452412';
+    // 床のやわらかな影
+    px(ctx, 8, 58, 48, 4, 'rgba(30, 18, 8, 0.28)');
+    // ヘッドボード（木の背板）
+    px(ctx, 8, 4, 48, 18, O);
+    px(ctx, 10, 6, 44, 14, '#8f5329');
+    px(ctx, 12, 8, 40, 4, '#b8743e');
+    px(ctx, 8, 2, 8, 16, O); px(ctx, 10, 4, 4, 12, '#a86534');
+    px(ctx, 48, 2, 8, 16, O); px(ctx, 50, 4, 4, 12, '#a86534');
+    // ベッド本体フレーム
+    px(ctx, 8, 16, 48, 42, O);
+    px(ctx, 10, 18, 44, 38, '#fff7e8'); // シーツ
+    // ふかふか枕
+    px(ctx, 14, 19, 36, 11, '#d9ccb2');
+    px(ctx, 15, 19, 34, 9, '#fffdf7');
+    px(ctx, 17, 20, 30, 3, '#ffffff');
+    // 温かいパッチワーク掛け布団（赤×クリーム）
+    px(ctx, 10, 30, 44, 24, '#c94134');
+    px(ctx, 10, 30, 44, 4, '#f7e6c4'); // 折り返しシーツ
+    px(ctx, 10, 34, 44, 2, '#e36454');
+    // パッチワーク模様
+    px(ctx, 14, 38, 10, 8, '#e36454');
+    px(ctx, 27, 38, 10, 8, '#f0a848');
+    px(ctx, 40, 38, 10, 8, '#e36454');
+    px(ctx, 14, 48, 36, 4, '#9e2d22');
+    // フットボード
+    px(ctx, 8, 52, 48, 8, O);
+    px(ctx, 10, 53, 44, 5, '#8f5329');
+    px(ctx, 10, 53, 44, 2, '#b8743e');
+    return c;
+  }
+
+  function createHouseKitchen() {
+    const c = makeCanvas(96, 48);
+    const ctx = c.getContext('2d');
+    const O = '#452412';
+    // カウンター本体
+    px(ctx, 2, 12, 92, 34, O);
+    px(ctx, 4, 24, 88, 20, '#a36535');
+    // 扉パネル（3列）
+    [8, 36, 66].forEach(dx => {
+      px(ctx, dx, 27, 22, 14, '#7d4a22');
+      px(ctx, dx + 2, 29, 18, 10, '#bd7b46');
+      px(ctx, dx + 16, 33, 2, 2, '#f5d259');
+    });
+    // 天板
+    px(ctx, 4, 14, 88, 10, '#e8cfa0');
+    px(ctx, 4, 14, 88, 2, '#fff5db');
+    // 左：コンロ＆コトコトお鍋
+    px(ctx, 8, 15, 22, 8, '#3f454f');
+    px(ctx, 11, 16, 16, 6, '#272b33');
+    px(ctx, 13, 6, 14, 12, O);
+    px(ctx, 15, 8, 10, 8, '#c74838');
+    px(ctx, 16, 8, 8, 3, '#eb7565');
+    px(ctx, 18, 4, 4, 2, '#e3e8ed'); // 湯気
+    // 中央：まな板＆新鮮なカブ
+    px(ctx, 37, 16, 20, 7, '#c78c52');
+    px(ctx, 39, 17, 16, 5, '#e3ad74');
+    pixelEllipse(ctx, 46, 18, 3, 3, '#fffdf5');
+    px(ctx, 45, 13, 3, 3, '#52a840');
+    // 右：シンク＆蛇口
+    px(ctx, 64, 15, 24, 8, '#8fa3b3');
+    px(ctx, 66, 16, 20, 6, '#5c7c99');
+    px(ctx, 75, 10, 4, 6, '#d6dee6');
+    px(ctx, 73, 10, 4, 2, '#d6dee6');
+    return c;
+  }
+
+  function createHouseTV() {
+    const c = makeCanvas(32, 44);
+    const ctx = c.getContext('2d');
+    const O = '#3d2010';
+    // アンテナ
+    px(ctx, 10, 2, 2, 8, '#6b7280');
+    px(ctx, 20, 2, 2, 8, '#6b7280');
+    px(ctx, 9, 1, 3, 3, '#d9483b');
+    px(ctx, 20, 1, 3, 3, '#d9483b');
+    // 木のテレビ本体
+    px(ctx, 2, 8, 28, 24, O);
+    px(ctx, 4, 10, 24, 20, '#8f542a');
+    px(ctx, 4, 10, 24, 3, '#ba7641');
+    // 画面（明るいブルー＋ハイライト）
+    px(ctx, 6, 13, 15, 13, '#2d4559');
+    px(ctx, 7, 14, 13, 11, '#5ec2f0');
+    px(ctx, 8, 15, 5, 3, '#c7f0ff');
+    px(ctx, 14, 21, 5, 2, '#fff5a8');
+    // ダイヤルつまみ
+    px(ctx, 23, 14, 3, 3, '#e8cfa0');
+    px(ctx, 23, 19, 3, 3, '#e8cfa0');
+    px(ctx, 23, 24, 3, 2, '#d9483b');
+    // テレビ台
+    px(ctx, 4, 31, 24, 11, O);
+    px(ctx, 6, 33, 20, 7, '#a36535');
+    px(ctx, 8, 35, 16, 3, '#7d4a22');
+    return c;
+  }
+
+  function createHouseTable() {
+    const c = makeCanvas(64, 40);
+    const ctx = c.getContext('2d');
+    const O = '#452412';
+    // 影＆脚
+    px(ctx, 8, 34, 48, 4, 'rgba(30, 18, 8, 0.25)');
+    px(ctx, 10, 24, 6, 13, O); px(ctx, 11, 25, 4, 10, '#7d4923');
+    px(ctx, 48, 24, 6, 13, O); px(ctx, 49, 25, 4, 10, '#7d4923');
+    // 天板
+    px(ctx, 4, 6, 56, 20, O);
+    px(ctx, 6, 8, 52, 16, '#bd7d44');
+    px(ctx, 6, 8, 52, 4, '#dba063');
+    // テーブルランナー
+    px(ctx, 24, 8, 16, 16, '#fff4dc');
+    px(ctx, 26, 8, 12, 16, '#f5d8a8');
+    // 花瓶＆お花＋ティーカップ
+    px(ctx, 29, 9, 6, 8, '#5ca3cc');
+    px(ctx, 30, 10, 4, 6, '#87ccf0');
+    pixelEllipse(ctx, 32, 6, 4, 3, '#f77996');
+    px(ctx, 31, 5, 2, 2, '#ffe066');
+    px(ctx, 14, 13, 6, 5, '#ffffff');
+    px(ctx, 15, 14, 4, 2, '#c97836');
+    return c;
+  }
+
+  function createHouseDiary() {
+    const c = makeCanvas(32, 44);
+    const ctx = c.getContext('2d');
+    const O = '#452412';
+    // 机本体
+    px(ctx, 2, 12, 28, 30, O);
+    px(ctx, 4, 14, 24, 10, '#c7874c');
+    px(ctx, 4, 24, 24, 16, '#8f542a');
+    px(ctx, 6, 26, 20, 6, '#a86938');
+    px(ctx, 14, 28, 4, 2, '#f5d259');
+    // 開いた日記帳＋羽ペン
+    px(ctx, 6, 14, 16, 10, O);
+    px(ctx, 7, 15, 7, 8, '#fff8e1');
+    px(ctx, 15, 15, 6, 8, '#f5e6be');
+    px(ctx, 9, 17, 4, 1, '#7a5436');
+    px(ctx, 9, 19, 4, 1, '#7a5436');
+    px(ctx, 16, 17, 4, 1, '#7a5436');
+    // 小さな卓上ランプ
+    px(ctx, 22, 6, 6, 8, '#f5cf5b');
+    px(ctx, 23, 7, 4, 5, '#fff5b8');
+    px(ctx, 24, 14, 2, 4, '#6e4526');
+    return c;
+  }
+
+  function createHousePlant() {
+    const c = makeCanvas(32, 44);
+    const ctx = c.getContext('2d');
+    const O = '#3d2010';
+    pixelEllipse(ctx, 16, 40, 8, 2.5, 'rgba(30,18,8,0.25)');
+    // テラコッタ鉢
+    px(ctx, 9, 26, 14, 14, O);
+    px(ctx, 11, 28, 10, 10, '#c7643c');
+    px(ctx, 7, 23, 18, 6, O);
+    px(ctx, 9, 24, 14, 4, '#de7a4e');
+    // ふんわり観葉植物の葉
+    drawBlobCluster(ctx, [
+      [16, 16, 8, 7],
+      [10, 19, 5, 5],
+      [22, 19, 5, 5],
+      [16, 10, 5, 5]
+    ], '#214d1c', '#4fa340');
+    pixelEllipse(ctx, 14, 13, 4, 3, '#88d663');
+    return c;
+  }
+
+  function createHouseExitMat() {
+    const c = makeCanvas(64, 32);
+    const ctx = c.getContext('2d');
+    const O = '#4a2914';
+    px(ctx, 4, 4, 56, 24, O);
+    px(ctx, 6, 6, 52, 20, '#c98849');
+    px(ctx, 8, 8, 48, 16, '#e6b173');
+    ditherRect(ctx, 8, 8, 48, 16, '#d49959', 3, 0);
+    // やさしい「外へ出る」下向き矢印アクセント
+    px(ctx, 30, 11, 4, 6, '#7d461d');
+    px(ctx, 26, 16, 12, 2, '#7d461d');
+    px(ctx, 28, 18, 8, 2, '#7d461d');
+    px(ctx, 30, 20, 4, 2, '#7d461d');
     return c;
   }
 
@@ -1931,6 +2279,22 @@ window.Sprites = (function () {
     well: createWell(),
     shopStall: createShopStall(),
     house: createHouse(),
+    houseInterior: {
+      floor: createHouseFloor(),
+      rug: createHouseRug(),
+      wallTop: createHouseWall(false),
+      wallBot: createHouseWall(true),
+      window: createHouseWindow(),
+      painting: createHousePainting(),
+      fireplace: [createHouseFireplace(0), createHouseFireplace(1)],
+      bed: createHouseBed(),
+      kitchen: createHouseKitchen(),
+      tv: createHouseTV(),
+      table: createHouseTable(),
+      diary: createHouseDiary(),
+      plant: createHousePlant(),
+      exitMat: createHouseExitMat()
+    },
     barn: createBarn(),
     mine: createMine(),
     herbs: {

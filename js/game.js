@@ -7,8 +7,23 @@
   const TILE = 16;
   const MAP_W = 24;
   const MAP_H = 18;
+  const HOUSE_W = 12;
+  const HOUSE_H = 9;
   const MAX_STAMINA = 100;
   const MAX_FULLNESS = 100;
+
+  // わが家（室内）マップレイアウト（12x9）
+  const HOUSE_MAP = [
+    ['wall_top','wall_top','wall_top','wall_top','wall_top','wall_top','wall_top','wall_top','wall_top','wall_top','wall_top','wall_top'],
+    ['wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot','wall_bot'],
+    ['wall','floor','tv','floor','floor','fireplace','fireplace','floor','kitchen','kitchen','kitchen','wall'],
+    ['wall','floor','floor','floor','floor','floor','floor','floor','floor','floor','floor','wall'],
+    ['wall','diary','floor','floor','table','table','floor','floor','floor','floor','floor','wall'],
+    ['wall','floor','floor','floor','floor','floor','floor','floor','floor','bed','bed','wall'],
+    ['wall','floor','floor','floor','floor','floor','floor','floor','floor','bed','bed','wall'],
+    ['wall','plant','floor','floor','floor','floor','floor','floor','floor','floor','plant','wall'],
+    ['wall','wall','wall','wall','wall','exit','exit','wall','wall','wall','wall','wall']
+  ];
 
   function makeItemKey(id, quality = 1) { return `${id}_${quality}`; }
   function parseItemKey(key) {
@@ -139,7 +154,16 @@
   // Lamp coordinates for warm night glows
   const LAMP_SPOTS = [[6, 2], [11, 2], [15, 7], [18, 7]];
 
+  function isIndoors() {
+    return state && state.location === 'house';
+  }
+
+  function getMapBounds() {
+    return isIndoors() ? { w: HOUSE_W, h: HOUSE_H } : { w: MAP_W, h: MAP_H };
+  }
+
   function isFarmable(x, y) {
+    if (isIndoors()) return false;
     if (!staticMap[y] || staticMap[y][x] !== 'grass') return false;
     if (state.projects.field) {
       return x >= 2 && x <= 12 && y >= 6 && y <= 15;
@@ -148,6 +172,13 @@
   }
 
   function isSolid(x, y) {
+    if (isIndoors()) {
+      if (x < 0 || y < 0 || x >= HOUSE_W || y >= HOUSE_H) return true;
+      const t = HOUSE_MAP[y][x];
+      if (t !== 'floor' && t !== 'exit') return true;
+      if (state.spouse && D.VILLAGERS[state.spouse] && x === 7 && y === 3) return true;
+      return false;
+    }
     if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
     const t = staticMap[y][x];
     if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza') return true;
@@ -247,6 +278,7 @@
       talkedToday: {},
       giftedToday: {},
       festivalDoneSeason: -1,
+      location: 'farm',
       player: {
         x: 6 * TILE + TILE / 2,
         y: 6 * TILE + TILE / 2,
@@ -359,6 +391,11 @@
         if (!Array.isArray(state.animals)) state.animals = [];
         if (typeof state.fullness !== 'number') state.fullness = MAX_FULLNESS;
         if (typeof state.feed !== 'number') state.feed = 5;
+        if (state.location !== 'house') state.location = 'farm';
+        if (state.location === 'house') {
+          state.player.x = Math.max(1.5 * TILE, Math.min((HOUSE_W - 1.5) * TILE, state.player.x));
+          state.player.y = Math.max(2.5 * TILE, Math.min((HOUSE_H - 1.2) * TILE, state.player.y));
+        }
       }
     } catch (e) {
       console.warn('Load failed:', e);
@@ -383,6 +420,7 @@
   let tapTarget = null;
   let modalOpen = false;
   let isSleeping = false;
+  let isTransitioning = false;
   let currentShopTab = 'seeds';
   let currentBookTab = 'achievements';
   let currentCraftTab = 'craft';
@@ -578,7 +616,73 @@
     return state.herbs.find(h => h.tx === tx && h.ty === ty) || null;
   }
 
+  // --- わが家 入室・退室フェード遷移 ---
+  function enterHouse() {
+    if (isTransitioning || isSleeping || modalOpen) return;
+    isTransitioning = true;
+    tapTarget = null;
+    endFishing();
+    SoundFX.click();
+    elFadeCurtain.classList.add('active');
+    setTimeout(() => {
+      try {
+        state.location = 'house';
+        state.player.x = 5.5 * TILE;
+        state.player.y = 7.2 * TILE;
+        state.player.dir = 'up';
+        saveState();
+        updateHUD();
+        showToast('🏠 わが家に入ったよ！');
+      } finally {
+        elFadeCurtain.classList.remove('active');
+        setTimeout(() => { isTransitioning = false; }, 160);
+      }
+    }, 170);
+  }
+
+  function exitHouse() {
+    if (isTransitioning || isSleeping || modalOpen) return;
+    isTransitioning = true;
+    tapTarget = null;
+    SoundFX.click();
+    elFadeCurtain.classList.add('active');
+    setTimeout(() => {
+      try {
+        state.location = 'farm';
+        state.player.x = 3.5 * TILE;
+        state.player.y = 4.3 * TILE;
+        state.player.dir = 'down';
+        saveState();
+        updateHUD();
+      } finally {
+        elFadeCurtain.classList.remove('active');
+        setTimeout(() => { isTransitioning = false; }, 160);
+      }
+    }, 170);
+  }
+
   function getTargetContext(tx, ty) {
+    if (isIndoors()) {
+      const pTile = getPlayerTile();
+      // 玄関マット上に立って下を向いている場合は外へ出る案内を表示
+      if (HOUSE_MAP[pTile.ty] && HOUSE_MAP[pTile.ty][pTile.tx] === 'exit' && state.player.dir === 'down') {
+        return { type: 'exit_house', icon: '🚪', label: '外へ出る', hint: '玄関マット：外の牧場へ出る' };
+      }
+      if (tx < 0 || ty < 0 || tx >= HOUSE_W || ty >= HOUSE_H) return null;
+      if (state.spouse && D.VILLAGERS[state.spouse] && tx === 7 && ty === 3) {
+        const sp = D.VILLAGERS[state.spouse];
+        return { type: 'villager', villager: sp, icon: '💬', label: 'はなす', hint: `${sp.name}（パートナー）と話す・プレゼント` };
+      }
+      const t = HOUSE_MAP[ty][tx];
+      if (t === 'tv') return { type: 'house_tv', pxIcon: 'tv', icon: '📺', label: 'テレビ', hint: 'そよかぜテレビ：明日の天気予報＆今日の運勢を見る' };
+      if (t === 'kitchen') return { type: 'house_kitchen', pxIcon: 'cook', icon: '🍳', label: '料理する', hint: 'キッチン：採れた作物でおいしい料理を作ろう！' };
+      if (t === 'bed') return { type: 'house_bed', icon: '🛏️', label: 'ねる', hint: 'ふかふかベッド：ぐっすり眠って翌日へすすむ' };
+      if (t === 'diary') return { type: 'house_diary', pxIcon: 'book', icon: '📖', label: '日記', hint: '日記デスク：これまでの記録をセーブする' };
+      if (t === 'fireplace') return { type: 'house_fireplace', icon: '🔥', label: 'あたたまる', hint: 'レンガの暖炉：パチパチ燃える炎でぽかぽか' };
+      if (t === 'exit') return { type: 'exit_house', icon: '🚪', label: '外へ出る', hint: '玄関マット：外の牧場へ出る' };
+      return null;
+    }
+
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return null;
 
     // 1. Villager
@@ -608,7 +712,7 @@
 
     // 4. Static Map Objects & Placed Sprinklers
     const t = staticMap[ty][tx];
-    if (t === 'door' || t === 'house') return { type: 'house', pxIcon: 'tv', icon: '🏠', label: 'わが家', hint: 'わが家：テレビ（天気＆運勢）・料理・就寝' };
+    if (t === 'door' || t === 'house') return { type: 'enter_house', icon: '🚪', label: '家に入る', hint: 'わが家：中に入ってテレビ・料理・ベッドを使おう！' };
     if (t === 'bin') return { type: 'bin', icon: '📦', label: 'しゅっか', hint: '出荷箱：+10%ボーナスで出荷する' };
     if (t === 'board') return { type: 'board', pxIcon: 'board', icon: '📋', label: '掲示板', hint: '島の掲示板：今日のお手伝いクエストを確認！' };
     if (t === 'shrine') return { type: 'shrine', pxIcon: 'shrine', icon: '🌿', label: '精霊の祠', hint: '精霊の祠：バンドル奉納で温室や加護を解放！' };
@@ -668,6 +772,11 @@
       return;
     }
     elContextPrompt.classList.add('hidden');
+    if (isIndoors()) {
+      setActionIcon(null, '🏠');
+      elActionLabel.textContent = 'しらべる';
+      return;
+    }
     if (state.tool === 'hoe') { setActionIcon('hoe', '⛏️'); elActionLabel.textContent = 'たがやす'; }
     else if (state.tool === 'water') { setActionIcon('water', '🚿'); elActionLabel.textContent = '水やり'; }
     else if (state.tool === 'seed') { setActionIcon('seed', '🌱'); elActionLabel.textContent = '種まき'; }
@@ -743,7 +852,7 @@
 
   // --- Main Action Handler ---
   function performAction(overrideTile = null) {
-    if (modalOpen || isSleeping) return;
+    if (modalOpen || isSleeping || isTransitioning) return;
     if (fishing) {
       handleFishingTap();
       return;
@@ -751,16 +860,33 @@
 
     const center = overrideTile || getFacingTile();
     const { tx, ty } = center;
-    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return;
-
-    actionSwing = 0.18;
-    actionSwingTool = state.tool;
+    const bounds = getMapBounds();
     const wx = tx * TILE + TILE / 2;
     const wy = ty * TILE + TILE / 2;
     const ctxInfo = getTargetContext(tx, ty);
 
-    // 1. Contextual World Interactions
+    // 1. Contextual World / Indoor Interactions
     if (ctxInfo) {
+      if (ctxInfo.type === 'enter_house') { enterHouse(); return; }
+      if (ctxInfo.type === 'exit_house') { exitHouse(); return; }
+      if (ctxInfo.type === 'house_tv') { SoundFX.click(); openHouseModal(); return; }
+      if (ctxInfo.type === 'house_kitchen') { SoundFX.click(); openCookModal(); return; }
+      if (ctxInfo.type === 'house_bed') { SoundFX.click(); startSleepSequence(); return; }
+      if (ctxInfo.type === 'house_diary') {
+        saveState();
+        SoundFX.coin();
+        spawnParticles(wx, wy, '#fde047', 10);
+        spawnFloatText(wx, wy - 6, 'セーブ完了📖', '#fde047');
+        showToast('📖 今日の日記を書いてセーブしたよ！');
+        return;
+      }
+      if (ctxInfo.type === 'house_fireplace') {
+        SoundFX.pet();
+        spawnParticles(wx, wy - 4, '#fb923c', 10);
+        spawnFloatText(wx, wy - 8, 'ぽかぽか🔥', '#fed7aa');
+        showToast('🔥 パチパチと暖炉の火が燃えていて気持ちいい…！');
+        return;
+      }
       if (ctxInfo.type === 'villager') {
         SoundFX.click();
         openVillagerModal(ctxInfo.villager);
@@ -823,7 +949,6 @@
         saveState();
         return;
       }
-      if (ctxInfo.type === 'house') { SoundFX.click(); openHouseModal(); return; }
       if (ctxInfo.type === 'board') { SoundFX.click(); openBoardModal(); return; }
       if (ctxInfo.type === 'shrine') { SoundFX.click(); openShrineModal(); return; }
       if (ctxInfo.type === 'shop') { SoundFX.click(); openShopModal('seeds'); return; }
@@ -884,6 +1009,15 @@
         return;
       }
     }
+
+    if (isIndoors()) {
+      showToast('🏠 ベッド・テレビ・キッチン・日記机や玄関マットを調べてみよう！');
+      return;
+    }
+
+    if (tx < 0 || ty < 0 || tx >= bounds.w || ty >= bounds.h) return;
+    actionSwing = 0.18;
+    actionSwingTool = state.tool;
 
     // 2. Equipped Tool Actions (with Wonderfuls multi-tile support!)
     const targetTiles = getToolTargetTiles(center);
@@ -1155,9 +1289,10 @@
         state.stamina = Math.round(MAX_STAMINA * recoverRate);
         state.fullness = Math.max(20, Math.round(state.fullness - 15));
 
-        state.player.x = 3 * TILE + TILE / 2;
-        state.player.y = 4 * TILE + TILE / 2;
-        state.player.dir = 'down';
+        state.location = 'house';
+        state.player.x = 8.4 * TILE;
+        state.player.y = 5.6 * TILE;
+        state.player.dir = 'left';
 
         saveState();
         updateHUD();
@@ -2537,7 +2672,7 @@
     mctx.fillStyle = '#fde047';
     getActiveVillagers().forEach(v => mctx.fillRect(v.tx * S + 2, v.ty * S + 2, 6, 6));
     // Player (red with white border)
-    const pt = getPlayerTile();
+    const pt = isIndoors() ? { tx: 3, ty: 3 } : getPlayerTile();
     mctx.fillStyle = '#fff';
     mctx.fillRect(pt.tx * S + 1, pt.ty * S + 1, 8, 8);
     mctx.fillStyle = '#ef4444';
@@ -2704,14 +2839,15 @@
 
     // Tap-to-walk / Tap-to-act
     canvas.addEventListener('pointerdown', e => {
-      if (modalOpen || isSleeping) return;
+      if (modalOpen || isSleeping || isTransitioning) return;
       if (fishing) { handleFishingTap(); return; }
       const rect = canvas.getBoundingClientRect();
       const wx = (e.clientX - rect.left) / scale + camX;
       const wy = (e.clientY - rect.top) / scale + camY;
       const tx = Math.floor(wx / TILE);
       const ty = Math.floor(wy / TILE);
-      if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return;
+      const bounds = getMapBounds();
+      if (tx < 0 || ty < 0 || tx >= bounds.w || ty >= bounds.h) return;
 
       const pTile = getPlayerTile();
       const distTiles = Math.abs(tx - pTile.tx) + Math.abs(ty - pTile.ty);
@@ -2724,7 +2860,9 @@
         performAction({ tx, ty });
         updateContextUI();
       } else {
-        const stopAdj = isSolid(tx, ty) || isFarmable(tx, ty) || !!findHerbAt(tx, ty) || !!findAnimalNear(tx, ty);
+        const stopAdj = isIndoors()
+          ? (isSolid(tx, ty) || (HOUSE_MAP[ty] && HOUSE_MAP[ty][tx] === 'exit'))
+          : (isSolid(tx, ty) || isFarmable(tx, ty) || !!findHerbAt(tx, ty) || !!findAnimalNear(tx, ty));
         tapTarget = { x: tx * TILE + 8, y: ty * TILE + 8, tx, ty, stopDist: stopAdj ? TILE * 1.15 : 4, interact: stopAdj };
       }
     });
@@ -2896,7 +3034,7 @@
       if (sm.life <= 0) chimneySmoke.splice(i, 1);
     }
 
-    if (modalOpen || isSleeping || fishing) return;
+    if (modalOpen || isSleeping || isTransitioning || fishing) return;
 
     let vx = 0, vy = 0;
     if (keys['arrowup'] || keys['w']) vy -= 1;
@@ -2933,11 +3071,17 @@
       walkTimer += dt;
       if (walkTimer >= 0.16) { walkTimer = 0; walkFrame = 1 - walkFrame; }
       updateContextUI();
+
+      // 屋内の玄関マットで下方向に歩くと自然に外へ出る
+      if (isIndoors() && vy > 0.25 && state.player.x >= 4.9 * TILE && state.player.x <= 7.1 * TILE && state.player.y >= 7.9 * TILE) {
+        exitHouse();
+      }
     } else {
       walkFrame = 0;
     }
 
-    const worldW = MAP_W * TILE, worldH = MAP_H * TILE;
+    const bounds = getMapBounds();
+    const worldW = bounds.w * TILE, worldH = bounds.h * TILE;
     const visW = viewW / scale, visH = viewH / scale;
     camX = visW >= worldW ? -(visW - worldW) / 2 : Math.max(0, Math.min(worldW - visW, state.player.x - visW / 2));
     camY = visH >= worldH ? -(visH - worldH) / 2 : Math.max(0, Math.min(worldH - visH, state.player.y - visH / 2));
@@ -2954,7 +3098,162 @@
     ctx.drawImage(spr, wx, wy, spr.width / SPR, spr.height / SPR);
   }
 
+  // --- わが家（室内）のあたたかいドット絵レンダリング ---
+  function renderHouse() {
+    const hi = Sprites.houseInterior;
+    const mins = state.timeMinutes || 360;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#1b110c';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.translate(-Math.floor(camX), -Math.floor(camY));
+
+    // 外枠の丸太フレーム
+    ctx.fillStyle = '#3b2111';
+    ctx.fillRect(-3, -3, HOUSE_W * TILE + 6, HOUSE_H * TILE + 6);
+
+    // 1. 壁と床タイル
+    for (let y = 0; y < HOUSE_H; y++) {
+      for (let x = 0; x < HOUSE_W; x++) {
+        const px = x * TILE, py = y * TILE;
+        const t = HOUSE_MAP[y][x];
+        if (y === 0) {
+          drawSpr(hi.wallTop, px, py);
+        } else if (y === 1) {
+          drawSpr(hi.wallBot, px, py);
+        } else if (t === 'wall') {
+          ctx.fillStyle = '#4a2813';
+          ctx.fillRect(px, py, TILE, TILE);
+          ctx.fillStyle = '#6e4022';
+          ctx.fillRect(px + 2, py, TILE - 4, TILE);
+          ctx.fillStyle = '#8f5732';
+          ctx.fillRect(px + 4, py, 2, TILE);
+        } else {
+          drawSpr(hi.floor, px, py);
+        }
+      }
+    }
+
+    // 2. 部屋中央の大きなフリンジ付き織りラグ（x=4..7, y=3..6）
+    drawSpr(hi.rug, 4 * TILE, 3 * TILE);
+
+    // 3. 玄関マット（x=5..6, y=8）
+    drawSpr(hi.exitMat, 5 * TILE, 8 * TILE);
+
+    // 4. 窓（外の天気・時間帯・雨をリアルタイムに反映！）
+    const winX = 3 * TILE, winY = 4;
+    let skyCol = '#7fd0f7';
+    if (mins >= 1140) skyCol = '#1b2654';
+    else if (mins >= 960) skyCol = '#eb9354';
+    else if (state.weather === 'rainy' || state.weather === 'storm') skyCol = '#6f8ea8';
+    else if (state.weather === 'cloudy') skyCol = '#a5bfd1';
+    ctx.fillStyle = skyCol;
+    ctx.fillRect(winX + 5, winY + 5, 22, 14);
+    if (mins >= 1140) {
+      ctx.fillStyle = '#fff5b8';
+      ctx.fillRect(winX + 9, winY + 7, 1.5, 1.5);
+      ctx.fillRect(winX + 21, winY + 9, 1.5, 1.5);
+      ctx.fillRect(winX + 16, winY + 13, 1, 1);
+    } else if (state.weather === 'rainy' || state.weather === 'storm') {
+      ctx.fillStyle = 'rgba(210, 238, 255, 0.8)';
+      const rOff = Math.floor(animTime * 28) % 6;
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(winX + 7 + i * 5, winY + 6 + ((rOff + i * 2) % 10), 1, 3);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(255, 252, 240, 0.85)';
+      ctx.fillRect(winX + 8, winY + 8, 6, 2);
+      ctx.fillRect(winX + 18, winY + 11, 5, 2);
+    }
+    drawSpr(hi.window, winX, winY);
+
+    // 5. 壁の風景画
+    drawSpr(hi.painting, 7 * TILE, 5);
+
+    // 6. Yソート描画（家具・配偶者・主人公）
+    const fireFrame = Math.abs(Math.floor(animTime * 4.5)) % 2;
+    const drawables = [
+      { sortY: 2.9 * TILE, draw: () => drawSpr(hi.tv, 2 * TILE, 1.62 * TILE) },
+      { sortY: 2.95 * TILE, draw: () => drawSpr(hi.fireplace[fireFrame], 5 * TILE, 1.25 * TILE) },
+      { sortY: 2.95 * TILE, draw: () => drawSpr(hi.kitchen, 8 * TILE, 1.5 * TILE) },
+      { sortY: 4.9 * TILE, draw: () => drawSpr(hi.diary, 1 * TILE, 3.62 * TILE) },
+      { sortY: 4.95 * TILE, draw: () => drawSpr(hi.table, 4 * TILE, 3.75 * TILE) },
+      { sortY: 6.9 * TILE, draw: () => drawSpr(hi.bed, 9 * TILE, 5 * TILE) },
+      { sortY: 7.9 * TILE, draw: () => drawSpr(hi.plant, 1 * TILE, 6.62 * TILE) },
+      { sortY: 7.9 * TILE, draw: () => drawSpr(hi.plant, 10 * TILE, 6.62 * TILE) }
+    ];
+
+    if (state.spouse && Sprites.villagers[state.spouse]) {
+      drawables.push({
+        sortY: 3.8 * TILE,
+        draw: () => {
+          const spr = Sprites.villagers[state.spouse];
+          const lh = spr.height / SPR;
+          drawSpr(spr, 7 * TILE, 3 * TILE - (lh - TILE));
+        }
+      });
+    }
+
+    drawables.push({
+      sortY: state.player.y + 4,
+      draw: () => {
+        const spr = Sprites.player[state.player.dir][walkFrame];
+        const lw = spr.width / SPR, lh = spr.height / SPR;
+        drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6)));
+      }
+    });
+
+    drawables.sort((a, b) => a.sortY - b.sortY);
+    drawables.forEach(d => d.draw());
+
+    // 7. 暖炉＆卓上ランプのぽかぽか光（夕方・夜はさらに温かく！）
+    const glowAlpha = mins >= 1020 ? 0.34 : 0.16;
+    const drawIndoorGlow = (gx, gy, r, a) => {
+      const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
+      grad.addColorStop(0, `rgba(255, 200, 105, ${a})`);
+      grad.addColorStop(0.55, `rgba(255, 145, 55, ${a * 0.45})`);
+      grad.addColorStop(1, 'rgba(255, 120, 40, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gx, gy, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawIndoorGlow(6 * TILE, 2.7 * TILE, 42 + Math.sin(animTime * 6) * 2, glowAlpha);
+    drawIndoorGlow(1.7 * TILE, 4.1 * TILE, 22, glowAlpha * 0.7);
+
+    // パーティクル＆フロートテキスト
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    });
+    ctx.globalAlpha = 1;
+    ctx.font = 'bold 6px sans-serif';
+    ctx.textAlign = 'center';
+    floatTexts.forEach(ft => {
+      ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+      ctx.fillStyle = 'rgba(42, 22, 10, 0.82)';
+      ctx.fillText(ft.text, Math.round(ft.x) + 0.5, Math.round(ft.y) + 0.5);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // 夜は室内も落ち着いた温かい夜トーンに
+    if (mins >= 1140) {
+      ctx.fillStyle = 'rgba(28, 18, 42, 0.18)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+  }
+
   function render() {
+    if (isIndoors()) {
+      renderHouse();
+      return;
+    }
     ctx.imageSmoothingEnabled = false;
     const pal = (Sprites.palettes && Sprites.palettes[state.seasonIndex]) || {
       base: '#7bb544', dark: '#4f822b', shore: '#d4a66a', shoreDark: '#8f6336', waterFoam: '#e4f7ff'
