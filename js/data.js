@@ -315,6 +315,90 @@ window.GameData = (function () {
     cow:     { id: 'cow',     name: 'ウシ',     price: 700, product: 'milk', emoji: '🐄', desc: '毎日濃厚ミルクが搾れるよ！' }
   };
 
+  // Happy Home Designer 風：自宅の屋根・壁紙・床・ラグ模様替えカタログ
+  const HOME_DECOR = {
+    roof: [
+      { id: 'terracotta', name: 'レンガ屋根（標準）', price: 0,   color: '#c25434' },
+      { id: 'forest',     name: 'もりの緑屋根',       price: 180, color: '#3b7a44' },
+      { id: 'ocean',      name: 'うみの青屋根',       price: 180, color: '#356ea8' },
+      { id: 'lavender',   name: 'ラベンダー屋根',     price: 240, color: '#7a549e' }
+    ],
+    wall: [
+      { id: 'cream',   name: 'しっくい壁（標準）', price: 0,   color: '#f5e3be' },
+      { id: 'sky',     name: 'そらいろ壁紙',       price: 150, color: '#d6eefc' },
+      { id: 'sakura',  name: 'さくらピンク壁紙',   price: 150, color: '#fce3ec' },
+      { id: 'mint',    name: 'ハーブミント壁紙',   price: 180, color: '#dcf5e4' }
+    ],
+    floor: [
+      { id: 'oak',     name: 'オークの床（標準）', price: 0,   color: '#c89158' },
+      { id: 'walnut',  name: 'ダークウッド床',     price: 160, color: '#825434' },
+      { id: 'birch',   name: 'しらき白木床',       price: 160, color: '#e3c496' },
+      { id: 'stone',   name: 'タイル石畳床',       price: 220, color: '#b8b2a6' }
+    ],
+    rug: [
+      { id: 'terracotta', name: 'あったか織りラグ（標準）', price: 0,   color: '#c75a38' },
+      { id: 'forest',     name: 'ボタニカル緑ラグ',         price: 140, color: '#3f8a4c' },
+      { id: 'ocean',      name: 'マリンブルーラグ',         price: 140, color: '#3b7fb5' },
+      { id: 'rose',       name: 'ローズピンクラグ',         price: 180, color: '#c9577c' }
+    ]
+  };
+
+  // 日本語ブラッシュアップ：季節・天気・時間帯・好感度で変わる自然な住人会話
+  function getVillagerDialogue(v, state) {
+    if (!v) return 'こんにちは！';
+    const hearts = Math.floor((state.hearts && state.hearts[v.id]) || 0);
+    const mins = (state && state.timeMinutes) || 360;
+    const weather = (state && state.weather) || 'sunny';
+    const season = (state && state.seasonIndex) || 0;
+    const pool = [...(v.lines || [])];
+
+    if (weather === 'rainy' || weather === 'storm') {
+      const rainLines = {
+        goran: '雨の日は畑の水やりがいらなくて助かるな！こういう日は鉱山やクラフト日和だぞ。',
+        chen: '雨の日はお客さんが少ないから、ゆっくり品揃えを見直してるんだ。',
+        mirabelle: '雨の音を聞きながら飲むミルクティーって、なんだか落ち着くわね♪',
+        lily: '雨の日の海や池は、普段なかなか出会えない大物が掛かりやすいんだよ！'
+      };
+      if (rainLines[v.id]) pool.push(rainLines[v.id]);
+    } else if (mins < 540) {
+      const morningLines = {
+        goran: 'おはよう！朝のそよ風は気持ちいいな。今日も一日、いい汗かこうぜ！',
+        chen: 'おはよう！今日も新鮮な種を仕入れてあるから、いつでも寄ってくれよな。',
+        mirabelle: 'おはようございます♪ 朝早くから牧場のお世話、えらいわね！',
+        lily: 'おはよー！朝イチの海ってキラキラしてて最高に気持ちいいよね！'
+      };
+      if (morningLines[v.id]) pool.push(morningLines[v.id]);
+    } else if (mins >= 1080) {
+      const nightLines = {
+        goran: 'もうこんな時間か。無理しすぎず、暖炉であたたまって休むんだぞ！',
+        chen: '今日も一日おつかれさま。出荷箱に入れた品は、夜のうちにきちんと精算されるからね。',
+        mirabelle: '夜の島は星がきれいで素敵ね…。風邪をひかないうちに帰って休んでね。',
+        lily: '夜の波音を聞いていると落ち着くんだぁ。また明日も島で会おうね！'
+      };
+      if (nightLines[v.id]) pool.push(nightLines[v.id]);
+    }
+
+    const seasonLines = {
+      0: '春はカブやイチゴがよく育つ季節だね。そよかぜ島が一番華やぐ時期だよ！',
+      1: '夏は太陽たっぷり！メロンやトマトを育てれば一気に大儲けできるかも？',
+      2: '秋は収穫の季節！カボチャやサツマイモで秋の味覚を楽しもうね。',
+      3: '冬は雪景色がきれいだね。ふゆのハーブや鉱山・加工品でのんびり稼ぐのもおすすめだよ！'
+    };
+    if (seasonLines[season]) pool.push(seasonLines[season]);
+
+    if (hearts >= 4) {
+      const closeLines = {
+        goran: 'お前がこの島に来てくれて、本当に良かったよ。これからもずっと頼りにしてるぜ！',
+        chen: '君のおかげで島がどんどん賑やかになったよ。いつも本当にありがとうな！',
+        mirabelle: 'あなたとお話ししていると、なんだか心がぽかぽかしてくるわ♪',
+        lily: '君と一緒に過ごす島での毎日が、私の一番の宝物だよ！'
+      };
+      if (closeLines[v.id]) pool.push(closeLines[v.id]);
+    }
+
+    return pool[(state.day + hearts + Math.floor(mins / 180)) % pool.length];
+  }
+
   function getItemDef(id) {
     return CROPS[id] || ITEMS[id] || null;
   }
@@ -347,11 +431,13 @@ window.GameData = (function () {
     ANIMALS,
     RECIPES,
     ACHIEVEMENTS,
+    HOME_DECOR,
     BLUE_FEATHER_PRICE,
     FERTILIZER_PRICE: 30,
     FEED_PRICE: 15,
     getItemDef,
     getItemValue,
+    getVillagerDialogue,
     ALL_ENCYCLOPEDIA_IDS: [...Object.keys(CROPS), ...Object.keys(ITEMS).filter(k => k !== 'blue_feather')]
   };
 })();

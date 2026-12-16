@@ -295,6 +295,18 @@
         rewarded: false,
         dismissed: false
       },
+      homeDecor: {
+        roof: 'terracotta',
+        wall: 'cream',
+        floor: 'oak',
+        rug: 'terracotta',
+        owned: {
+          roof: ['terracotta'],
+          wall: ['cream'],
+          floor: ['oak'],
+          rug: ['terracotta']
+        }
+      },
       player: {
         x: 6 * TILE + TILE / 2,
         y: 6 * TILE + TILE / 2,
@@ -316,7 +328,12 @@
     sfxVolume: 0.85,
     muted: false,
     leftyMode: false,
-    tapToWalk: true
+    tapToWalk: true,
+    autoTool: true,
+    fastAnim: false,
+    zoom: 'normal',
+    colorTheme: 'standard',
+    showInfoSuite: true
   };
 
   let state = createInitialState();
@@ -331,6 +348,11 @@
         if (typeof p.muted === 'boolean') appSettings.muted = p.muted;
         if (typeof p.leftyMode === 'boolean') appSettings.leftyMode = p.leftyMode;
         if (typeof p.tapToWalk === 'boolean') appSettings.tapToWalk = p.tapToWalk;
+        if (typeof p.autoTool === 'boolean') appSettings.autoTool = p.autoTool;
+        if (typeof p.fastAnim === 'boolean') appSettings.fastAnim = p.fastAnim;
+        if (['wide', 'normal', 'close'].includes(p.zoom)) appSettings.zoom = p.zoom;
+        if (['standard', 'earthy', 'pastel'].includes(p.colorTheme)) appSettings.colorTheme = p.colorTheme;
+        if (typeof p.showInfoSuite === 'boolean') appSettings.showInfoSuite = p.showInfoSuite;
       }
     } catch (e) {}
     applyAppSettings();
@@ -350,6 +372,13 @@
     if (bgmBtn) bgmBtn.classList.toggle('off', appSettings.bgmVolume <= 0 || !SoundFX.isBgmEnabled());
     const touchLayer = document.getElementById('touchLayer');
     if (touchLayer) touchLayer.classList.toggle('lefty-mode', !!appSettings.leftyMode);
+    const cvs = document.getElementById('gameCanvas');
+    if (cvs) {
+      cvs.classList.toggle('theme-earthy', appSettings.colorTheme === 'earthy');
+      cvs.classList.toggle('theme-pastel', appSettings.colorTheme === 'pastel');
+    }
+    if (typeof handleResize === 'function') handleResize();
+    if (typeof updateInfoSuiteBar === 'function') updateInfoSuiteBar();
   }
 
   function getMaxWater() {
@@ -446,6 +475,19 @@
     if (merged.day >= 2 || merged.seasonIndex > 0 || merged.year > 1) {
       merged.tutorial.step3 = true;
     }
+    const hd = (parsed.homeDecor && typeof parsed.homeDecor === 'object') ? parsed.homeDecor : {};
+    merged.homeDecor = {
+      roof: hd.roof || 'terracotta',
+      wall: hd.wall || 'cream',
+      floor: hd.floor || 'oak',
+      rug: hd.rug || 'terracotta',
+      owned: {
+        roof: Array.isArray(hd.owned && hd.owned.roof) ? [...new Set(['terracotta', ...hd.owned.roof])] : ['terracotta'],
+        wall: Array.isArray(hd.owned && hd.owned.wall) ? [...new Set(['cream', ...hd.owned.wall])] : ['cream'],
+        floor: Array.isArray(hd.owned && hd.owned.floor) ? [...new Set(['oak', ...hd.owned.floor])] : ['oak'],
+        rug: Array.isArray(hd.owned && hd.owned.rug) ? [...new Set(['terracotta', ...hd.owned.rug])] : ['terracotta']
+      }
+    };
     if (!merged.tomorrowWeather || !D.WEATHERS[merged.tomorrowWeather]) merged.tomorrowWeather = rollWeatherId();
     if (!merged.weather || !D.WEATHERS[merged.weather]) merged.weather = 'sunny';
     if (typeof merged.dailyLuck !== 'number') merged.dailyLuck = 1;
@@ -522,6 +564,7 @@
         rebuildMap(state.projects);
         spawnDailyHerbs();
         if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+        if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
         return false;
       }
       const parsed = JSON.parse(raw);
@@ -533,6 +576,7 @@
     rebuildMap(state.projects);
     if (state.herbs.length === 0) spawnDailyHerbs();
     if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+    if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
     return true;
   }
 
@@ -582,6 +626,8 @@
   let currentBookTab = 'achievements';
   let currentCraftTab = 'craft';
   let currentSettingsTab = 'general';
+  let currentBinTab = 'ship';
+  let currentDecorTab = 'roof';
   let charCreateMode = 'new';
   let charCreateSlot = 0;
   let charDraft = { name: 'そら', farmName: 'そよかぜ牧場', appearance: { hair: 'chestnut', shirt: 'red', eye: 'blue', hat: 'straw' } };
@@ -778,13 +824,14 @@
     return state.herbs.find(h => h.tx === tx && h.ty === ty) || null;
   }
 
-  // --- わが家 入室・退室フェード遷移 ---
+  // --- わが家 入室・退室フェード遷移（Fast Animations対応） ---
   function enterHouse() {
     if (isTransitioning || isSleeping || modalOpen) return;
     isTransitioning = true;
     tapTarget = null;
     endFishing();
     SoundFX.click();
+    const dur = appSettings.fastAnim ? 55 : 170;
     elFadeCurtain.classList.add('active');
     setTimeout(() => {
       try {
@@ -797,9 +844,9 @@
         showToast('🏠 わが家に入ったよ！');
       } finally {
         elFadeCurtain.classList.remove('active');
-        setTimeout(() => { isTransitioning = false; }, 160);
+        setTimeout(() => { isTransitioning = false; }, appSettings.fastAnim ? 45 : 160);
       }
-    }, 170);
+    }, dur);
   }
 
   function exitHouse() {
@@ -807,6 +854,7 @@
     isTransitioning = true;
     tapTarget = null;
     SoundFX.click();
+    const dur = appSettings.fastAnim ? 55 : 170;
     elFadeCurtain.classList.add('active');
     setTimeout(() => {
       try {
@@ -818,9 +866,27 @@
         updateHUD();
       } finally {
         elFadeCurtain.classList.remove('active');
-        setTimeout(() => { isTransitioning = false; }, 160);
+        setTimeout(() => { isTransitioning = false; }, appSettings.fastAnim ? 45 : 160);
       }
-    }, 170);
+    }, dur);
+  }
+
+  // AutoToolSelect（目の前のマスに応じて最適な道具を判定）
+  function resolveAutoTool(tx, ty) {
+    if (!appSettings.autoTool || isIndoors()) return state.tool;
+    if (state.tool === 'fertilizer') return 'fertilizer';
+    const plot = state.plots[`${tx},${ty}`];
+    if (plot && plot.tilled) {
+      if (!plot.crop) {
+        const sDef = D.CROPS[state.selectedSeed];
+        const canPlant = sDef && (state.seeds[state.selectedSeed] || 0) > 0 && (state.greenhouseUnlocked || sDef.seasons.includes(state.seasonIndex));
+        if (canPlant) return 'seed';
+      }
+      if (!plot.watered && state.water > 0) return 'water';
+      return state.tool;
+    }
+    if (isFarmable(tx, ty)) return 'hoe';
+    return state.tool;
   }
 
   function getTargetContext(tx, ty) {
@@ -836,11 +902,12 @@
         return { type: 'villager', villager: sp, icon: '💬', label: 'はなす', hint: `${sp.name}（パートナー）と話す・プレゼント` };
       }
       const t = HOUSE_MAP[ty][tx];
-      if (t === 'tv') return { type: 'house_tv', pxIcon: 'tv', icon: '📺', label: 'テレビ', hint: 'そよかぜテレビ：明日の天気予報＆今日の運勢を見る' };
+      if (t === 'tv') return { type: 'house_tv', pxIcon: 'tv', icon: '📺', label: 'テレビ', hint: 'そよかぜテレビ：天気＆運勢・模様替え・クラフト' };
       if (t === 'kitchen') return { type: 'house_kitchen', pxIcon: 'cook', icon: '🍳', label: '料理する', hint: 'キッチン：採れた作物でおいしい料理を作ろう！' };
       if (t === 'bed') return { type: 'house_bed', icon: '🛏️', label: 'ねる', hint: 'ふかふかベッド：ぐっすり眠って翌日へすすむ' };
       if (t === 'diary') return { type: 'house_diary', pxIcon: 'book', icon: '📖', label: '日記', hint: '日記デスク：これまでの記録をセーブする' };
       if (t === 'fireplace') return { type: 'house_fireplace', icon: '🔥', label: 'あたたまる', hint: 'レンガの暖炉：パチパチ燃える炎でぽかぽか' };
+      if (t === 'table') return { type: 'house_decor', icon: '🎨', label: '模様替え', hint: '模様替えカタログ：屋根・壁紙・床・ラグをカスタム！' };
       if (t === 'exit') return { type: 'exit_house', icon: '🚪', label: '外へ出る', hint: '玄関マット：外の牧場へ出る' };
       return null;
     }
@@ -874,8 +941,11 @@
 
     // 4. Static Map Objects & Placed Sprinklers
     const t = staticMap[ty][tx];
-    if (t === 'door' || t === 'house') return { type: 'enter_house', icon: '🚪', label: '家に入る', hint: 'わが家：中に入ってテレビ・料理・ベッドを使おう！' };
-    if (t === 'bin') return { type: 'bin', icon: '📦', label: 'しゅっか', hint: '出荷箱：+10%ボーナスで出荷する' };
+    if (t === 'door' || t === 'house') return { type: 'enter_house', icon: '🚪', label: '家に入る', hint: 'わが家：中に入ってテレビ・料理・模様替え・ベッド！' };
+    if (t === 'bin') {
+      const pend = getPendingShipGold();
+      return { type: 'bin', icon: '📦', label: '出荷箱', hint: pend > 0 ? `出荷箱（今夜 +${pend.toLocaleString()}G 予定・出し入れOK）` : '出荷箱：+10%ボーナスで出荷（取り戻しOK）' };
+    }
     if (t === 'board') return { type: 'board', pxIcon: 'board', icon: '📋', label: '掲示板', hint: '島の掲示板：今日のお手伝いクエストを確認！' };
     if (t === 'shrine') return { type: 'shrine', pxIcon: 'shrine', icon: '🌿', label: '精霊の祠', hint: '精霊の祠：バンドル奉納で温室や加護を解放！' };
     if (t === 'shop') return { type: 'shop', pxIcon: 'shop', icon: '🏪', label: 'ショップ', hint: '牧場ショップ：種・すてき・動物・売却' };
@@ -933,16 +1003,32 @@
       elContextPrompt.classList.remove('hidden');
       return;
     }
-    elContextPrompt.classList.add('hidden');
+
+    // UI Info Suite 2: 未成熟作物の残り日数＆水やり状況をさりげなく表示
+    const plot = !isIndoors() ? state.plots[`${f.tx},${f.ty}`] : null;
+    if (plot && plot.crop) {
+      const def = D.CROPS[plot.crop.id];
+      if (def) {
+        const rem = Math.max(1, def.days - plot.crop.age);
+        elContextPrompt.textContent = `🌱 ${def.name}：収穫まであと${rem}日（${plot.watered ? '💧水やり済' : '乾き'}）`;
+        elContextPrompt.classList.remove('hidden');
+      } else {
+        elContextPrompt.classList.add('hidden');
+      }
+    } else {
+      elContextPrompt.classList.add('hidden');
+    }
+
     if (isIndoors()) {
       setActionIcon(null, '🏠');
       elActionLabel.textContent = 'しらべる';
       return;
     }
-    if (state.tool === 'hoe') { setActionIcon('hoe', '⛏️'); elActionLabel.textContent = 'たがやす'; }
-    else if (state.tool === 'water') { setActionIcon('water', '🚿'); elActionLabel.textContent = '水やり'; }
-    else if (state.tool === 'seed') { setActionIcon('seed', '🌱'); elActionLabel.textContent = '種まき'; }
-    else if (state.tool === 'fertilizer') { setActionIcon('fertilizer', '✨'); elActionLabel.textContent = 'ひりょう'; }
+    const activeTool = resolveAutoTool(f.tx, f.ty);
+    if (activeTool === 'hoe') { setActionIcon('hoe', '⛏️'); elActionLabel.textContent = 'たがやす'; }
+    else if (activeTool === 'water') { setActionIcon('water', '🚿'); elActionLabel.textContent = '水やり'; }
+    else if (activeTool === 'seed') { setActionIcon('seed', '🌱'); elActionLabel.textContent = '種まき'; }
+    else if (activeTool === 'fertilizer') { setActionIcon('fertilizer', '✨'); elActionLabel.textContent = 'ひりょう'; }
   }
 
   // --- Fishing Mini-Game ---
@@ -1049,6 +1135,7 @@
         showToast('🔥 パチパチと暖炉の火が燃えていて気持ちいい…！');
         return;
       }
+      if (ctxInfo.type === 'house_decor') { SoundFX.click(); openHomeDecorModal('wall'); return; }
       if (ctxInfo.type === 'villager') {
         SoundFX.click();
         openVillagerModal(ctxInfo.villager);
@@ -1139,8 +1226,9 @@
         return;
       }
       if (ctxInfo.type === 'bin') {
-        if (getBagTotalCount() > 0) shipAllFromBag(wx, wy);
-        else openBagModal(true);
+        binOpenTimer = 0.45;
+        SoundFX.click();
+        openShippingBinModal(getBagTotalCount() > 0 ? 'ship' : 'retrieve');
         return;
       }
       if (ctxInfo.type === 'harvest') {
@@ -1173,12 +1261,16 @@
     }
 
     if (isIndoors()) {
-      showToast('🏠 ベッド・テレビ・キッチン・日記机や玄関マットを調べてみよう！');
+      showToast('🏠 ベッド・テレビ・キッチン・日記机・テーブル（模様替え）や玄関マットを調べてみよう！');
       return;
     }
 
     if (tx < 0 || ty < 0 || tx >= bounds.w || ty >= bounds.h) return;
-    actionSwing = 0.18;
+    const autoPicked = resolveAutoTool(tx, ty);
+    if (autoPicked !== state.tool) {
+      state.tool = autoPicked;
+    }
+    actionSwing = appSettings.fastAnim ? 0.09 : 0.18;
     actionSwingTool = state.tool;
 
     // 2. Equipped Tool Actions (with Wonderfuls multi-tile support!)
@@ -1469,7 +1561,7 @@
         modalOpen = false;
         showToast('翌日の処理中にエラーが発生しました');
       }
-    }, 360);
+    }, appSettings.fastAnim ? 140 : 360);
   }
 
   function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = '') {
@@ -1511,7 +1603,8 @@
       'seedPickerModal', 'devModal', 'shopModal', 'bagModal', 'villagerModal',
       'houseModal', 'craftModal', 'boardModal', 'shrineModal', 'mineModal',
       'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal',
-      'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal'
+      'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal',
+      'shippingBinModal', 'homeDecorModal'
     ].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
@@ -2035,16 +2128,220 @@
       </div>
       ${state.greenhouseUnlocked ? '<div class="summary-weather" style="margin:0;background:#dcfce7;border-color:#529c3a;color:#1f5916;">🏡 精霊の温室が稼働中！全季節の作物が元気に育ちます</div>' : ''}
       <div class="house-btn-row">
-        <button id="houseCookBtn" class="mini-btn" type="button" style="padding:11px 8px;">🍳 キッチンで料理</button>
-        <button id="houseCraftBtn" class="mini-btn sell-btn" type="button" style="padding:11px 8px;">🛠️ クラフト＆加工</button>
+        <button id="houseCookBtn" class="mini-btn" type="button" style="padding:11px 8px;">🍳 キッチン料理</button>
+        <button id="houseDecorBtn" class="mini-btn sell-btn" type="button" style="padding:11px 8px;">🎨 模様替え</button>
       </div>
-      <button id="houseSleepBtn" class="primary-btn" type="button">🛏️ ベッドで休む（翌日へすすむ）</button>
+      <div class="house-btn-row">
+        <button id="houseCraftBtn" class="mini-btn" type="button" style="padding:10px 8px;">🛠️ クラフト＆加工</button>
+        <button id="houseSleepBtn" class="primary-btn" type="button" style="padding:10px 8px;">🛏️ ベッドで休む</button>
+      </div>
     `;
     body.querySelector('#houseCookBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCookModal(); });
+    body.querySelector('#houseDecorBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openHomeDecorModal('roof'); });
     body.querySelector('#houseCraftBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCraftModal('craft'); });
     body.querySelector('#houseSleepBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); startSleepSequence(); });
     document.getElementById('houseModal').classList.remove('hidden');
     saveState();
+  }
+
+  // --- Better Shipping Bin Modal (選んで出荷＆取り戻し＆中身確認！) ---
+  function openShippingBinModal(tab = 'ship') {
+    modalOpen = true;
+    currentBinTab = tab;
+    document.querySelectorAll('[data-bin-tab]').forEach(b => b.classList.toggle('active', b.dataset.binTab === tab));
+    renderShippingBinContent();
+    document.getElementById('shippingBinModal').classList.remove('hidden');
+  }
+
+  function renderShippingBinContent() {
+    const sub = document.getElementById('shippingBinSubbar');
+    const list = document.getElementById('shippingBinList');
+    const footer = document.getElementById('shippingBinFooter');
+    if (!sub || !list || !footer) return;
+    list.innerHTML = '';
+    footer.innerHTML = '';
+
+    const pendingGold = getPendingShipGold();
+    const shippedEntries = getSortedItemEntries(state.shippedToday);
+    const bagEntries = getSortedItemEntries(state.bag);
+    sub.textContent = `今夜の出荷予定：+${pendingGold.toLocaleString()} G（${shippedEntries.reduce((s, e) => s + e.qty, 0)}個）`;
+
+    if (currentBinTab === 'ship') {
+      if (bagEntries.length === 0) {
+        list.innerHTML = `<p style="text-align:center;color:#6b4e35;margin:16px 0;">リュックに出荷できるアイテムがありません。</p>`;
+      } else {
+        bagEntries.forEach(e => {
+          const def = D.getItemDef(e.id);
+          const qInfo = D.QUALITIES[e.quality];
+          const unitVal = D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow);
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          row.innerHTML = `
+            <div class="item-info">
+              ${renderItemIconHtml(e.id)}
+              <div>
+                <div class="item-title">${def.name} × ${e.qty} <span class="quality-badge q-${e.quality}">${qInfo.stars}</span></div>
+                <div class="item-meta">出荷額 ${unitVal}G / 個（+10%込）</div>
+              </div>
+            </div>
+            <div class="item-actions">
+              <button class="mini-btn shipOneBtn" type="button">1個</button>
+              <button class="mini-btn sell-btn shipStackBtn" type="button">全部</button>
+            </div>
+          `;
+          row.querySelector('.shipOneBtn').addEventListener('click', () => {
+            state.bag[e.key]--;
+            if (state.bag[e.key] <= 0) delete state.bag[e.key];
+            state.shippedToday[e.key] = (state.shippedToday[e.key] || 0) + 1;
+            binOpenTimer = 0.45;
+            SoundFX.ship();
+            updateHUD();
+            saveState();
+            renderShippingBinContent();
+          });
+          row.querySelector('.shipStackBtn').addEventListener('click', () => {
+            state.shippedToday[e.key] = (state.shippedToday[e.key] || 0) + e.qty;
+            delete state.bag[e.key];
+            binOpenTimer = 0.45;
+            SoundFX.ship();
+            updateHUD();
+            saveState();
+            renderShippingBinContent();
+          });
+          list.appendChild(row);
+        });
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'primary-btn';
+        allBtn.textContent = `📦 リュックの品をすべて出荷する`;
+        allBtn.addEventListener('click', () => {
+          shipAllFromBag(state.player.x, state.player.y);
+          renderShippingBinContent();
+        });
+        footer.appendChild(allBtn);
+      }
+      return;
+    }
+
+    // 📥 取り戻すタブ（Better Shipping Bin の神機能！）
+    if (shippedEntries.length === 0) {
+      list.innerHTML = `<p style="text-align:center;color:#6b4e35;margin:16px 0;">今夜出荷予定のアイテムはまだありません。</p>`;
+    } else {
+      shippedEntries.forEach(e => {
+        const def = D.getItemDef(e.id);
+        const qInfo = D.QUALITIES[e.quality];
+        const unitVal = D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(e.id)}
+            <div>
+              <div class="item-title">${def.name} × ${e.qty} <span class="quality-badge q-${e.quality}">${qInfo.stars}</span></div>
+              <div class="item-meta">計 +${(unitVal * e.qty).toLocaleString()}G 予定</div>
+            </div>
+          </div>
+          <div class="item-actions">
+            <button class="mini-btn takeOneBtn" type="button">1個戻す</button>
+            <button class="mini-btn sell-btn takeAllBtn" type="button">全部戻す</button>
+          </div>
+        `;
+        row.querySelector('.takeOneBtn').addEventListener('click', () => {
+          state.shippedToday[e.key]--;
+          if (state.shippedToday[e.key] <= 0) delete state.shippedToday[e.key];
+          state.bag[e.key] = (state.bag[e.key] || 0) + 1;
+          SoundFX.click();
+          showToast(`📥 ${def.name}をリュックに戻したよ！`);
+          updateHUD();
+          saveState();
+          renderShippingBinContent();
+        });
+        row.querySelector('.takeAllBtn').addEventListener('click', () => {
+          state.bag[e.key] = (state.bag[e.key] || 0) + e.qty;
+          delete state.shippedToday[e.key];
+          SoundFX.click();
+          showToast(`📥 ${def.name} × ${e.qty} をリュックに戻したよ！`);
+          updateHUD();
+          saveState();
+          renderShippingBinContent();
+        });
+        list.appendChild(row);
+      });
+      const takeAll = document.createElement('button');
+      takeAll.type = 'button';
+      takeAll.className = 'primary-btn';
+      takeAll.textContent = '📥 出荷箱の中身をすべてリュックへ戻す';
+      takeAll.addEventListener('click', () => {
+        shippedEntries.forEach(e => {
+          state.bag[e.key] = (state.bag[e.key] || 0) + e.qty;
+          delete state.shippedToday[e.key];
+        });
+        SoundFX.click();
+        showToast('📥 出荷箱のアイテムをすべてリュックへ戻したよ！');
+        updateHUD();
+        saveState();
+        renderShippingBinContent();
+      });
+      footer.appendChild(takeAll);
+    }
+  }
+
+  // --- Happy Home Designer (自宅の屋根・壁紙・床・ラグ模様替えカタログ) ---
+  function openHomeDecorModal(tab = 'roof') {
+    modalOpen = true;
+    currentDecorTab = tab;
+    document.querySelectorAll('[data-decor-tab]').forEach(b => b.classList.toggle('active', b.dataset.decorTab === tab));
+    renderHomeDecorContent();
+    document.getElementById('homeDecorModal').classList.remove('hidden');
+  }
+
+  function renderHomeDecorContent() {
+    const sub = document.getElementById('homeDecorSubbar');
+    const list = document.getElementById('homeDecorList');
+    if (!sub || !list || !D.HOME_DECOR) return;
+    sub.textContent = `所持金：${state.gold.toLocaleString()} G（購入したデザインはいつでも着せ替えOK！）`;
+    list.innerHTML = '';
+
+    const items = D.HOME_DECOR[currentDecorTab] || [];
+    const ownedList = (state.homeDecor && state.homeDecor.owned && state.homeDecor.owned[currentDecorTab]) || [];
+    const equippedId = state.homeDecor && state.homeDecor[currentDecorTab];
+
+    items.forEach(item => {
+      const isOwned = item.price === 0 || ownedList.includes(item.id);
+      const isEq = equippedId === item.id;
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = `
+        <div class="item-info">
+          <div class="decor-swatch" style="background:${item.color};"></div>
+          <div>
+            <div class="item-title">${item.name}</div>
+            <div class="item-meta">${isEq ? '✨ いま適用中' : isOwned ? '購入済み（着せ替え無料）' : `${item.price} G`}</div>
+          </div>
+        </div>
+        <button class="mini-btn ${isOwned && !isEq ? 'sell-btn' : ''} decorActBtn" type="button" ${isEq || (!isOwned && state.gold < item.price) ? 'disabled' : ''}>
+          ${isEq ? '適用中' : isOwned ? '適用' : `買う ${item.price}G`}
+        </button>
+      `;
+      row.querySelector('.decorActBtn').addEventListener('click', () => {
+        if (!isOwned) {
+          if (state.gold < item.price) { SoundFX.error(); return; }
+          state.gold -= item.price;
+          state.homeDecor.owned[currentDecorTab].push(item.id);
+          SoundFX.coin();
+          pulseGold();
+        } else {
+          SoundFX.click();
+        }
+        state.homeDecor[currentDecorTab] = item.id;
+        if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
+        showToast(`🎨「${item.name}」に着せ替えたよ！`);
+        updateHUD();
+        saveState();
+        renderHomeDecorContent();
+      });
+      list.appendChild(row);
+    });
   }
 
   // --- Craft & Artisan Machines Modal ---
@@ -2519,22 +2816,38 @@
     if (portraitEl) portraitEl.src = Sprites.portraitUrl(v.id);
     if (portraitNameEl) portraitNameEl.textContent = v.name;
 
-    const line = `「${v.lines[(state.day + hearts) % v.lines.length]}」`;
+    const line = `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
     const speechEl = document.getElementById('villagerSpeech');
     if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
-    speechEl.textContent = '';
-    let charIdx = 0;
-    dialogueTimer = setInterval(() => {
-      charIdx += 2;
-      speechEl.textContent = line.slice(0, charIdx);
-      if (charIdx >= line.length) {
-        clearInterval(dialogueTimer);
-        dialogueTimer = null;
-      }
-    }, 22);
+    if (appSettings.fastAnim) {
+      speechEl.textContent = line;
+    } else {
+      speechEl.textContent = '';
+      let charIdx = 0;
+      dialogueTimer = setInterval(() => {
+        charIdx += 2;
+        speechEl.textContent = line.slice(0, charIdx);
+        if (charIdx >= line.length) {
+          clearInterval(dialogueTimer);
+          dialogueTimer = null;
+        }
+      }, 22);
+    }
 
     const giftList = document.getElementById('villagerGiftList');
     giftList.innerHTML = '';
+
+    // Gift Taste Helper: 住人の大好物メモをさりげなく表示
+    const favNames = (v.favorites || []).map(fid => {
+      const fd = D.getItemDef(fid);
+      return fd ? fd.name : fid;
+    }).join('・');
+    if (favNames) {
+      const favNote = document.createElement('div');
+      favNote.style.cssText = 'font-size:11px;color:#9d174d;background:#fdf2f8;border:1.5px solid #f9a8d4;border-radius:6px;padding:5px 8px;font-weight:800;';
+      favNote.textContent = `💖 大好物メモ：${favNames}`;
+      giftList.appendChild(favNote);
+    }
 
     // Marriage Proposal Button if ♥5 and holding Blue Feather!
     if (hearts >= 5 && !state.spouse && countItemInBag('blue_feather') > 0) {
@@ -2556,22 +2869,31 @@
     }
 
     if (state.giftedToday[v.id]) {
-      giftList.innerHTML = `<p style="font-size:12px;color:#6b4e35;text-align:center;">今日はもうプレゼントを渡したよ！</p>`;
+      const doneMsg = document.createElement('p');
+      doneMsg.style.cssText = 'font-size:12px;color:#6b4e35;text-align:center;';
+      doneMsg.textContent = '今日はもうプレゼントを渡したよ！';
+      giftList.appendChild(doneMsg);
     } else {
       const entries = getSortedItemEntries(state.bag);
       if (entries.length === 0) {
-        giftList.innerHTML = `<p style="font-size:12px;color:#6b4e35;text-align:center;">渡せるアイテムがリュックにありません。</p>`;
+        const emptyMsg = document.createElement('p');
+        emptyMsg.style.cssText = 'font-size:12px;color:#6b4e35;text-align:center;';
+        emptyMsg.textContent = '渡せるアイテムがリュックにありません。';
+        giftList.appendChild(emptyMsg);
       } else {
+        // 大好物を上にソートして渡しやすくする
+        entries.sort((a, b) => (v.favorites.includes(b.id) ? 1 : 0) - (v.favorites.includes(a.id) ? 1 : 0));
         entries.slice(0, 6).forEach(e => {
           const def = D.getItemDef(e.id);
+          const isFav = v.favorites.includes(e.id);
           const row = document.createElement('div');
           row.className = 'item-row';
           row.innerHTML = `
             <div class="item-info">
               ${renderItemIconHtml(e.id)}
-              <div class="item-title">${def.name} × ${e.qty}</div>
+              <div class="item-title">${def.name} × ${e.qty}${isFav ? '<span class="fav-tag">💖 大好物</span>' : ''}</div>
             </div>
-            <button class="mini-btn giftBtn" type="button">渡す</button>
+            <button class="mini-btn ${isFav ? 'sell-btn' : ''} giftBtn" type="button">渡す</button>
           `;
           row.querySelector('.giftBtn').addEventListener('click', () => {
             state.bag[e.key]--;
@@ -2832,9 +3154,24 @@
         mctx.fillRect(x * S, y * S, S, S);
       }
     }
-    // Villagers (yellow)
-    mctx.fillStyle = '#fde047';
-    getActiveVillagers().forEach(v => mctx.fillRect(v.tx * S + 2, v.ty * S + 2, 6, 6));
+    // NPC Map Locations: 住人のミニ顔アイコンをミニマップ上に表示
+    mctx.imageSmoothingEnabled = false;
+    getActiveVillagers().forEach(v => {
+      const iconSize = 14;
+      const cx = Math.max(1, Math.min(mc.width - iconSize - 1, Math.round(v.tx * S + S / 2 - iconSize / 2)));
+      const cy = Math.max(1, Math.min(mc.height - iconSize - 1, Math.round(v.ty * S + S / 2 - iconSize / 2)));
+      mctx.fillStyle = '#3b2110';
+      mctx.fillRect(cx - 1, cy - 1, iconSize + 2, iconSize + 2);
+      mctx.fillStyle = '#fef6e4';
+      mctx.fillRect(cx, cy, iconSize, iconSize);
+      const pCanvas = Sprites.portraitCanvas ? Sprites.portraitCanvas(v.id) : null;
+      if (pCanvas) {
+        mctx.drawImage(pCanvas, cx, cy, iconSize, iconSize);
+      } else {
+        mctx.fillStyle = '#fde047';
+        mctx.fillRect(cx + 2, cy + 2, iconSize - 4, iconSize - 4);
+      }
+    });
     // Player (red with white border)
     const pt = isIndoors() ? { tx: 3, ty: 3 } : getPlayerTile();
     mctx.fillStyle = '#fff';
@@ -3105,11 +3442,43 @@
             <button id="toggleTapWalkBtn" class="toggle-btn ${appSettings.tapToWalk ? 'on' : ''}" type="button">${appSettings.tapToWalk ? 'ON' : 'OFF'}</button>
           </div>
         </div>
+        <div class="setting-card">
+          <div class="cc-label">✨ 快適・カスタム設定</div>
+          <div class="setting-row">
+            <span>⚡ ツール自動切替</span>
+            <button id="toggleAutoToolBtn" class="toggle-btn ${appSettings.autoTool ? 'on' : ''}" type="button">${appSettings.autoTool ? 'ON' : 'OFF'}</button>
+          </div>
+          <div class="setting-row">
+            <span>💨 高速アニメーション</span>
+            <button id="toggleFastAnimBtn" class="toggle-btn ${appSettings.fastAnim ? 'on' : ''}" type="button">${appSettings.fastAnim ? 'ON' : 'OFF'}</button>
+          </div>
+          <div class="setting-row">
+            <span>📊 情報バー表示</span>
+            <button id="toggleInfoSuiteBtn" class="toggle-btn ${appSettings.showInfoSuite ? 'on' : ''}" type="button">${appSettings.showInfoSuite ? 'ON' : 'OFF'}</button>
+          </div>
+          <div class="setting-row-stack">
+            <span>🔍 ズーム倍率</span>
+            <div class="theme-pill-row">
+              <button class="toggle-btn zoomPill ${appSettings.zoom === 'wide' ? 'on' : ''}" data-zoom="wide" type="button">広角</button>
+              <button class="toggle-btn zoomPill ${appSettings.zoom === 'normal' ? 'on' : ''}" data-zoom="normal" type="button">標準</button>
+              <button class="toggle-btn zoomPill ${appSettings.zoom === 'close' ? 'on' : ''}" data-zoom="close" type="button">拡大</button>
+            </div>
+          </div>
+          <div class="setting-row-stack">
+            <span>🎨 画面カラー</span>
+            <div class="theme-pill-row">
+              <button class="toggle-btn themePill ${appSettings.colorTheme === 'standard' ? 'on' : ''}" data-theme="standard" type="button">標準</button>
+              <button class="toggle-btn themePill ${appSettings.colorTheme === 'earthy' ? 'on' : ''}" data-theme="earthy" type="button">アース</button>
+              <button class="toggle-btn themePill ${appSettings.colorTheme === 'pastel' ? 'on' : ''}" data-theme="pastel" type="button">パステル</button>
+            </div>
+          </div>
+        </div>
         <div class="settings-btn-grid">
           <button id="openEditLookBtn" class="mini-btn" type="button" style="padding:10px 6px;">🎨 見た目変更</button>
+          <button id="openHomeDecorFromSettingsBtn" class="mini-btn" type="button" style="padding:10px 6px;">🏡 自宅模様替え</button>
           <button id="snapFarmBtn" class="mini-btn sell-btn" type="button" style="padding:10px 6px;">📸 記念撮影</button>
           <button id="openHelpFromSettingsBtn" class="mini-btn" type="button" style="padding:10px 6px;">📖 あそびかた</button>
-          <button id="returnTitleBtn" class="mini-btn" type="button" style="padding:10px 6px;">🏠 タイトルへ</button>
+          <button id="returnTitleBtn" class="mini-btn" type="button" style="padding:10px 6px;grid-column:1/-1;">🏠 タイトルへ</button>
         </div>
       `;
       body.querySelector('#bgmVolSlider').addEventListener('input', e => {
@@ -3138,10 +3507,53 @@
         SoundFX.click();
         renderSettingsContent();
       });
+      body.querySelector('#toggleAutoToolBtn').addEventListener('click', () => {
+        appSettings.autoTool = !appSettings.autoTool;
+        saveAppSettings();
+        SoundFX.click();
+        updateContextUI();
+        renderSettingsContent();
+      });
+      body.querySelector('#toggleFastAnimBtn').addEventListener('click', () => {
+        appSettings.fastAnim = !appSettings.fastAnim;
+        saveAppSettings();
+        SoundFX.click();
+        renderSettingsContent();
+      });
+      body.querySelector('#toggleInfoSuiteBtn').addEventListener('click', () => {
+        appSettings.showInfoSuite = !appSettings.showInfoSuite;
+        saveAppSettings();
+        SoundFX.click();
+        updateInfoSuiteBar();
+        renderSettingsContent();
+      });
+      body.querySelectorAll('.zoomPill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          appSettings.zoom = btn.dataset.zoom;
+          saveAppSettings();
+          handleResize();
+          SoundFX.click();
+          renderSettingsContent();
+        });
+      });
+      body.querySelectorAll('.themePill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          appSettings.colorTheme = btn.dataset.theme;
+          applyAppSettings();
+          saveAppSettings();
+          SoundFX.click();
+          renderSettingsContent();
+        });
+      });
       body.querySelector('#openEditLookBtn').addEventListener('click', () => {
         SoundFX.click();
         closeAllModals();
         openCharCreateModal('edit', activeSlot);
+      });
+      body.querySelector('#openHomeDecorFromSettingsBtn').addEventListener('click', () => {
+        SoundFX.click();
+        closeAllModals();
+        openHomeDecorModal('roof');
       });
       body.querySelector('#snapFarmBtn').addEventListener('click', () => {
         SoundFX.click();
@@ -3341,6 +3753,53 @@
     });
     updateContextUI();
     updateTutorialGuide();
+    updateInfoSuiteBar();
+  }
+
+  // --- UI Info Suite 2 風 ステータス情報バー ---
+  function updateInfoSuiteBar() {
+    const bar = document.getElementById('infoSuiteBar');
+    if (!bar) return;
+    if (onTitleScreen || !appSettings.showInfoSuite) {
+      bar.classList.add('hidden');
+      return;
+    }
+    const chips = [];
+    const luck = D.FORTUNES[state.dailyLuck] || D.FORTUNES[2];
+    const luckShort = ['運:凶', '運:小凶', '運:普通', '運:吉', '運:大吉'][state.dailyLuck] || '運:普通';
+    chips.push(`<span class="info-chip">${luck.emoji} ${luckShort}</span>`);
+
+    // 収穫可能な作物数
+    let ripeCount = 0;
+    Object.values(state.plots || {}).forEach(p => {
+      if (p && p.crop) {
+        const def = D.CROPS[p.crop.id];
+        if (def && p.crop.age >= def.days) ripeCount++;
+      }
+    });
+    if (ripeCount > 0) {
+      chips.push(`<span class="info-chip highlight">🌾 収穫 ${ripeCount}</span>`);
+    }
+
+    // 未なで動物・収穫物あり動物
+    const animals = state.animals || [];
+    const needPet = animals.filter(a => !a.pettedToday).length;
+    const hasProd = animals.filter(a => a.hasProduct).length;
+    if (hasProd > 0) {
+      chips.push(`<span class="info-chip highlight">🥚 牧場 ${hasProd}</span>`);
+    } else if (needPet > 0) {
+      chips.push(`<span class="info-chip">🐾 なで ${needPet}</span>`);
+    }
+
+    // 完成した加工マシン数
+    const mins = state.timeMinutes || 360;
+    const readyJobs = (state.machineJobs || []).filter(j => mins >= j.readyAtMin).length;
+    if (readyJobs > 0) {
+      chips.push(`<span class="info-chip highlight">⚙️ 加工済 ${readyJobs}</span>`);
+    }
+
+    bar.innerHTML = chips.join('');
+    bar.classList.remove('hidden');
   }
 
   // --- Controls ---
@@ -3401,6 +3860,22 @@
         currentSettingsTab = btn.dataset.settingsTab;
         document.querySelectorAll('[data-settings-tab]').forEach(b => b.classList.toggle('active', b === btn));
         renderSettingsContent();
+      });
+    });
+    document.querySelectorAll('[data-bin-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        currentBinTab = btn.dataset.binTab;
+        document.querySelectorAll('[data-bin-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        renderShippingBinContent();
+      });
+    });
+    document.querySelectorAll('[data-decor-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        currentDecorTab = btn.dataset.decorTab;
+        document.querySelectorAll('[data-decor-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        renderHomeDecorContent();
       });
     });
 
@@ -3949,9 +4424,15 @@
     const grassSet = Sprites.grassBySeason[state.seasonIndex];
     const treeSpr = Sprites.treeBySeason[state.seasonIndex];
 
+    // Clear Glasses: 画面内の可視タイル範囲のみを描画（軽量化）
+    const startX = Math.max(0, Math.floor(camX / TILE) - 1);
+    const endX = Math.min(MAP_W - 1, Math.ceil((camX + viewW / scale) / TILE) + 1);
+    const startY = Math.max(0, Math.floor(camY / TILE) - 1);
+    const endY = Math.min(MAP_H - 1, Math.ceil((camY + viewH / scale) / TILE) + 1);
+
     // 1. Ground & Static Floor with natural Stardew shorelines & soft path edges
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    for (let y = startY; y <= endY; y++) {
+      for (let x = startX; x <= endX; x++) {
         const px = x * TILE, py = y * TILE;
         const t = staticMap[y][x];
         if (t === 'path') {
@@ -3989,6 +4470,16 @@
           if (eLand) {
             ctx.fillStyle = pal.shore; ctx.fillRect(px + TILE - 1.5, py, 1.5, TILE);
             ctx.fillStyle = pal.shoreDark; ctx.fillRect(px + TILE - 2.5, py, 1, TILE);
+          }
+          // Visible Fish: 水面に泳ぐ魚影シルエット
+          if (!nLand && !sLand && ((x * 7 + y * 13) % 5 === 0)) {
+            const phase = animTime * 0.9 + x * 1.7 + y * 2.3;
+            const swimX = px + 8 + Math.sin(phase) * 3.8;
+            const swimY = py + 8 + Math.cos(phase * 0.7) * 2.2;
+            const dir = Math.cos(phase) >= 0 ? 1 : -1;
+            ctx.fillStyle = 'rgba(14, 48, 72, 0.36)';
+            ctx.fillRect(swimX - 2, swimY - 0.8, 4, 1.6);
+            ctx.fillRect(swimX - dir * 3, swimY - 1.3, 1.4, 2.6);
           }
         } else if (t === 'bridge') {
           drawSpr(Sprites.bridgeBuilt, px, py);
@@ -4094,9 +4585,9 @@
       ctx.fillRect(bx + TILE - 2.5, by + TILE - 1, 2, 0.5);
     });
 
-    // 4. Crops
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    // 4. Crops (viewport culled)
+    for (let y = startY; y <= endY; y++) {
+      for (let x = startX; x <= endX; x++) {
         const plot = state.plots[`${x},${y}`];
         if (!plot || !plot.crop) continue;
         const def = D.CROPS[plot.crop.id];
@@ -4228,13 +4719,24 @@
       });
     }
 
-    // Player + Tool Swing Animation!
+    // Player + Tool Swing Animation + Dynamic Reflections!
     drawables.push({
       sortY: state.player.y + 4,
       draw: () => {
         const spr = Sprites.player[state.player.dir][walkFrame];
         const lw = spr.width / SPR, lh = spr.height / SPR;
         const swingOffset = actionSwing > 0 ? -1.5 : 0;
+        const ptx = Math.floor(state.player.x / TILE);
+        const pty = Math.floor(state.player.y / TILE);
+        if (staticMap[pty + 1] && staticMap[pty + 1][ptx] === 'water') {
+          ctx.save();
+          ctx.globalAlpha = 0.24;
+          const waveX = Math.sin(animTime * 4) * 0.6;
+          ctx.translate(Math.round(state.player.x - lw / 2 + waveX), Math.round(state.player.y + 8 + lh));
+          ctx.scale(1, -0.72);
+          ctx.drawImage(spr, 0, 0, lw, lh);
+          ctx.restore();
+        }
         drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6) + swingOffset));
         if (actionSwing > 0 && (actionSwingTool === 'hoe' || actionSwingTool === 'water')) {
           const tSpr = Sprites.toolSwing[actionSwingTool];
@@ -4407,7 +4909,9 @@
     canvas.width = Math.floor(viewW * dpr);
     canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    scale = Math.max(2.5, Math.min(4.5, viewW / 148));
+    const baseScale = Math.max(2.5, Math.min(4.5, viewW / 148));
+    const zoomMult = appSettings.zoom === 'wide' ? 0.84 : appSettings.zoom === 'close' ? 1.22 : 1.0;
+    scale = Math.max(2.0, Math.min(5.2, baseScale * zoomMult));
   }
 
   // --- Boot ---

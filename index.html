@@ -83,6 +83,9 @@
         <button id="dismissTutorialBtn" class="tutorial-close" type="button" aria-label="ガイドを閉じる">✕</button>
       </div>
 
+      <!-- UI Info Suite 2 Compact Status Badges -->
+      <div id="infoSuiteBar" class="info-suite-bar" aria-label="牧場ステータス通知"></div>
+
       <!-- Context Prompt Pill -->
       <div id="contextPrompt" class="context-prompt hidden"></div>
 
@@ -528,6 +531,41 @@
         <button class="shop-tab" data-settings-tab="about" type="button">ℹ️ 情報</button>
       </div>
       <div id="settingsBody" class="modal-body list-stack"></div>
+    </div>
+  </div>
+
+  <!-- Better Shipping Bin Modal -->
+  <div id="shippingBinModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📦 出荷箱（+10%ボーナス）</h2>
+        <button class="close-btn" data-close="shippingBinModal" type="button">✕</button>
+      </div>
+      <div class="shop-tabs" style="grid-template-columns:repeat(2,1fr);">
+        <button class="shop-tab active" data-bin-tab="ship" type="button">📤 出荷する</button>
+        <button class="shop-tab" data-bin-tab="retrieve" type="button">📥 取り戻す</button>
+      </div>
+      <div id="shippingBinSubbar" class="modal-subbar"></div>
+      <div id="shippingBinList" class="modal-body list-stack"></div>
+      <div id="shippingBinFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Happy Home Designer (Home Decor & Roof Customizer) Modal -->
+  <div id="homeDecorModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🎨 自宅の模様替えカタログ</h2>
+        <button class="close-btn" data-close="homeDecorModal" type="button">✕</button>
+      </div>
+      <div class="shop-tabs" style="grid-template-columns:repeat(4,1fr);">
+        <button class="shop-tab active" data-decor-tab="roof" type="button">🏠 屋根</button>
+        <button class="shop-tab" data-decor-tab="wall" type="button">🧱 壁紙</button>
+        <button class="shop-tab" data-decor-tab="floor" type="button">🪵 床</button>
+        <button class="shop-tab" data-decor-tab="rug" type="button">🧶 ラグ</button>
+      </div>
+      <div id="homeDecorSubbar" class="modal-subbar"></div>
+      <div id="homeDecorList" class="modal-body list-stack"></div>
     </div>
   </div>
 
