@@ -1043,6 +1043,194 @@ html, body {
   pointer-events: auto;
 }
 
+/* --- Pixel-Art UI Icons --- */
+.px-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.px-ui-img {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+.px-icon-slot.sm .px-ui-img { width: 16px; height: 16px; }
+.px-icon-slot.md .px-ui-img { width: 22px; height: 22px; }
+.px-icon-slot.lg .px-ui-img { width: 28px; height: 28px; }
+.action-icon .px-ui-img { width: 32px; height: 32px; }
+
+/* --- Stardew Framed Villager Portrait Dialogue --- */
+.dialogue-stage {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.portrait-frame {
+  flex-shrink: 0;
+  width: 82px;
+  background: linear-gradient(180deg, var(--wood-light), var(--wood-dark));
+  border: 3px solid var(--outline);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--wood-hi), 0 3px 0 rgba(36, 15, 4, 0.45);
+  text-align: center;
+}
+.portrait-img {
+  width: 68px;
+  height: 68px;
+  display: block;
+  margin: 0 auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 2px solid var(--outline);
+  border-radius: 3px;
+  background: var(--parchment-light);
+}
+.portrait-name {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff6dc;
+  text-shadow: 0 1.5px 0 var(--outline);
+}
+.dialogue-bubble {
+  flex: 1;
+  min-height: 84px;
+  margin-bottom: 0;
+}
+
+/* --- House TV Card & Action Grid --- */
+.tv-card {
+  background: linear-gradient(180deg, #27374d, #1b2636);
+  color: #f0f9ff;
+  border: 3px solid var(--outline);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #526d82, 0 3px 0 rgba(25, 12, 4, 0.4);
+  padding: 10px 12px;
+}
+.tv-screen-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+}
+.tv-row {
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+.house-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+/* --- Bundle Card --- */
+.bundle-card {
+  background: var(--parchment-light);
+  border: 2.5px solid var(--parchment-border);
+  border-radius: 7px;
+  padding: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 rgba(120, 68, 30, 0.25);
+}
+.bundle-card.done {
+  background: #e5f5d8;
+  border-color: #529c3a;
+}
+.bundle-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.bundle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 2px solid var(--outline);
+  background: var(--parchment);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.bundle-chip.donated {
+  background: #c8f0b8;
+  color: #1f5916;
+  border-color: #3f872c;
+  cursor: default;
+}
+.bundle-chip.can-donate {
+  background: linear-gradient(180deg, #ffe98a, #f2b838);
+  box-shadow: 0 2px 0 var(--outline);
+}
+
+/* --- Mine Floor Exploration Grid --- */
+.mine-elevators {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.mine-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  background: #2b2726;
+  border: 3px solid var(--outline);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.mine-cell {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  border: 2px solid #4a4442;
+  background: #3d3735;
+  color: #f8f1e4;
+  font-size: 20px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), 0 2px 0 #1c1918;
+}
+.mine-cell:active {
+  transform: translateY(1px);
+}
+.mine-cell.cleared {
+  background: #24201f;
+  border-color: #2e2928;
+  box-shadow: none;
+  cursor: default;
+  font-size: 12px;
+  color: #7d7470;
+}
+.mine-cell.ladder {
+  background: linear-gradient(180deg, #8c5a2b, #5e3818);
+  border-color: #f5c84b;
+  box-shadow: 0 0 8px rgba(245, 200, 75, 0.55);
+}
+.mine-cell.gem-rock {
+  border-color: #7dd3fc;
+}
+.mine-log {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-dark);
+  text-align: center;
+  min-height: 18px;
+}
+
 /* Mobile compact layout */
 @media (max-width: 480px) {
   #hud {
