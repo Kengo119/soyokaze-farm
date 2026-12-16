@@ -21,7 +21,9 @@ window.GameData = (function () {
   const QUALITIES = {
     1: { stars: '★1', label: 'ふつう', mult: 1.0, color: '#fff8e7' },
     2: { stars: '★2', label: '上物',   mult: 1.5, color: '#93c5fd' },
-    3: { stars: '★3', label: '極上',   mult: 2.2, color: '#fde047' }
+    3: { stars: '★3', label: '極上',   mult: 2.2, color: '#fde047' },
+    4: { stars: '★4', label: '至高',   mult: 2.8, color: '#f472b6' },
+    5: { stars: '★5', label: '伝説',   mult: 3.5, color: '#c084fc' }
   };
 
   // Crops (season: 0=春, 1=夏, 2=秋, 3=冬)
@@ -70,10 +72,13 @@ window.GameData = (function () {
     grilled_fish:    { id: 'grilled_fish',    name: 'こんがり焼き魚',   category: 'dish', sellPrice: 240, eatStamina: 60, eatFull: 65, emoji: '🐟', desc: '香ばしく焼いた島のごちそう' },
     relax_tea:       { id: 'relax_tea',       name: 'リラックスティー', category: 'dish', sellPrice: 150, eatStamina: 65, eatFull: 45, emoji: '🍵', desc: '野草をブレンドした癒やしの香り' },
     pumpkin_pudding: { id: 'pumpkin_pudding', name: 'かぼちゃプリン',   category: 'dish', sellPrice: 680, eatStamina: 100, eatFull: 100, emoji: '🍮', desc: '体力＆おなか全回復！究極スイーツ' },
-    // Tree Tapper Saps (C1)
+    // Tree Tapper Saps & Fish Pond Byproducts (C1/C2)
     oak_resin:     { id: 'oak_resin',     name: 'オーク樹脂',       category: 'sap',    sellPrice: 140, eatStamina: 0,  eatFull: 0,  emoji: '🍯', desc: '樹液タップで採取できる香り高い天然樹脂' },
     maple_syrup:   { id: 'maple_syrup',   name: 'メープルシロップ', category: 'sap',    sellPrice: 220, eatStamina: 35, eatFull: 30, emoji: '🍁', desc: '甘い黄金色の樹液！料理や贈り物にも大人気' },
     secret_nectar: { id: 'secret_nectar', name: '秘密の蜜',         category: 'sap',    sellPrice: 380, eatStamina: 55, eatFull: 45, emoji: '✨', desc: '秘密の森の古木からのみ採れる希少な樹液！' },
+    fish_roe:      { id: 'fish_roe',      name: '熟成魚卵',         category: 'artisan', sellPrice: 190, eatStamina: 30, eatFull: 35, emoji: '🟠', desc: '魚の養殖池で採れるぷちぷち高級魚卵！' },
+    pearl:         { id: 'pearl',         name: 'そよかぜ真珠',     category: 'ore',    sellPrice: 480, eatStamina: 0,  eatFull: 0,  emoji: '🦪', desc: 'マダイ養殖池で見つかる美しい真珠！' },
+    prism_shard:   { id: 'prism_shard',   name: 'にじいろの欠片',   category: 'ore',    sellPrice: 900, eatStamina: 0,  eatFull: 0,  emoji: '🌈', desc: 'マグロ養殖池で稀に採れる伝説の虹色結晶！' },
     // Special Marriage Item
     blue_feather:    { id: 'blue_feather',    name: '青い羽根',         category: 'special', sellPrice: 0, eatStamina: 0, eatFull: 0, emoji: '🪶', desc: '♥5の住人に渡すとプロポーズできる伝説の羽根！' }
   };
@@ -89,7 +94,7 @@ window.GameData = (function () {
     { id: 'pumpkin_pudding', ingredients: [{ id: 'pumpkin', qty: 1 }, { id: 'egg', qty: 1 }, { id: 'milk', qty: 1 }] }
   ];
 
-  // Crafting Recipes (Sprinklers, Artisan Machines, Automate Chest & Tree Tapper)
+  // Crafting Recipes (Sprinklers, Artisan Machines, Automate Chest, Tapper, Cask, Seed Maker, Auto Grabber)
   const CRAFTS = {
     sprinkler: {
       id: 'sprinkler',
@@ -144,6 +149,33 @@ window.GameData = (function () {
       gold: 250,
       ingredients: [{ id: 'copper_ore', qty: 2 }, { id: 'silver_ore', qty: 1 }],
       desc: 'イチゴ/トマト/カボチャ→ジャム、メロン→果実酒に！'
+    },
+    cask: {
+      id: 'cask',
+      name: '熟成ダル（Cask）',
+      kind: 'cask',
+      emoji: '🛢️',
+      gold: 350,
+      ingredients: [{ id: 'silver_ore', qty: 2 }, { id: 'gold_ore', qty: 1 }],
+      desc: 'チーズ・ジャム・果実酒を2日寝かせて★4(至高)→★5(伝説・3.5倍)に昇格！'
+    },
+    seed_maker: {
+      id: 'seed_maker',
+      name: '種メーカー',
+      kind: 'seed_maker',
+      emoji: '🌱',
+      gold: 280,
+      ingredients: [{ id: 'copper_ore', qty: 2 }, { id: 'silver_ore', qty: 1 }],
+      desc: '作物を2〜3個の種に変換！★3作物ならさらに多めにレア種生成！'
+    },
+    auto_grabber: {
+      id: 'auto_grabber',
+      name: '自動収集機（牧畜）',
+      kind: 'auto_grabber',
+      emoji: '🤖',
+      gold: 600,
+      ingredients: [{ id: 'silver_ore', qty: 2 }, { id: 'gold_ore', qty: 1 }],
+      desc: '毎朝、動物小屋のたまご・ミルクを自動収穫してリュックへ届ける！（1台限定）'
     },
     auto_chest: {
       id: 'auto_chest',
@@ -304,6 +336,20 @@ window.GameData = (function () {
       price: 900,
       emoji: '🚃',
       desc: '牧場・広場・鉱山温泉・秘密の森の4拠点を10分でひとっ飛びできるトロッコ駅を設置！'
+    },
+    fish_pond: {
+      id: 'fish_pond',
+      name: '魚の養殖池を整備',
+      price: 800,
+      emoji: '🐟',
+      desc: '牧場の池で釣った魚を養殖！毎朝増殖＆高級副産物（魚卵・真珠・にじいろの欠片）を生産！'
+    },
+    tractor: {
+      id: 'tractor',
+      name: 'トラクターを導入',
+      price: 1800,
+      emoji: '🚜',
+      desc: '牧場の最終形態！畑全体を一括耕し・一括水やり・一括収穫できる最強農機を解放！'
     }
   };
 
