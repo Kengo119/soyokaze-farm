@@ -291,7 +291,7 @@
       fertilizer: 3,
       feed: 5,
       wonderfuls: { red: false, blue: false, green: false, yellow: false },
-      projects: { bridge: false, barn: false, field: false, plaza: false, secret_woods: false, hotspring: false, minecart: false },
+      projects: { bridge: false, barn: false, field: false, plaza: false, secret_woods: false, hotspring: false, minecart: false, fish_pond: false, tractor: false },
       seeds: { turnip: 5, potato: 2, strawberry: 0, tomato: 0, corn: 0, melon: 0, pumpkin: 0, yam: 0, winterherb: 0 },
       bag: {},
       shippedToday: {},
@@ -338,6 +338,11 @@
       museumClaimed: {},
       tapperBag: 0,
       tappers: {},
+      fishPond: { fishId: null, count: 0, product: null, productQty: 0 },
+      casks: 0,
+      caskJobs: [],
+      seedMakerUnlocked: false,
+      autoGrabberUnlocked: false,
       talkedToday: {},
       giftedToday: {},
       festivalDoneSeason: -1,
@@ -653,6 +658,12 @@
     merged.museumClaimed = Object.assign({}, parsed.museumClaimed || {});
     merged.tapperBag = typeof parsed.tapperBag === 'number' ? parsed.tapperBag : 0;
     merged.tappers = Object.assign({}, parsed.tappers || {});
+    const fp = (parsed.fishPond && typeof parsed.fishPond === 'object') ? parsed.fishPond : {};
+    merged.fishPond = { fishId: fp.fishId || null, count: Number(fp.count) || 0, product: fp.product || null, productQty: Number(fp.productQty) || 0 };
+    merged.casks = typeof parsed.casks === 'number' ? parsed.casks : 0;
+    merged.caskJobs = Array.isArray(parsed.caskJobs) ? parsed.caskJobs : [];
+    merged.seedMakerUnlocked = !!parsed.seedMakerUnlocked;
+    merged.autoGrabberUnlocked = !!parsed.autoGrabberUnlocked;
     merged.stats = Object.assign(init.stats, parsed.stats || {});
     merged.discovered = Object.assign({}, parsed.discovered || {});
     merged.claimedAchievements = Object.assign({}, parsed.claimedAchievements || {});
@@ -1185,6 +1196,13 @@
     }
     if (t === 'well') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '井戸：じょうろに水をくむ' };
     if (t === 'water' || t === 'pier') {
+      if (state.projects.fish_pond && tx >= 13 && tx <= 14 && ty >= 12 && ty <= 13 && state.tool !== 'water') {
+        const fp = state.fishPond || {};
+        return {
+          type: 'fish_pond', icon: '🐟', label: '養殖池',
+          hint: fp.fishId ? `🐟 養殖池（${D.ITEMS[fp.fishId].name}×${fp.count}）${fp.productQty > 0 ? '：副産物あり！' : ''}` : '🐟 魚の養殖池：釣った魚を入れて増殖＆副産物を生産！'
+        };
+      }
       if (state.tool === 'water') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
       return { type: 'fish', isOcean: tx >= 20, icon: '🎣', label: 'つり', hint: tx >= 20 ? '東の海桟橋：大物を狙って釣りをする！' : '池：タイミングよく魚を釣る！' };
     }
@@ -1497,6 +1515,7 @@
       if (ctxInfo.type === 'broken_bridge') { SoundFX.click(); openDevModal(); return; }
       if (ctxInfo.type === 'festival') { SoundFX.click(); openFestivalModal(); return; }
       if (ctxInfo.type === 'mine') { SoundFX.click(); openMineModal(); return; }
+      if (ctxInfo.type === 'fish_pond') { SoundFX.click(); openFishPondModal(); return; }
       if (ctxInfo.type === 'fish') { startFishing(wx, wy, ctxInfo.isOcean); return; }
       if (ctxInfo.type === 'pickup_sprinkler') {
         delete state.sprinklers[`${tx},${ty}`];
@@ -1813,9 +1832,35 @@
         (state.machineJobs || []).forEach(j => { j.readyAtMin = 360; });
         runAutoChestTick();
 
-        // Animals produce eggs/milk if fed
+        // C2: 魚の養殖池（増殖＆副産物生成）
+        if (state.projects.fish_pond && state.fishPond && state.fishPond.fishId && state.fishPond.count > 0) {
+          const fp = state.fishPond;
+          if (fp.count < 5 && Math.random() < 0.55) fp.count++;
+          if (Math.random() < 0.72) {
+            let prod = 'fish_roe';
+            if (fp.fishId === 'tai' && Math.random() < 0.35) prod = 'pearl';
+            else if (fp.fishId === 'maguro' && Math.random() < 0.30) prod = 'prism_shard';
+            fp.product = prod;
+            fp.productQty = Math.min(5, (fp.productQty || 0) + 1);
+          }
+        }
+
+        // C2: 熟成ダル（1日進行）
+        (state.caskJobs || []).forEach(cj => {
+          if (cj.daysLeft > 0) cj.daysLeft--;
+        });
+
+        // Animals produce eggs/milk if fed (+ C2 Auto Grabber automatic harvest!)
         state.animals.forEach(a => {
           if (a.fed) a.hasProduct = true;
+          if (state.autoGrabberUnlocked && a.hasProduct) {
+            const aDef = D.ANIMALS[a.type];
+            const q = a.hearts >= 4 ? 3 : a.hearts >= 2 ? 2 : 1;
+            const k = makeItemKey(aDef.product, q);
+            state.bag[k] = (state.bag[k] || 0) + 1;
+            recordDiscovery(aDef.product);
+            a.hasProduct = false;
+          }
           a.fed = false;
           a.petted = false;
         });
@@ -1933,7 +1978,8 @@
       'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal',
       'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal',
       'shippingBinModal', 'homeDecorModal',
-      'mailModal', 'minecartModal', 'autoChestModal', 'heartEventModal', 'museumModal'
+      'mailModal', 'minecartModal', 'autoChestModal', 'heartEventModal', 'museumModal',
+      'fishPondModal', 'caskModal'
     ].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
@@ -2758,7 +2804,9 @@
 
       Object.values(D.CRAFTS).forEach(c => {
         const ingOk = c.ingredients.every(i => countItemInBag(i.id) >= i.qty);
-        const alreadyAuto = c.kind === 'automate' && state.autoChest && state.autoChest.unlocked;
+        const alreadyAuto = (c.kind === 'automate' && state.autoChest && state.autoChest.unlocked)
+          || (c.kind === 'seed_maker' && state.seedMakerUnlocked)
+          || (c.kind === 'auto_grabber' && state.autoGrabberUnlocked);
         const canCraft = !alreadyAuto && ingOk && state.gold >= c.gold;
         const ingText = c.ingredients.map(i => {
           const has = countItemInBag(i.id);
@@ -2766,12 +2814,18 @@
           return `<span class="${has >= i.qty ? 'ing-ok' : 'ing-ng'}">${def.name}${has}/${i.qty}</span>`;
         }).join(' + ');
         const owned = c.kind === 'automate'
-          ? (alreadyAuto ? 1 : 0)
-          : c.kind === 'tapper'
-            ? ((state.tapperBag || 0) + Object.keys(state.tappers || {}).length)
-            : c.kind === 'machine'
-              ? (state.machines[c.id] || 0)
-              : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
+          ? (state.autoChest && state.autoChest.unlocked ? 1 : 0)
+          : c.kind === 'seed_maker'
+            ? (state.seedMakerUnlocked ? 1 : 0)
+            : c.kind === 'auto_grabber'
+              ? (state.autoGrabberUnlocked ? 1 : 0)
+              : c.kind === 'cask'
+                ? (state.casks || 0)
+                : c.kind === 'tapper'
+                  ? ((state.tapperBag || 0) + Object.keys(state.tappers || {}).length)
+                  : c.kind === 'machine'
+                    ? (state.machines[c.id] || 0)
+                    : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
 
         const row = document.createElement('div');
         row.className = 'item-row';
@@ -2786,17 +2840,20 @@
           </div>
           <div class="item-actions">
             ${alreadyAuto
-              ? '<button class="mini-btn eat-btn openAutoBtn" type="button">開く</button>'
+              ? (c.kind === 'auto_grabber'
+                ? '<span class="upgrade-done">稼働中</span>'
+                : '<button class="mini-btn eat-btn openAutoBtn" type="button">開く</button>')
               : `<button class="mini-btn craftBtn" type="button" ${canCraft ? '' : 'disabled'}>作る</button>`}
           </div>
         `;
-        if (alreadyAuto) {
+        if (alreadyAuto && c.kind !== 'auto_grabber') {
           row.querySelector('.openAutoBtn').addEventListener('click', () => {
             SoundFX.click();
             closeAllModals();
-            openAutoChestModal();
+            if (c.kind === 'seed_maker') openCaskModal();
+            else openAutoChestModal();
           });
-        } else {
+        } else if (!alreadyAuto) {
           row.querySelector('.craftBtn').addEventListener('click', () => {
             if (!canCraft) return;
             c.ingredients.forEach(i => consumeItemFromBag(i.id, i.qty));
@@ -2805,6 +2862,12 @@
               state.autoChest.unlocked = true;
               state.autoChest.enabled = true;
               rebuildMap(state.projects, true);
+            } else if (c.kind === 'cask') {
+              state.casks = (state.casks || 0) + 1;
+            } else if (c.kind === 'seed_maker') {
+              state.seedMakerUnlocked = true;
+            } else if (c.kind === 'auto_grabber') {
+              state.autoGrabberUnlocked = true;
             } else if (c.kind === 'tapper') {
               state.tapperBag = (state.tapperBag || 0) + 1;
             } else if (c.kind === 'machine') {
@@ -2830,6 +2893,71 @@
         <span>稼働中: ${(state.machineJobs || []).length} / ${totalMachines}台</span>
         <span>${hasReadyMachineJob() ? '✨ 完成品あり！' : '材料を入れて熟成！'}</span>
       `;
+      if (state.projects.tractor) {
+        const trRow = document.createElement('div');
+        trRow.className = 'item-row';
+        trRow.style.background = '#fef3c7';
+        trRow.style.borderColor = '#d97706';
+        trRow.innerHTML = `
+          <div class="item-info">
+            <div style="font-size:26px;width:34px;text-align:center;">🚜</div>
+            <div>
+              <div class="item-title">トラクター一括農作業</div>
+              <div class="item-meta">畑を一括収穫＆水やり！（体力25・30分経過）</div>
+            </div>
+          </div>
+          <button class="mini-btn sell-btn runTractorBtn" type="button">出動！</button>
+        `;
+        trRow.querySelector('.runTractorBtn').addEventListener('click', () => {
+          closeAllModals();
+          runTractorSweep();
+        });
+        list.appendChild(trRow);
+      }
+      if ((state.casks || 0) > 0 || state.seedMakerUnlocked) {
+        const ckRow = document.createElement('div');
+        ckRow.className = 'item-row';
+        ckRow.style.background = '#f3e8ff';
+        ckRow.style.borderColor = '#9333ea';
+        ckRow.innerHTML = `
+          <div class="item-info">
+            <div style="font-size:26px;width:34px;text-align:center;">🛢️</div>
+            <div>
+              <div class="item-title">熟成ダル(${state.casks || 0}台) ＆ 種メーカー</div>
+              <div class="item-meta">加工品を★4〜★5へ熟成／作物を種へ変換</div>
+            </div>
+          </div>
+          <button class="mini-btn eat-btn openCaskBtn" type="button">開く</button>
+        `;
+        ckRow.querySelector('.openCaskBtn').addEventListener('click', () => {
+          SoundFX.click();
+          closeAllModals();
+          openCaskModal();
+        });
+        list.appendChild(ckRow);
+      }
+      if (state.projects.fish_pond) {
+        const fpRow = document.createElement('div');
+        fpRow.className = 'item-row';
+        fpRow.style.background = '#e0f2fe';
+        fpRow.style.borderColor = '#0284c7';
+        fpRow.innerHTML = `
+          <div class="item-info">
+            <div style="font-size:26px;width:34px;text-align:center;">🐟</div>
+            <div>
+              <div class="item-title">魚の養殖池（${state.fishPond && state.fishPond.fishId ? `${D.ITEMS[state.fishPond.fishId].name}×${state.fishPond.count}` : '空き'}）</div>
+              <div class="item-meta">${state.fishPond && state.fishPond.productQty > 0 ? '✨ 副産物が採れるよ！' : '魚を入れて増殖＆副産物生産'}</div>
+            </div>
+          </div>
+          <button class="mini-btn eat-btn openPondBtn" type="button">開く</button>
+        `;
+        fpRow.querySelector('.openPondBtn').addEventListener('click', () => {
+          SoundFX.click();
+          closeAllModals();
+          openFishPondModal();
+        });
+        list.appendChild(fpRow);
+      }
       if (state.autoChest && state.autoChest.unlocked) {
         const outN = getAutoChestTotalCount(state.autoChest.output);
         const inN = getAutoChestTotalCount(state.autoChest.input);
@@ -4095,6 +4223,273 @@
     });
   }
 
+  // --- C2: Fish Pond Modal ---
+  function openFishPondModal() {
+    modalOpen = true;
+    renderFishPondContent();
+    document.getElementById('fishPondModal').classList.remove('hidden');
+  }
+
+  function renderFishPondContent() {
+    const sub = document.getElementById('fishPondSubbar');
+    const body = document.getElementById('fishPondBody');
+    body.innerHTML = '';
+    const fp = state.fishPond || { fishId: null, count: 0, product: null, productQty: 0 };
+    if (fp.fishId && fp.count > 0) {
+      const fDef = D.ITEMS[fp.fishId];
+      sub.innerHTML = `<span>養殖中: <strong>${fDef.emoji} ${fDef.name} × ${fp.count}/5匹</strong></span><span>毎朝増殖＆副産物！</span>`;
+      if (fp.product && fp.productQty > 0) {
+        const pDef = D.ITEMS[fp.product];
+        const cBtn = document.createElement('button');
+        cBtn.type = 'button';
+        cBtn.className = 'primary-btn';
+        cBtn.textContent = `✨ 副産物を回収：${pDef.emoji} ${pDef.name} × ${fp.productQty}`;
+        cBtn.addEventListener('click', () => {
+          const k = makeItemKey(fp.product, 2);
+          state.bag[k] = (state.bag[k] || 0) + fp.productQty;
+          recordDiscovery(fp.product);
+          addSkillXp('fishing', 8);
+          SoundFX.harvest();
+          showToast(`🐟 養殖池から${pDef.name}×${fp.productQty}を回収した！`);
+          fp.productQty = 0;
+          updateHUD();
+          saveState();
+          renderFishPondContent();
+        });
+        body.appendChild(cBtn);
+      }
+      if (fp.count > 1) {
+        const takeBtn = document.createElement('button');
+        takeBtn.type = 'button';
+        takeBtn.className = 'mini-btn sell-btn';
+        takeBtn.style.padding = '10px';
+        takeBtn.textContent = `🎣 増えた${fDef.name}を1匹すくう（残り${fp.count - 1}匹）`;
+        takeBtn.addEventListener('click', () => {
+          fp.count--;
+          const k = makeItemKey(fp.fishId, 2);
+          state.bag[k] = (state.bag[k] || 0) + 1;
+          SoundFX.harvest();
+          showToast(`🎣 養殖池から★2 ${fDef.name}を1匹すくった！`);
+          updateHUD();
+          saveState();
+          renderFishPondContent();
+        });
+        body.appendChild(takeBtn);
+      }
+      const emptyBtn = document.createElement('button');
+      emptyBtn.type = 'button';
+      emptyBtn.className = 'mini-btn';
+      emptyBtn.style.padding = '8px';
+      emptyBtn.textContent = '🔄 池を空にして別の魚を入れる';
+      emptyBtn.addEventListener('click', () => {
+        const k = makeItemKey(fp.fishId, 1);
+        state.bag[k] = (state.bag[k] || 0) + fp.count;
+        fp.fishId = null; fp.count = 0; fp.product = null; fp.productQty = 0;
+        SoundFX.click();
+        updateHUD();
+        saveState();
+        renderFishPondContent();
+      });
+      body.appendChild(emptyBtn);
+    } else {
+      sub.innerHTML = `<span>養殖池は空です</span><span>リュックの魚を1匹入れて養殖スタート！</span>`;
+      const fishes = getSortedItemEntries(state.bag).filter(e => ['funa', 'tai', 'maguro'].includes(e.id));
+      if (fishes.length === 0) {
+        body.innerHTML = `<p style="text-align:center;color:#6b4e35;padding:14px 0;">養殖できる魚（フナ・マダイ・マグロ）がリュックにありません。<br>池や海桟橋で釣ってこよう！</p>`;
+      } else {
+        fishes.forEach(e => {
+          const def = D.ITEMS[e.id];
+          const prodHint = e.id === 'maguro' ? '副産物：魚卵 / 🌈にじいろの欠片' : e.id === 'tai' ? '副産物：魚卵 / 🦪真珠' : '副産物：🟠熟成魚卵';
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          row.innerHTML = `
+            <div class="item-info">
+              ${renderItemIconHtml(e.id)}
+              <div>
+                <div class="item-title">${def.name} × ${e.qty}</div>
+                <div class="item-meta">${prodHint}</div>
+              </div>
+            </div>
+            <button class="mini-btn sell-btn putFishBtn" type="button">放流する</button>
+          `;
+          row.querySelector('.putFishBtn').addEventListener('click', () => {
+            state.bag[e.key]--;
+            if (state.bag[e.key] <= 0) delete state.bag[e.key];
+            state.fishPond = { fishId: e.id, count: 1, product: null, productQty: 0 };
+            SoundFX.water();
+            showToast(`🐟 ${def.name}を養殖池に放流した！毎朝増殖＆副産物が採れるよ！`);
+            updateHUD();
+            saveState();
+            renderFishPondContent();
+          });
+          body.appendChild(row);
+        });
+      }
+    }
+  }
+
+  // --- C2: Cask (★4/★5 Aging) & Seed Maker Modal ---
+  function openCaskModal() {
+    modalOpen = true;
+    renderCaskContent();
+    document.getElementById('caskModal').classList.remove('hidden');
+  }
+
+  function renderCaskContent() {
+    const sub = document.getElementById('caskSubbar');
+    const body = document.getElementById('caskBody');
+    body.innerHTML = '';
+    const caskCap = state.casks || 0;
+    const jobs = state.caskJobs || [];
+    sub.innerHTML = `<span>熟成ダル: <strong>${jobs.length}/${caskCap}台</strong></span><span>種メーカー: <strong>${state.seedMakerUnlocked ? '解放済' : '未作成'}</strong></span>`;
+
+    // 1. 熟成ダルセクション
+    const h1 = document.createElement('div');
+    h1.className = 'cc-label';
+    h1.textContent = '🛢️ 熟成ダル（2日寝かせて ★4至高 → ★5伝説 へ昇格！）';
+    body.appendChild(h1);
+
+    jobs.forEach((cj, idx) => {
+      const def = D.getItemDef(cj.itemId);
+      const nextQ = Math.min(5, Math.max(4, (cj.quality || 1) + 1));
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = `
+        <div class="item-info">
+          ${renderItemIconHtml(cj.itemId)}
+          <div>
+            <div class="item-title">${def.name} → ${D.QUALITIES[nextQ].stars}</div>
+            <div class="item-meta">${cj.daysLeft <= 0 ? '✨ 熟成完了！' : `熟成中（あと${cj.daysLeft}日）`}</div>
+          </div>
+        </div>
+        ${cj.daysLeft <= 0 ? '<button class="mini-btn sell-btn takeCaskBtn" type="button">取り出す</button>' : '<span style="font-size:11px;color:#78441e;">熟成中…</span>'}
+      `;
+      const btn = row.querySelector('.takeCaskBtn');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const k = makeItemKey(cj.itemId, nextQ);
+          state.bag[k] = (state.bag[k] || 0) + 1;
+          state.caskJobs.splice(idx, 1);
+          SoundFX.fanfare();
+          showToast(`🛢️ ${D.QUALITIES[nextQ].stars} ${def.name} が熟成完了！`);
+          updateHUD();
+          saveState();
+          renderCaskContent();
+        });
+      }
+      body.appendChild(row);
+    });
+
+    if (caskCap > jobs.length) {
+      const ageables = getSortedItemEntries(state.bag).filter(e => ['cheese', 'jam', 'star_wine', 'mayo'].includes(e.id) && e.quality < 5);
+      ageables.slice(0, 5).forEach(e => {
+        const def = D.ITEMS[e.id];
+        const nextQ = Math.min(5, Math.max(4, e.quality + 1));
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(e.id)}
+            <div class="item-title">${def.name} ${D.QUALITIES[e.quality].stars} × ${e.qty}</div>
+          </div>
+          <button class="mini-btn putCaskBtn" type="button">${D.QUALITIES[nextQ].stars}へ熟成</button>
+        `;
+        row.querySelector('.putCaskBtn').addEventListener('click', () => {
+          state.bag[e.key]--;
+          if (state.bag[e.key] <= 0) delete state.bag[e.key];
+          state.caskJobs.push({ itemId: e.id, quality: e.quality, daysLeft: 2 });
+          SoundFX.click();
+          showToast(`🛢️ ${def.name}を熟成ダルに仕込んだ！（2日後に${D.QUALITIES[nextQ].stars}）`);
+          updateHUD();
+          saveState();
+          renderCaskContent();
+        });
+        body.appendChild(row);
+      });
+    }
+
+    // 2. 種メーカーセクション
+    if (state.seedMakerUnlocked) {
+      const h2 = document.createElement('div');
+      h2.className = 'cc-label';
+      h2.textContent = '🌱 種メーカー（作物1個 → 種2〜3個へ変換！）';
+      body.appendChild(h2);
+      const cropsInBag = getSortedItemEntries(state.bag).filter(e => !!D.CROPS[e.id]);
+      if (cropsInBag.length === 0) {
+        const p = document.createElement('p');
+        p.style.cssText = 'font-size:12px;color:#6b4e35;text-align:center;';
+        p.textContent = '種に変換できる作物がリュックにありません。';
+        body.appendChild(p);
+      } else {
+        cropsInBag.slice(0, 6).forEach(e => {
+          const def = D.CROPS[e.id];
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          row.innerHTML = `
+            <div class="item-info">
+              ${renderItemIconHtml(e.id)}
+              <div class="item-title">${def.name} ${D.QUALITIES[e.quality].stars} × ${e.qty}</div>
+            </div>
+            <button class="mini-btn eat-btn makeSeedBtn" type="button">種にする</button>
+          `;
+          row.querySelector('.makeSeedBtn').addEventListener('click', () => {
+            state.bag[e.key]--;
+            if (state.bag[e.key] <= 0) delete state.bag[e.key];
+            const outQty = e.quality >= 3 ? (Math.random() < 0.5 ? 4 : 3) : (Math.random() < 0.45 ? 3 : 2);
+            state.seeds[e.id] = (state.seeds[e.id] || 0) + outQty;
+            SoundFX.harvest();
+            showToast(`🌱 ${def.seedName} を ${outQty}個 作った！`);
+            updateHUD();
+            saveState();
+            renderCaskContent();
+          });
+          body.appendChild(row);
+        });
+      }
+    }
+  }
+
+  // --- C2: Tractor Full-Farm Sweep ---
+  function runTractorSweep() {
+    if (!state.projects.tractor) return;
+    if (!consumeEnergy(25, 10)) return;
+    let harvested = 0, watered = 0;
+    Object.entries(state.plots || {}).forEach(([k, p]) => {
+      if (!p || !p.tilled) return;
+      if (p.crop) {
+        const def = D.CROPS[p.crop.id];
+        if (def && p.crop.age >= def.days) {
+          const q = rollHarvestQuality(p);
+          const ik = makeItemKey(def.id, q);
+          state.bag[ik] = (state.bag[ik] || 0) + 1;
+          recordDiscovery(def.id);
+          state.stats.harvests = (state.stats.harvests || 0) + 1;
+          if (q === 3) state.stats.star3 = (state.stats.star3 || 0) + 1;
+          if (def.regrow > 0) {
+            p.crop.age = def.days - def.regrow;
+            p.crop.sunPoints = 2;
+            p.crop.waterPoints = 1;
+          } else {
+            p.crop = null;
+            p.fertilized = false;
+          }
+          harvested++;
+        }
+      }
+      if (!p.watered) {
+        p.watered = true;
+        watered++;
+      }
+    });
+    state.timeMinutes = Math.min(1430, (state.timeMinutes || 360) + 30);
+    if (harvested > 0) addSkillXp('farming', Math.min(40, harvested * 6));
+    SoundFX.fanfare();
+    spawnParticles(state.player.x, state.player.y, '#fde047', 20);
+    showToast(`🚜 トラクター出動！収穫 ${harvested}個・水やり ${watered}マスを一括完了！（+30分）`);
+    updateHUD();
+    saveState();
+  }
+
   // --- Minimap Modal ---
   function openMapModal() {
     modalOpen = true;
@@ -4999,11 +5394,14 @@
     joyZone.addEventListener('pointerup', endJoy);
     joyZone.addEventListener('pointercancel', endJoy);
 
-    // Tap-to-walk / Tap-to-act
+    // Tap-to-walk / Tap-to-act + Lookup Anything 風 長押し詳細ポップアップ
+    let lookupTimer = null;
+    const cancelLookup = () => { if (lookupTimer) { clearTimeout(lookupTimer); lookupTimer = null; } };
+    canvas.addEventListener('pointerup', cancelLookup);
+    canvas.addEventListener('pointercancel', cancelLookup);
     canvas.addEventListener('pointerdown', e => {
       if (modalOpen || isSleeping || isTransitioning || onTitleScreen) return;
       if (fishing) { handleFishingTap(); return; }
-      if (!appSettings.tapToWalk) return;
       const rect = canvas.getBoundingClientRect();
       const wx = (e.clientX - rect.left) / scale + camX;
       const wy = (e.clientY - rect.top) / scale + camY;
@@ -5011,6 +5409,32 @@
       const ty = Math.floor(wy / TILE);
       const bounds = getMapBounds();
       if (tx < 0 || ty < 0 || tx >= bounds.w || ty >= bounds.h) return;
+
+      cancelLookup();
+      lookupTimer = setTimeout(() => {
+        lookupTimer = null;
+        tapTarget = null;
+        if (isIndoors()) return;
+        const v = findVillagerAt(tx, ty);
+        if (v) {
+          const h = Math.floor((state.hearts && state.hearts[v.id]) || 0);
+          const b = v.birthday ? `${D.SEASONS[v.birthday.season]}${v.birthday.day}日` : '';
+          showToast(`🔍 ${v.name}(${v.role}) ♥${h}/5 ・ 🎂${b}`);
+          return;
+        }
+        const plot = state.plots[`${tx},${ty}`];
+        if (plot && plot.crop) {
+          const def = D.CROPS[plot.crop.id];
+          const rem = Math.max(0, def.days - plot.crop.age);
+          const est = D.getItemValue(def.id, plot.fertilized ? 2 : 1, true, state.wonderfuls.yellow, state.professions);
+          showToast(`🔍 ${def.name}：${rem === 0 ? '収穫OK！' : `あと${rem}日`}・${plot.watered ? '💧潤い' : '乾き'}・予想出荷${est}G`);
+          return;
+        }
+        const cInfo = getTargetContext(tx, ty);
+        if (cInfo && cInfo.hint) showToast(`🔍 ${cInfo.hint}`);
+      }, 450);
+
+      if (!appSettings.tapToWalk) return;
 
       const pTile = getPlayerTile();
       const distTiles = Math.abs(tx - pTile.tx) + Math.abs(ty - pTile.ty);
