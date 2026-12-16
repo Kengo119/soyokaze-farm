@@ -1053,119 +1053,129 @@
 
   // --- Sleep & Next Day ---
   function startSleepSequence() {
+    if (isSleeping) return;
     isSleeping = true;
     tapTarget = null;
     endFishing();
     elFadeCurtain.classList.add('active');
 
     setTimeout(() => {
-      const entries = getSortedItemEntries(state.shippedToday);
-      const shippedRows = [];
-      let totalEarned = 0;
-      entries.forEach(e => {
-        const val = e.qty * D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow);
-        totalEarned += val;
-        shippedRows.push({ name: `${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`, qty: e.qty, val });
-      });
-      state.shippedToday = {};
-      state.gold += totalEarned;
-      state.stats.totalEarned = (state.stats.totalEarned || 0) + totalEarned;
+      try {
+        const entries = getSortedItemEntries(state.shippedToday);
+        const shippedRows = [];
+        let totalEarned = 0;
+        entries.forEach(e => {
+          const val = e.qty * D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow);
+          totalEarned += val;
+          shippedRows.push({ name: `${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`, qty: e.qty, val });
+        });
+        state.shippedToday = {};
+        state.gold += totalEarned;
+        state.stats.totalEarned = (state.stats.totalEarned || 0) + totalEarned;
 
-      const prevSeason = state.seasonIndex;
-      const prevWeather = D.WEATHERS[state.weather];
+        const prevSeason = state.seasonIndex;
+        const prevWeather = D.WEATHERS[state.weather] || D.WEATHERS.sunny;
 
-      state.day++;
-      state.timeMinutes = 360;
-      if (state.day > 15) {
-        state.day = 1;
-        state.seasonIndex++;
-        if (state.seasonIndex >= D.SEASONS.length) {
-          state.seasonIndex = 0;
-          state.year++;
-        }
-      }
-      const seasonChanged = state.seasonIndex !== prevSeason;
-      SoundFX.setSeason(state.seasonIndex);
-
-      // Apply forecasted weather & roll next day's forecast + daily TV luck!
-      state.weather = (state.tomorrowWeather && D.WEATHERS[state.tomorrowWeather]) ? state.tomorrowWeather : rollWeatherId();
-      state.tomorrowWeather = rollWeatherId();
-      state.dailyLuck = Math.floor(Math.random() * D.FORTUNES.length);
-      state.tvWatchedToday = false;
-      const newWeather = D.WEATHERS[state.weather];
-
-      // Grow crops with Sun & Water points (Greenhouse protects out-of-season crops!)
-      Object.keys(state.plots).forEach(k => {
-        const p = state.plots[k];
-        if (p.crop) {
-          const def = D.CROPS[p.crop.id];
-          if (seasonChanged && !state.greenhouseUnlocked && def && !def.seasons.includes(state.seasonIndex)) {
-            p.crop = null;
-            p.fertilized = false;
-          } else if (def) {
-            p.crop.sunPoints = (p.crop.sunPoints || 0) + prevWeather.sun;
-            if (p.watered) {
-              p.crop.waterPoints = (p.crop.waterPoints || 0) + 1;
-              if (p.crop.age < def.days) p.crop.age++;
-            }
+        state.day++;
+        state.timeMinutes = 360;
+        if (state.day > 15) {
+          state.day = 1;
+          state.seasonIndex++;
+          if (state.seasonIndex >= D.SEASONS.length) {
+            state.seasonIndex = 0;
+            state.year++;
           }
         }
-        p.watered = newWeather.autoWater;
-      });
+        const seasonChanged = state.seasonIndex !== prevSeason;
+        SoundFX.setSeason(state.seasonIndex);
 
-      // Automatic Morning Sprinklers!
-      applySprinklers();
+        // Apply forecasted weather & roll next day's forecast + daily TV luck!
+        state.weather = (state.tomorrowWeather && D.WEATHERS[state.tomorrowWeather]) ? state.tomorrowWeather : rollWeatherId();
+        state.tomorrowWeather = rollWeatherId();
+        state.dailyLuck = Math.floor(Math.random() * D.FORTUNES.length);
+        state.tvWatchedToday = false;
+        const newWeather = D.WEATHERS[state.weather];
 
-      // Complete overnight artisan machine jobs
-      (state.machineJobs || []).forEach(j => { j.readyAtMin = 360; });
+        // Grow crops with Sun & Water points (Greenhouse protects out-of-season crops!)
+        Object.keys(state.plots).forEach(k => {
+          const p = state.plots[k];
+          if (p.crop) {
+            const def = D.CROPS[p.crop.id];
+            if (seasonChanged && !state.greenhouseUnlocked && def && !def.seasons.includes(state.seasonIndex)) {
+              p.crop = null;
+              p.fertilized = false;
+            } else if (def) {
+              p.crop.sunPoints = (p.crop.sunPoints || 0) + prevWeather.sun;
+              if (p.watered) {
+                p.crop.waterPoints = (p.crop.waterPoints || 0) + 1;
+                if (p.crop.age < def.days) p.crop.age++;
+              }
+            }
+          }
+          p.watered = newWeather.autoWater;
+        });
 
-      // Animals produce eggs/milk if fed
-      state.animals.forEach(a => {
-        if (a.fed) a.hasProduct = true;
-        a.fed = false;
-        a.petted = false;
-      });
+        // Automatic Morning Sprinklers!
+        applySprinklers();
 
-      // Respawn daily wild herbs, bulletin quest & reset villager daily flags
-      spawnDailyHerbs();
-      state.dailyQuest = generateDailyQuest(state);
-      state.talkedToday = {};
-      state.giftedToday = {};
-      if (state.dog) state.dog.petted = false;
+        // Complete overnight artisan machine jobs
+        (state.machineJobs || []).forEach(j => { j.readyAtMin = 360; });
 
-      // Spouse morning love & homemade dish bonus!
-      let spouseNote = '';
-      if (state.spouse && D.VILLAGERS[state.spouse]) {
-        const sp = D.VILLAGERS[state.spouse];
-        if (Math.random() < 0.5) {
-          const giftDish = Math.random() < 0.5 ? 'turnip_soup' : 'omelet';
-          const k = makeItemKey(giftDish, 2);
-          state.bag[k] = (state.bag[k] || 0) + 1;
-          recordDiscovery(giftDish);
-          spouseNote = `💖 ${sp.name}「おはよう！手作り${D.ITEMS[giftDish].name}をリュックに入れたよ♪」`;
-        } else {
-          spouseNote = `💖 ${sp.name}「おはよう！今日もいい一日にしようね♪」`;
+        // Animals produce eggs/milk if fed
+        state.animals.forEach(a => {
+          if (a.fed) a.hasProduct = true;
+          a.fed = false;
+          a.petted = false;
+        });
+
+        // Respawn daily wild herbs, bulletin quest & reset villager daily flags
+        spawnDailyHerbs();
+        state.dailyQuest = generateDailyQuest(state);
+        state.talkedToday = {};
+        state.giftedToday = {};
+        if (state.dog) state.dog.petted = false;
+
+        // Spouse morning love & homemade dish bonus!
+        let spouseNote = '';
+        if (state.spouse && D.VILLAGERS[state.spouse]) {
+          const sp = D.VILLAGERS[state.spouse];
+          if (Math.random() < 0.5) {
+            const giftDish = Math.random() < 0.5 ? 'turnip_soup' : 'omelet';
+            const k = makeItemKey(giftDish, 2);
+            state.bag[k] = (state.bag[k] || 0) + 1;
+            recordDiscovery(giftDish);
+            spouseNote = `💖 ${sp.name}「おはよう！手作り${D.ITEMS[giftDish].name}をリュックに入れたよ♪」`;
+          } else {
+            spouseNote = `💖 ${sp.name}「おはよう！今日もいい一日にしようね♪」`;
+          }
         }
+
+        // Restore stamina based on fullness (Spirit Blessing guarantees 100% recovery!)
+        const recoverRate = (state.spiritBlessing || state.fullness >= 30) ? 1.0 : 0.65;
+        state.stamina = Math.round(MAX_STAMINA * recoverRate);
+        state.fullness = Math.max(20, Math.round(state.fullness - 15));
+
+        state.player.x = 3 * TILE + TILE / 2;
+        state.player.y = 4 * TILE + TILE / 2;
+        state.player.dir = 'down';
+
+        saveState();
+        updateHUD();
+        if (totalEarned > 0) pulseGold();
+        openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote);
+      } catch (err) {
+        console.error('Sleep sequence error:', err);
+        elFadeCurtain.classList.remove('active');
+        isSleeping = false;
+        modalOpen = false;
+        showToast('翌日の処理中にエラーが発生しました');
       }
-
-      // Restore stamina based on fullness (Spirit Blessing guarantees 100% recovery!)
-      const recoverRate = (state.spiritBlessing || state.fullness >= 30) ? 1.0 : 0.65;
-      state.stamina = Math.round(MAX_STAMINA * recoverRate);
-      state.fullness = Math.max(20, Math.round(state.fullness - 15));
-
-      state.player.x = 3 * TILE + TILE / 2;
-      state.player.y = 4 * TILE + TILE / 2;
-      state.player.dir = 'down';
-
-      saveState();
-      updateHUD();
-      if (totalEarned > 0) pulseGold();
-      openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote);
-    }, 380);
+    }, 360);
   }
 
   function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = '') {
     modalOpen = true;
+    elFadeCurtain.classList.remove('active');
     document.getElementById('summaryTitle').textContent = `🌅 ${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日`;
     let html = '';
     if (spouseNote) {
@@ -1207,6 +1217,8 @@
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
     });
+    elFadeCurtain.classList.remove('active');
+    isSleeping = false;
     modalOpen = false;
   }
 
