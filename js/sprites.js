@@ -1,6 +1,8 @@
-// Procedural Stardew Valley-inspired pixel-art sprite generator for Soyokaze Island
+// High-Density 2x Stardew Valley-Inspired Pixel-Art Sprite Generator for Soyokaze Island
+// Logical tile = 16px, Sprite resolution = 32x32 (PIXEL_RATIO = 2) for crisp Retina pixel art!
 window.Sprites = (function () {
-  const S = 16;
+  const PIXEL_RATIO = 2;
+  const S = 32;
 
   function makeCanvas(w = S, h = S) {
     const c = document.createElement('canvas');
@@ -9,1412 +11,1518 @@ window.Sprites = (function () {
     return c;
   }
 
-  // Helper for crisp pixel placement
   function px(ctx, x, y, w, h, col) {
     ctx.fillStyle = col;
-    ctx.fillRect(x, y, w, h);
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
-  // Warm, earthy Stardew Valley-inspired seasonal palettes (0=Spring, 1=Summer, 2=Autumn, 3=Winter)
+  // Deterministic pseudo-random for organic pixel art texture
+  function hash2(x, y, seed = 0) {
+    let n = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
+    n = (n ^ (n >> 13)) * 1274126177;
+    return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+  }
+
+  // Crisp non-antialiased pixel ellipse
+  function pixelEllipse(ctx, cx, cy, rx, ry, col) {
+    ctx.fillStyle = col;
+    const x0 = Math.floor(cx - rx), x1 = Math.ceil(cx + rx);
+    const y0 = Math.floor(cy - ry), y1 = Math.ceil(cy + ry);
+    for (let y = y0; y <= y1; y++) {
+      const dy = (y - cy) / ry;
+      const dy2 = dy * dy;
+      if (dy2 > 1) continue;
+      const span = Math.floor(rx * Math.sqrt(1 - dy2));
+      const lx = Math.round(cx - span);
+      const w = Math.max(1, Math.round(cx + span) - lx + 1);
+      ctx.fillRect(lx, y, w, 1);
+    }
+  }
+
+  // Organic multi-blob shape with automatic 1px Sel-out colored outline!
+  function drawBlobCluster(ctx, blobs, outlineCol, fillCol) {
+    if (outlineCol) {
+      blobs.forEach(([cx, cy, rx, ry]) => pixelEllipse(ctx, cx, cy, rx + 1, ry + 1, outlineCol));
+    }
+    if (fillCol) {
+      blobs.forEach(([cx, cy, rx, ry]) => pixelEllipse(ctx, cx, cy, rx, ry, fillCol));
+    }
+  }
+
+  // Dithered pixel texture inside a rectangle
+  function ditherRect(ctx, x, y, w, h, col, step = 2, offset = 0) {
+    ctx.fillStyle = col;
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        if ((xx + yy + offset) % step === 0) {
+          ctx.fillRect(x + xx, y + yy, 1, 1);
+        }
+      }
+    }
+  }
+
+  // Rustic wooden clapboard / vertical plank wall with grain & nails
+  function woodWall(ctx, x, y, w, h, cols, vertical = false, plankSize = 6) {
+    px(ctx, x, y, w, h, cols.base);
+    if (vertical) {
+      for (let xx = x; xx < x + w; xx += plankSize) {
+        px(ctx, xx, y, 1, h, cols.seam);
+        if (xx + 1 < x + w) px(ctx, xx + 1, y, 1, h, cols.hi);
+        // Subtle wood grain streaks
+        for (let yy = y + 2; yy < y + h - 2; yy += 5) {
+          const r = hash2(xx, yy, 7);
+          if (r > 0.45 && xx + 3 < x + w) px(ctx, xx + 2 + (r > 0.7 ? 1 : 0), yy, 1, 3, cols.grain);
+        }
+      }
+    } else {
+      for (let yy = y; yy < y + h; yy += plankSize) {
+        px(ctx, x, yy + plankSize - 1, w, 1, cols.seam);
+        px(ctx, x, yy, w, 1, cols.hi);
+        for (let xx = x + 3; xx < x + w - 4; xx += 7) {
+          if (hash2(xx, yy, 11) > 0.5) px(ctx, xx, yy + 2, 3, 1, cols.grain);
+        }
+      }
+    }
+  }
+
+  // Layered Stardew-style scalloped shingle roof row
+  function drawShingleRow(ctx, x, y, w, h, cols, rowIdx = 0) {
+    px(ctx, x, y, w, h, cols.base);
+    px(ctx, x, y, w, 1, cols.hi);
+    px(ctx, x, y + h - 1, w, 1, cols.shadow);
+    const shift = (rowIdx % 2) * 3;
+    for (let sx = x + shift; sx < x + w - 1; sx += 6) {
+      px(ctx, sx, y + 1, 1, h - 1, cols.seam);
+      if (sx + 2 < x + w) px(ctx, sx + 1, y + 1, 3, 1, cols.spark || cols.hi);
+      if (sx + 4 < x + w) px(ctx, sx + 2, y + h - 2, 2, 1, cols.dark || cols.shadow);
+    }
+  }
+
+  // Cobblestone / brick masonry fill
+  function stoneMasonry(ctx, x, y, w, h, cols, rowH = 5) {
+    px(ctx, x, y, w, h, cols.mortar);
+    let row = 0;
+    for (let yy = y; yy < y + h; yy += rowH) {
+      const sh = Math.min(rowH - 1, y + h - yy);
+      if (sh <= 0) break;
+      const offset = (row % 2) * 4;
+      for (let xx = x - offset; xx < x + w; xx += 8) {
+        const bx = Math.max(x, xx + 1);
+        const bw = Math.min(x + w, xx + 8) - bx;
+        if (bw <= 1) continue;
+        const r = hash2(xx, yy, 31);
+        const tone = r > 0.66 ? cols.hi : r > 0.33 ? cols.mid : cols.dark;
+        px(ctx, bx, yy, bw, sh, tone);
+        px(ctx, bx, yy, bw, 1, cols.edgeHi);
+        if (sh > 2) px(ctx, bx, yy + sh - 1, bw, 1, cols.edgeSh);
+      }
+      row++;
+    }
+  }
+
+  // Rich Hue-Shifted Stardew Seasonal Palettes (0=Spring, 1=Summer, 2=Autumn, 3=Winter)
   const SEASON_PALETTES = [
     {
-      // Spring: lush golden-warm green & cherry-blossom accents
-      base: '#7cb548', mid: '#6ea73e', dark: '#5b8f34', hi: '#98cb5d',
-      tuft: '#4a7a2c', flower1: '#ffe6ec', flower2: '#ffd966', flowerCenter: '#e07a38',
-      treeOutline: '#1d3c1e', treeShadow: '#29572a', treeDark: '#357031', treeMid: '#51963c', treeHi: '#7cc04d', treeSpark: '#a5db68',
-      trunkOutline: '#382112', trunkDark: '#5b361e', trunkMid: '#7d4d2c', trunkHi: '#9b643b',
-      shore: '#c89e64', shoreDark: '#9e7544', waterDeep: '#2b77a8', waterMid: '#3a91c2', waterHi: '#7cc7e8', waterFoam: '#d8f3ff'
+      // Spring: sunlit golden-lime meadows & soft blossom greens
+      base: '#7bb544', base2: '#73ad3e', mid: '#649c36', dark: '#4f822b', deep: '#3c6622', hi: '#96cc57', spark: '#b2df6d',
+      flower1: '#fff2f5', flower1Sh: '#f7b8cb', flower2: '#ffe478', flower2Sh: '#e5a935', flowerCenter: '#d97236',
+      treeOut: '#1c3b1e', treeDeep: '#244d26', treeDark: '#336b2e', treeMid: '#4c9138', treeLight: '#6eb846', treeHi: '#9ad65c', treeSpark: '#bee87a',
+      trunkOut: '#331c10', trunkDeep: '#4d2b18', trunkDark: '#693c21', trunkMid: '#8a5430', trunkHi: '#ad6e42',
+      shore: '#d4a66a', shoreMid: '#bd8d52', shoreDark: '#8f6336',
+      waterDeep: '#246696', waterMid: '#3184b8', waterLight: '#49a1d4', waterHi: '#85d0f2', waterFoam: '#e4f7ff'
     },
     {
-      // Summer: sun-drenched emerald & wildflowers
-      base: '#64a842', mid: '#569838', dark: '#45802d', hi: '#82c256',
-      tuft: '#366824', flower1: '#ff9671', flower2: '#ffe066', flowerCenter: '#c94a2b',
-      treeOutline: '#16351c', treeShadow: '#1f4f27', treeDark: '#2a6830', treeMid: '#3e8a3b', treeHi: '#64b34f', treeSpark: '#8ed269',
-      trunkOutline: '#351f11', trunkDark: '#56321b', trunkMid: '#764628', trunkHi: '#945d37',
-      shore: '#cca366', shoreDark: '#9c7442', waterDeep: '#2175ab', waterMid: '#2e93c9', waterHi: '#6cc8ed', waterFoam: '#dff7ff'
+      // Summer: lush deep emerald meadows & warm sunlit ocean
+      base: '#60a640', base2: '#579c39', mid: '#498b32', dark: '#397327', deep: '#2b591e', hi: '#7ec252', spark: '#9fd968',
+      flower1: '#ff8a6b', flower1Sh: '#d4553d', flower2: '#ffe159', flower2Sh: '#d9a426', flowerCenter: '#9c2d1f',
+      treeOut: '#14331c', treeDeep: '#1d4724', treeDark: '#29632e', treeMid: '#3b8538', treeLight: '#5aad48', treeHi: '#84cf5d', treeSpark: '#aee87b',
+      trunkOut: '#301a0e', trunkDeep: '#4a2916', trunkDark: '#663a20', trunkMid: '#85502d', trunkHi: '#a6683e',
+      shore: '#d9ad6e', shoreMid: '#bf9154', shoreDark: '#916638',
+      waterDeep: '#1b6499', waterMid: '#2684bf', waterLight: '#3fa3db', waterHi: '#7ad4f5', waterFoam: '#e6faff'
     },
     {
-      // Autumn: signature Stardew golden ochre & fiery maple foliage
-      base: '#c99843', mid: '#b98737', dark: '#9e6f2a', hi: '#dfb35c',
-      tuft: '#845921', flower1: '#e8683a', flower2: '#f4c852', flowerCenter: '#7d2f18',
-      treeOutline: '#4a1c12', treeShadow: '#6d2818', treeDark: '#96381c', treeMid: '#c95724', treeHi: '#e8882c', treeSpark: '#f7ba4a',
-      trunkOutline: '#331c10', trunkDark: '#522f1a', trunkMid: '#6e4226', trunkHi: '#8a5735',
-      shore: '#b98d55', shoreDark: '#8c6538', waterDeep: '#2d688a', waterMid: '#3d81a6', waterHi: '#79b5d1', waterFoam: '#d7edf5'
+      // Autumn: iconic Stardew warm amber ochre & fiery red-gold maples
+      base: '#c9933c', base2: '#bf8935', mid: '#ae792c', dark: '#916122', deep: '#734a19', hi: '#dfa94e', spark: '#f2c56b',
+      flower1: '#e85d35', flower1Sh: '#a8331a', flower2: '#f7c948', flower2Sh: '#c98e20', flowerCenter: '#6b2714',
+      treeOut: '#421810', treeDeep: '#632215', treeDark: '#8f341b', treeMid: '#c45221', treeLight: '#e37e29', treeHi: '#f5ab3d', treeSpark: '#ffd166',
+      trunkOut: '#2e180e', trunkDeep: '#472716', trunkDark: '#613820', trunkMid: '#7d4b2c', trunkHi: '#9e623c',
+      shore: '#c49458', shoreMid: '#a87b45', shoreDark: '#7d562d',
+      waterDeep: '#265c7d', waterMid: '#34769c', waterLight: '#4c91b8', waterHi: '#84bdd9', waterFoam: '#dff0f7'
     },
     {
-      // Winter: soft crisp snow & frosted pines
-      base: '#d8e9f2', mid: '#c6dce9', dark: '#aec9da', hi: '#f1f8fc',
-      tuft: '#8eafc4', flower1: '#a5d8ff', flower2: '#e2f1ff', flowerCenter: '#5c93b8',
-      treeOutline: '#263847', treeShadow: '#3a5366', treeDark: '#4d6f85', treeMid: '#6b91a8', treeHi: '#cbe2ef', treeSpark: '#f4fbff',
-      trunkOutline: '#2e1f18', trunkDark: '#4a3327', trunkMid: '#664838', trunkHi: '#825e4b',
-      shore: '#9bb4c4', shoreDark: '#738d9e', waterDeep: '#2b5e85', waterMid: '#3a75a1', waterHi: '#7cb1d4', waterFoam: '#e4f4fc'
+      // Winter: crisp cerulean snowfields & frosted evergreen pines
+      base: '#dcecf5', base2: '#d2e4f0', mid: '#bfd6e6', dark: '#a3bfd4', deep: '#82a3bd', hi: '#eef7fc', spark: '#ffffff',
+      flower1: '#9ed2fa', flower1Sh: '#6ba5d6', flower2: '#e6f4ff', flower2Sh: '#b3d4eb', flowerCenter: '#4b82b0',
+      treeOut: '#213342', treeDeep: '#2e475c', treeDark: '#41637a', treeMid: '#5b829c', treeLight: '#9bc0d6', treeHi: '#d4e8f5', treeSpark: '#f7fcff',
+      trunkOut: '#291b14', trunkDeep: '#402c22', trunkDark: '#593e30', trunkMid: '#735240', trunkHi: '#8f6954',
+      shore: '#9bb4c4', shoreMid: '#809bad', shoreDark: '#5f798c',
+      waterDeep: '#235073', waterMid: '#316a94', waterLight: '#4a88b5', waterHi: '#82badb', waterFoam: '#e8f5fc'
     }
   ];
 
+  // --- 32x32 HD Ground Tiles ---
   function createGrass(season = 0, variant = 0) {
     const p = SEASON_PALETTES[season] || SEASON_PALETTES[0];
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     px(ctx, 0, 0, S, S, p.base);
 
-    // Subtle organic ground texture (dithered patches)
-    const midPatches = variant === 0
-      ? [[1, 2, 3, 2], [9, 6, 4, 2], [3, 11, 3, 2], [12, 13, 3, 2]]
-      : variant === 1
-        ? [[4, 1, 3, 2], [11, 4, 3, 3], [1, 9, 4, 2], [8, 12, 4, 2]]
-        : [[2, 4, 3, 2], [10, 2, 4, 2], [6, 9, 3, 3], [12, 11, 3, 2]];
-    midPatches.forEach(([x, y, w, h]) => px(ctx, x, y, w, h, p.mid));
+    // Soft organic meadow patches & subtle dither
+    for (let y = 0; y < S; y += 2) {
+      for (let x = 0; x < S; x += 2) {
+        const r = hash2(x, y, variant * 17 + season * 5);
+        if (r < 0.22) px(ctx, x, y, 2, 2, p.base2);
+        else if (r > 0.88) px(ctx, x, y, 2, 1, p.hi);
+      }
+    }
 
-    // Tiny grass blades (dark base + lighter tip)
-    const blades = variant === 0
-      ? [[2, 4], [11, 3], [7, 12], [13, 10]]
+    // Curved Stardew-style grass blade clusters
+    const clusters = variant === 0
+      ? [[5, 7], [21, 10], [12, 24], [26, 25]]
       : variant === 1
-        ? [[4, 3], [12, 8], [3, 13], [9, 7]]
-        : [[3, 8], [12, 4], [8, 13], [14, 11]];
-    blades.forEach(([x, y]) => {
-      px(ctx, x, y, 1, 2, p.dark);
-      px(ctx, x + 1, y + 1, 1, 1, p.tuft);
-      px(ctx, x, y - 1, 1, 1, p.hi);
+        ? [[8, 5], [24, 15], [5, 22], [18, 27]]
+        : [[6, 13], [23, 6], [15, 25], [27, 20]];
+    clusters.forEach(([x, y], idx) => {
+      px(ctx, x, y + 2, 3, 1, p.deep);
+      px(ctx, x - 1, y, 1, 2, p.dark);
+      px(ctx, x + 1, y - 1, 1, 3, p.mid);
+      px(ctx, x + 3, y, 1, 2, p.dark);
+      px(ctx, x + 1, y - 2, 1, 1, p.hi);
+      if (idx % 2 === 0) px(ctx, x - 1, y - 1, 1, 1, p.hi);
     });
 
-    // Soft highlight blades
-    px(ctx, (variant * 5 + 5) % 14, (variant * 3 + 2) % 13, 1, 1, p.hi);
-    px(ctx, (variant * 4 + 10) % 14, (variant * 7 + 8) % 13, 1, 1, p.hi);
-
-    // Cozy tiny wildflowers / clover on variant 2
+    // Delicate wildflowers & clover only on variant 2
     if (variant === 2) {
-      // Blossom 1
-      px(ctx, 5, 6, 1, 1, p.flower1);
-      px(ctx, 7, 6, 1, 1, p.flower1);
-      px(ctx, 6, 5, 1, 1, p.flower1);
-      px(ctx, 6, 7, 1, 1, p.flower1);
-      px(ctx, 6, 6, 1, 1, p.flowerCenter);
-      // Small secondary bud
-      px(ctx, 11, 11, 1, 1, p.tuft);
-      px(ctx, 11, 10, 1, 1, p.flower2);
-      px(ctx, 12, 10, 1, 1, p.flower2);
+      const drawBlossom = (fx, fy, petal, shade) => {
+        px(ctx, fx - 1, fy + 2, 3, 1, p.deep);
+        px(ctx, fx, fy + 1, 1, 2, p.dark);
+        px(ctx, fx - 2, fy, 2, 1, petal);
+        px(ctx, fx + 1, fy, 2, 1, petal);
+        px(ctx, fx, fy - 2, 1, 2, petal);
+        px(ctx, fx, fy + 1, 1, 1, shade);
+        px(ctx, fx - 1, fy + 1, 1, 1, shade);
+        px(ctx, fx + 1, fy + 1, 1, 1, shade);
+        px(ctx, fx, fy, 1, 1, p.flowerCenter);
+      };
+      drawBlossom(11, 12, p.flower1, p.flower1Sh);
+      drawBlossom(23, 21, p.flower2, p.flower2Sh);
     }
     return c;
   }
 
   function createPath() {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    // Warm golden dirt path with packed pebbles (Stardew gravel/dirt feel)
-    px(ctx, 0, 0, S, S, '#d4a66a');
-    px(ctx, 0, 0, S, 1, '#c39154');
-    px(ctx, 0, 15, S, 1, '#b88449');
-
-    // Organic soil patches
-    [[1, 2, 4, 2], [9, 4, 4, 2], [4, 9, 5, 2], [11, 12, 3, 2]].forEach(([x, y, w, h]) => {
-      px(ctx, x, y, w, h, '#c79558');
-    });
-    // Lighter sunlit sand flecks
-    [[3, 1], [11, 2], [6, 6], [13, 7], [2, 11], [9, 13], [14, 14]].forEach(([x, y]) => {
-      px(ctx, x, y, 2, 1, '#e5bf86');
-    });
-    // Little flat stepping stones / pebbles
-    [[2, 5], [10, 8], [5, 13]].forEach(([x, y]) => {
-      px(ctx, x, y, 2, 1, '#a97743');
-      px(ctx, x, y - 1, 2, 1, '#e9ca97');
+    px(ctx, 0, 0, S, S, '#d4a363');
+    // Subtle dappled sandy gravel
+    for (let y = 0; y < S; y += 2) {
+      for (let x = 0; x < S; x += 2) {
+        const r = hash2(x, y, 101);
+        if (r < 0.24) px(ctx, x, y, 2, 2, '#c59253');
+        else if (r > 0.80) px(ctx, x, y, 2, 1, '#e5bd82');
+        else if (r > 0.72 && r <= 0.76) px(ctx, x, y, 1, 1, '#f0d29c');
+      }
+    }
+    // Rounded flat stepping pebbles with top highlight & bottom shadow
+    const pebbles = [[5, 6, 4, 2], [20, 9, 5, 3], [9, 19, 5, 2], [23, 24, 4, 2], [14, 27, 3, 2]];
+    pebbles.forEach(([x, y, w, h]) => {
+      px(ctx, x, y + h, w, 1, '#9c6c39');
+      px(ctx, x, y, w, h, '#c99c65');
+      px(ctx, x + 1, y, w - 2, 1, '#edd09e');
     });
     return c;
   }
 
   function createPlazaTile() {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    // Warm Pelican Town cobblestone plaza
-    px(ctx, 0, 0, S, S, '#9a866f'); // mortar
-    // Rounded cobble blocks with bevel highlights
-    const stones = [
-      [1, 1, 6, 6, '#dfd0b8', '#efe4cf', '#c4b197'],
-      [8, 1, 7, 6, '#d6c5ab', '#e8dac2', '#baa68b'],
-      [1, 8, 8, 7, '#d8c7ae', '#eadcc4', '#bca88e'],
-      [10, 8, 5, 7, '#e2d3bc', '#f2e8d4', '#c7b59b']
-    ];
-    stones.forEach(([x, y, w, h, main, hi, sh]) => {
-      px(ctx, x, y, w, h, main);
-      px(ctx, x, y, w - 1, 1, hi);
-      px(ctx, x, y, 1, h - 1, hi);
-      px(ctx, x, y + h - 1, w, 1, sh);
-      px(ctx, x + w - 1, y, 1, h, sh);
-    });
+    stoneMasonry(ctx, 0, 0, S, S, {
+      mortar: '#8f7b65',
+      hi: '#e6d8c0',
+      mid: '#d8c7ab',
+      dark: '#cbb89b',
+      edgeHi: '#f5ecda',
+      edgeSh: '#b39e82'
+    }, 8);
     return c;
   }
 
   function createSoil(watered = false) {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    const rim = watered ? '#3c2112' : '#734824';
-    const base = watered ? '#5b341d' : '#a86e3b';
-    const furrow = watered ? '#452514' : '#89562b';
-    const hi = watered ? '#73462a' : '#c68a50';
-    const pebble = watered ? '#885838' : '#d8a269';
+    const rimOut = watered ? '#331a0d' : '#663c1d';
+    const rimHi  = watered ? '#693d24' : '#be8349';
+    const base   = watered ? '#542f19' : '#a46936';
+    const furrow = watered ? '#3d1f10' : '#804d24';
+    const ridge  = watered ? '#6d4127' : '#c4884d';
+    const speck  = watered ? '#7d4f32' : '#d9a166';
 
-    // Slightly inset rounded tilled mound
-    px(ctx, 1, 2, 14, 12, rim);
-    px(ctx, 2, 1, 12, 14, rim);
-    px(ctx, 2, 2, 12, 12, base);
+    // Rounded pillowed tilled earth mound
+    px(ctx, 2, 4, 28, 24, rimOut);
+    px(ctx, 4, 2, 24, 28, rimOut);
+    px(ctx, 3, 3, 26, 26, rimOut);
+    px(ctx, 4, 4, 24, 24, base);
+    px(ctx, 4, 4, 24, 2, rimHi);
 
-    // Rich tilled furrows
-    for (let y = 3; y <= 11; y += 3) {
-      px(ctx, 2, y, 12, 1, hi);
-      px(ctx, 2, y + 1, 12, 1, furrow);
+    // 4 finely shaded horizontal furrows
+    for (let y = 7; y <= 25; y += 6) {
+      px(ctx, 4, y - 1, 24, 2, ridge);
+      px(ctx, 4, y + 1, 24, 2, furrow);
+      for (let x = 5; x < 26; x += 5) {
+        if (hash2(x, y, watered ? 9 : 4) > 0.4) px(ctx, x, y - 1, 2, 1, speck);
+        if (hash2(x + 2, y, 13) > 0.55) px(ctx, x + 2, y + 2, 2, 1, rimOut);
+      }
     }
-    // Organic soil clods
-    px(ctx, 4, 3, 2, 1, pebble);
-    px(ctx, 10, 6, 2, 1, pebble);
-    px(ctx, 5, 9, 2, 1, pebble);
-    px(ctx, 11, 12, 1, 1, pebble);
     return c;
   }
 
   function createWater(frame = 0, season = 0) {
     const p = SEASON_PALETTES[season] || SEASON_PALETTES[0];
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     px(ctx, 0, 0, S, S, p.waterMid);
+    // Gentle layered depth waves
+    px(ctx, 0, 0, S, 5, p.waterDeep);
+    ditherRect(ctx, 0, 5, S, 2, p.waterDeep, 2, 0);
+    px(ctx, 0, 16, S, 5, p.waterDeep);
+    ditherRect(ctx, 0, 21, S, 2, p.waterDeep, 2, 1);
 
-    // Subtle deep water bands
-    px(ctx, 0, 0, S, 3, p.waterDeep);
-    px(ctx, 0, 8, S, 3, p.waterDeep);
-
-    const shift = frame * 3;
-    // Gentle Stardew-style sparkling ripples
-    const r1 = (2 + shift) % 13;
-    const r2 = (9 - shift + 13) % 13;
-    px(ctx, r1, 4, 5, 1, p.waterHi);
-    px(ctx, r1 + 1, 4, 2, 1, p.waterFoam);
-    px(ctx, r2, 11, 5, 1, p.waterHi);
-    px(ctx, r2 + 1, 11, 2, 1, p.waterFoam);
-
-    if (frame === 1) {
-      px(ctx, 6, 7, 2, 1, p.waterHi);
-    } else if (frame === 2) {
-      px(ctx, 12, 2, 2, 1, p.waterHi);
-    }
+    const shift = frame * 6;
+    const drawRipple = (rx, ry, len) => {
+      const x = ((rx % S) + S) % S;
+      px(ctx, x, ry, len, 2, p.waterLight);
+      px(ctx, x + 1, ry, Math.max(2, len - 3), 1, p.waterHi);
+      px(ctx, x + 2, ry, Math.max(1, len - 6), 1, p.waterFoam);
+      if (x + len > S) {
+        const over = x + len - S;
+        px(ctx, 0, ry, over, 2, p.waterLight);
+        px(ctx, 0, ry, Math.max(1, over - 1), 1, p.waterHi);
+      }
+    };
+    drawRipple(4 + shift, 8, 10);
+    drawRipple(18 - shift, 23, 10);
+    drawRipple(12 + shift, 14, 6);
+    if (frame === 1) px(ctx, 25, 4, 3, 1, p.waterFoam);
+    if (frame === 2) px(ctx, 7, 28, 3, 1, p.waterFoam);
     return c;
   }
 
   function createBridge(built = true) {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     ctx.drawImage(createWater(0, 0), 0, 0);
     if (!built) {
-      // Broken wooden bridge ends with outline
-      px(ctx, 0, 2, 4, 12, '#3b2212');
-      px(ctx, 0, 3, 3, 10, '#8d5830');
-      px(ctx, 1, 4, 2, 8, '#b57b47');
-      px(ctx, 12, 2, 4, 12, '#3b2212');
-      px(ctx, 13, 3, 3, 10, '#8d5830');
-      px(ctx, 13, 4, 2, 8, '#b57b47');
+      // Weathered broken wooden bridge stubs
+      px(ctx, 0, 4, 8, 24, '#381e0e');
+      woodWall(ctx, 0, 6, 7, 20, { base: '#9b6333', seam: '#593418', hi: '#c78c52', grain: '#7a4a24' }, true, 4);
+      px(ctx, 24, 4, 8, 24, '#381e0e');
+      woodWall(ctx, 25, 6, 7, 20, { base: '#9b6333', seam: '#593418', hi: '#c78c52', grain: '#7a4a24' }, true, 4);
       return c;
     }
-    // Shadow in water below bridge
-    px(ctx, 0, 13, 16, 2, 'rgba(18, 45, 72, 0.45)');
-    // Bridge frame outline
-    px(ctx, 0, 1, 16, 13, '#3b2212');
-    // Planks
-    for (let x = 0; x < 16; x += 4) {
-      px(ctx, x, 3, 3, 9, '#b57a44');
-      px(ctx, x, 3, 3, 1, '#d39a62');
-      px(ctx, x, 11, 3, 1, '#8c562c');
-      px(ctx, x + 3, 3, 1, 9, '#5e371b');
-    }
-    // Top & bottom wooden handrails
-    px(ctx, 0, 1, 16, 2, '#7d4925');
-    px(ctx, 0, 1, 16, 1, '#ba824d');
-    px(ctx, 0, 12, 16, 2, '#693c1e');
-    px(ctx, 0, 12, 16, 1, '#9c6335');
-    // Posts
-    [1, 13].forEach(x => {
-      px(ctx, x, 0, 2, 3, '#3b2212');
-      px(ctx, x, 1, 2, 1, '#d39a62');
-      px(ctx, x, 11, 2, 3, '#3b2212');
-      px(ctx, x, 12, 2, 1, '#b57a44');
+    // Water cast shadow under bridge
+    px(ctx, 0, 27, S, 4, 'rgba(14, 38, 62, 0.42)');
+    px(ctx, 0, 3, S, 25, '#381e0e');
+    // Planks with wood grain
+    woodWall(ctx, 0, 7, S, 18, { base: '#b57b45', seam: '#5e361a', hi: '#d9a268', grain: '#945d2f' }, true, 6);
+    // Top & bottom timber guardrails with bevels
+    px(ctx, 0, 3, S, 4, '#6e3e1e');
+    px(ctx, 0, 3, S, 1, '#c99056');
+    px(ctx, 0, 6, S, 1, '#381e0e');
+    px(ctx, 0, 24, S, 4, '#5e351a');
+    px(ctx, 0, 24, S, 1, '#b57b45');
+    // Corner balustrade posts
+    [2, 26].forEach(x => {
+      px(ctx, x, 1, 4, 6, '#381e0e'); px(ctx, x + 1, 2, 2, 4, '#c99056');
+      px(ctx, x, 22, 4, 6, '#381e0e'); px(ctx, x + 1, 23, 2, 4, '#b57b45');
     });
     return c;
   }
 
   function createPier() {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     ctx.drawImage(createWater(0, 0), 0, 0);
-    // Water shadow under pier
-    px(ctx, 0, 13, 15, 2, 'rgba(15, 42, 68, 0.45)');
-    // Pier outline & planks
-    px(ctx, 0, 2, 15, 11, '#3b2212');
-    for (let x = 0; x < 14; x += 3) {
-      px(ctx, x, 3, 2, 9, '#bf854e');
-      px(ctx, x, 3, 2, 1, '#dcb07a');
-      px(ctx, x + 2, 3, 1, 9, '#6a3e1f');
-    }
-    // Mooring bollards with rope detail
-    [[11, 1], [11, 11]].forEach(([x, y]) => {
-      px(ctx, x, y, 4, 4, '#3b2212');
-      px(ctx, x + 1, y + 1, 2, 2, '#8b542b');
-      px(ctx, x + 1, y + 1, 2, 1, '#c8925c');
+    px(ctx, 0, 26, 30, 4, 'rgba(14, 38, 62, 0.45)');
+    px(ctx, 0, 5, 30, 22, '#381e0e');
+    woodWall(ctx, 0, 7, 28, 18, { base: '#bc834c', seam: '#63391c', hi: '#dfb17a', grain: '#966031' }, true, 5);
+    // Mooring posts with wrapped rope
+    [[23, 3], [23, 23]].forEach(([x, y]) => {
+      px(ctx, x, y, 7, 7, '#381e0e');
+      px(ctx, x + 1, y + 1, 5, 5, '#8a542b');
+      px(ctx, x + 1, y + 1, 5, 2, '#c9925c');
+      px(ctx, x + 1, y + 4, 5, 1, '#e6cb9a'); // rope coil
     });
     return c;
   }
 
   function createFence() {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    // Soft ground shadow
-    px(ctx, 1, 13, 14, 2, 'rgba(28, 18, 8, 0.28)');
-    // Horizontal rails with dark outline
-    px(ctx, 0, 5, 16, 3, '#3f2412');
-    px(ctx, 0, 6, 16, 1, '#b67d47');
-    px(ctx, 0, 10, 16, 3, '#3f2412');
-    px(ctx, 0, 11, 16, 1, '#9e6837');
-    // Vertical fence posts
-    [2, 11].forEach(x => {
-      px(ctx, x, 1, 4, 13, '#3f2412');
-      px(ctx, x + 1, 2, 2, 11, '#a9703c');
-      px(ctx, x + 1, 2, 2, 2, '#d59f67');
-      px(ctx, x + 2, 4, 1, 9, '#7d4d26');
+    pixelEllipse(ctx, 16, 27, 13, 3, 'rgba(24, 18, 8, 0.28)');
+    // Two horizontal rails
+    [11, 21].forEach(ry => {
+      px(ctx, 0, ry, S, 5, '#3b2110');
+      px(ctx, 0, ry + 1, S, 3, '#a66d3a');
+      px(ctx, 0, ry + 1, S, 1, '#d49d64');
+    });
+    // Rounded cedar fence posts
+    [4, 21].forEach(x => {
+      px(ctx, x, 3, 7, 25, '#3b2110');
+      px(ctx, x + 1, 2, 5, 26, '#3b2110');
+      px(ctx, x + 1, 4, 5, 23, '#9c6334');
+      px(ctx, x + 1, 3, 5, 3, '#d9a46c');
+      px(ctx, x + 2, 3, 2, 2, '#f0c58c');
+      px(ctx, x + 4, 6, 2, 21, '#754621');
     });
     return c;
   }
 
   function createRock() {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    // Ground shadow
-    px(ctx, 2, 12, 12, 3, 'rgba(20, 20, 18, 0.28)');
-    // Dark outline
-    px(ctx, 3, 4, 10, 9, '#32353b');
-    px(ctx, 2, 6, 12, 6, '#32353b');
-    px(ctx, 4, 3, 8, 10, '#32353b');
-    // Main rock body
-    px(ctx, 3, 6, 10, 6, '#6e7681');
-    px(ctx, 4, 4, 8, 8, '#858e99');
-    // Faceted highlights
-    px(ctx, 4, 4, 6, 4, '#a6afb8');
-    px(ctx, 5, 4, 3, 2, '#cfd6de');
-    // Subtle cracks & shadow facet
-    px(ctx, 9, 7, 3, 4, '#565d66');
-    px(ctx, 7, 8, 1, 3, '#444a52');
-    // Tiny moss pixel
-    px(ctx, 4, 10, 2, 1, '#5b8f34');
+    pixelEllipse(ctx, 16, 26, 12, 4, 'rgba(22, 22, 18, 0.3)');
+    drawBlobCluster(ctx, [
+      [13, 18, 9, 8], [20, 19, 8, 7], [16, 14, 8, 6]
+    ], '#2c3038', '#6f7782');
+    // Faceted rock planes
+    pixelEllipse(ctx, 14, 14, 7, 4, '#959fa8');
+    pixelEllipse(ctx, 13, 12, 4, 2, '#c5cdd6');
+    px(ctx, 11, 11, 3, 1, '#e3e8ed');
+    // Shadow facet & fracture crack
+    pixelEllipse(ctx, 21, 21, 5, 4, '#545c66');
+    px(ctx, 16, 16, 1, 5, '#3b414a');
+    px(ctx, 17, 20, 2, 2, '#3b414a');
+    // Soft moss tuft on corner
+    px(ctx, 7, 21, 4, 2, '#4e8530');
+    px(ctx, 8, 20, 2, 1, '#7cc04d');
     return c;
   }
 
+  // --- 56x76 Iconic Stardew Valley Oak/Maple/Pine Tree! ---
   function createTree(season = 0) {
     const p = SEASON_PALETTES[season] || SEASON_PALETTES[0];
-    // Larger 24x32 lush Stardew Valley oak/maple/pine silhouette
-    const c = makeCanvas(24, 32);
+    const c = makeCanvas(56, 76);
     const ctx = c.getContext('2d');
 
-    // Broad dappled ground shadow
-    px(ctx, 4, 26, 16, 4, 'rgba(20, 32, 16, 0.26)');
-    px(ctx, 6, 25, 12, 6, 'rgba(20, 32, 16, 0.16)');
+    // Broad dappled elliptical shadow on ground
+    pixelEllipse(ctx, 28, 68, 22, 6, 'rgba(18, 30, 14, 0.22)');
+    pixelEllipse(ctx, 28, 68, 16, 4, 'rgba(18, 30, 14, 0.16)');
 
-    // Rooted trunk with bark texture & outline
-    px(ctx, 9, 17, 6, 11, p.trunkOutline);
-    px(ctx, 8, 25, 8, 3, p.trunkOutline);
-    px(ctx, 10, 18, 4, 9, p.trunkMid);
-    px(ctx, 9, 26, 6, 1, p.trunkMid);
-    px(ctx, 10, 18, 1, 9, p.trunkHi);
-    px(ctx, 13, 19, 1, 8, p.trunkDark);
-    px(ctx, 11, 21, 1, 3, p.trunkDark);
+    // Rooted trunk with flared roots & textured bark
+    px(ctx, 22, 42, 12, 26, p.trunkOut);
+    px(ctx, 19, 62, 18, 7, p.trunkOut);
+    px(ctx, 17, 65, 22, 4, p.trunkOut);
+    // Main bark fill
+    px(ctx, 23, 43, 10, 25, p.trunkMid);
+    px(ctx, 20, 63, 16, 5, p.trunkMid);
+    px(ctx, 18, 66, 20, 2, p.trunkDark);
+    // Left highlight + right shadow + vertical bark grooves
+    px(ctx, 23, 44, 3, 23, p.trunkHi);
+    px(ctx, 30, 44, 3, 24, p.trunkDark);
+    px(ctx, 32, 46, 1, 22, p.trunkDeep);
+    px(ctx, 26, 48, 1, 8, p.trunkDark);
+    px(ctx, 28, 55, 1, 9, p.trunkDeep);
+    px(ctx, 22, 64, 3, 3, p.trunkHi);
+    // Under-canopy cast shadow on upper trunk
+    px(ctx, 23, 42, 10, 5, p.trunkDeep);
 
-    // Leaf canopy silhouette outline
-    px(ctx, 4, 7, 16, 12, p.treeOutline);
-    px(ctx, 2, 10, 20, 8, p.treeOutline);
-    px(ctx, 6, 3, 12, 17, p.treeOutline);
-    px(ctx, 8, 2, 8, 18, p.treeOutline);
-
-    // Deep lower shadow foliage
-    px(ctx, 3, 11, 18, 6, p.treeShadow);
-    px(ctx, 5, 15, 14, 4, p.treeShadow);
-    px(ctx, 7, 17, 10, 2, p.treeShadow);
-
-    // Dark mid foliage clusters
-    px(ctx, 3, 10, 18, 5, p.treeDark);
-    px(ctx, 5, 6, 14, 10, p.treeDark);
-    px(ctx, 7, 4, 10, 12, p.treeDark);
-
-    // Main sunlit foliage puffs
-    px(ctx, 4, 9, 7, 5, p.treeMid);
-    px(ctx, 12, 9, 8, 5, p.treeMid);
-    px(ctx, 6, 4, 12, 8, p.treeMid);
-    px(ctx, 8, 3, 8, 6, p.treeMid);
-
-    // Upper-left bright highlights
-    px(ctx, 5, 8, 5, 3, p.treeHi);
-    px(ctx, 7, 4, 8, 4, p.treeHi);
-    px(ctx, 13, 8, 5, 3, p.treeHi);
-    px(ctx, 9, 3, 5, 2, p.treeSpark);
-    px(ctx, 6, 8, 2, 2, p.treeSpark);
-    px(ctx, 14, 8, 2, 1, p.treeSpark);
-
-    // Dappled leaf pixel details
-    px(ctx, 9, 11, 2, 1, p.treeDark);
-    px(ctx, 13, 12, 2, 1, p.treeDark);
-    px(ctx, 7, 14, 2, 1, p.treeShadow);
-    px(ctx, 14, 14, 2, 1, p.treeShadow);
-    return c;
-  }
-
-  function createShippingBin() {
-    const c = makeCanvas();
-    const ctx = c.getContext('2d');
-    // Ground shadow
-    px(ctx, 1, 13, 14, 2, 'rgba(20, 14, 6, 0.3)');
-    // Dark outline
-    px(ctx, 1, 2, 14, 13, '#361e0f');
-    // Wooden body planks
-    px(ctx, 2, 6, 12, 8, '#9e6231');
-    px(ctx, 2, 6, 12, 1, '#774520');
-    px(ctx, 5, 7, 1, 7, '#6b3d1b');
-    px(ctx, 10, 7, 1, 7, '#6b3d1b');
-    px(ctx, 3, 8, 2, 5, '#b67841');
-    px(ctx, 7, 8, 2, 5, '#b67841');
-    // Overhanging wooden lid
-    px(ctx, 1, 2, 14, 4, '#361e0f');
-    px(ctx, 2, 2, 12, 3, '#cf8f52');
-    px(ctx, 2, 2, 12, 1, '#e6b174');
-    // Iron corner brackets & brass clasp (Stardew signature!)
-    px(ctx, 2, 6, 2, 2, '#525866');
-    px(ctx, 12, 6, 2, 2, '#525866');
-    px(ctx, 2, 12, 2, 2, '#525866');
-    px(ctx, 12, 12, 2, 2, '#525866');
-    px(ctx, 7, 5, 2, 3, '#f0c243');
-    px(ctx, 7, 5, 2, 1, '#fff09c');
-    return c;
-  }
-
-  function createWell() {
-    const c = makeCanvas(16, 20);
-    const ctx = c.getContext('2d');
-    // Ground shadow
-    px(ctx, 1, 17, 14, 3, 'rgba(20, 18, 14, 0.28)');
-    // Stone base outline
-    px(ctx, 2, 10, 12, 8, '#383a40');
-    // Cobblestone well ring
-    px(ctx, 3, 11, 10, 6, '#878d96');
-    px(ctx, 3, 11, 4, 2, '#a9b0b8');
-    px(ctx, 8, 11, 5, 2, '#9ba2ab');
-    px(ctx, 3, 14, 5, 2, '#737982');
-    px(ctx, 9, 14, 4, 2, '#8b919b');
-    px(ctx, 7, 11, 1, 6, '#575c63');
-    px(ctx, 3, 13, 10, 1, '#575c63');
-    // Water surface inside well
-    px(ctx, 4, 10, 8, 2, '#2b77a8');
-    px(ctx, 5, 10, 4, 1, '#7cc7e8');
-    // Wooden roof posts & rope
-    px(ctx, 3, 4, 2, 7, '#452713');
-    px(ctx, 4, 4, 1, 6, '#9c6234');
-    px(ctx, 11, 4, 2, 7, '#452713');
-    px(ctx, 11, 4, 1, 6, '#9c6234');
-    px(ctx, 7, 5, 2, 5, '#d6ba8a'); // rope
-    // Shingled wooden roof
-    px(ctx, 1, 2, 14, 4, '#3d1f14');
-    px(ctx, 3, 0, 10, 3, '#3d1f14');
-    px(ctx, 2, 3, 12, 2, '#a44332');
-    px(ctx, 4, 1, 8, 2, '#c75a42');
-    px(ctx, 5, 1, 6, 1, '#df785b');
-    return c;
-  }
-
-  function createShopStall() {
-    const c = makeCanvas(32, 26);
-    const ctx = c.getContext('2d');
-    // Ground shadow
-    px(ctx, 2, 23, 28, 3, 'rgba(24, 18, 10, 0.26)');
-    // Counter base with wood paneling & outline
-    px(ctx, 2, 13, 28, 11, '#3a2111');
-    px(ctx, 3, 15, 26, 8, '#9b6132');
-    for (let x = 6; x < 28; x += 5) px(ctx, x, 15, 1, 8, '#6e401e');
-    // Top counter slab
-    px(ctx, 2, 13, 28, 3, '#3a2111');
-    px(ctx, 3, 13, 26, 2, '#d49a5d');
-    px(ctx, 3, 13, 26, 1, '#ecc086');
-
-    // Crates & goods on display (apples, greens, seed bags)
-    px(ctx, 5, 10, 6, 4, '#5e361a');
-    px(ctx, 6, 11, 4, 2, '#e24a3b'); px(ctx, 7, 10, 2, 1, '#ff7b6b');
-    px(ctx, 13, 10, 6, 4, '#5e361a');
-    px(ctx, 14, 11, 4, 2, '#59a944'); px(ctx, 15, 10, 2, 1, '#8bd468');
-    px(ctx, 21, 10, 6, 4, '#5e361a');
-    px(ctx, 22, 10, 4, 3, '#f2dfb8'); px(ctx, 23, 11, 2, 1, '#e8a838');
-
-    // Timber canopy posts
-    px(ctx, 3, 6, 3, 8, '#3a2111'); px(ctx, 4, 7, 1, 7, '#a86b3a');
-    px(ctx, 26, 6, 3, 8, '#3a2111'); px(ctx, 27, 7, 1, 7, '#a86b3a');
-
-    // Striped market awning with scalloped edge
-    px(ctx, 0, 1, 32, 8, '#3b1d14');
-    for (let x = 1; x < 31; x += 4) {
-      const red = ((x - 1) / 4) % 2 === 0;
-      px(ctx, x, 2, 4, 5, red ? '#c94132' : '#f7ead2');
-      px(ctx, x, 2, 4, 1, red ? '#e35c4b' : '#fffaf0');
-      px(ctx, x, 6, 4, 1, red ? '#992d22' : '#d8c4a0');
-      px(ctx, x + 1, 7, 2, 1, red ? '#992d22' : '#d8c4a0');
-    }
-    return c;
-  }
-
-  function createHouse() {
-    // Rich Stardew Valley Farmhouse (48x52)
-    const c = makeCanvas(48, 52);
-    const ctx = c.getContext('2d');
-
-    // Ground shadow
-    px(ctx, 3, 47, 42, 5, 'rgba(20, 24, 14, 0.28)');
-
-    // Stone foundation
-    px(ctx, 5, 42, 38, 7, '#353438');
-    px(ctx, 6, 43, 36, 5, '#8c8a85');
-    for (let x = 6; x < 41; x += 5) {
-      px(ctx, x, 43, 4, 2, '#aba8a0');
-      px(ctx, x + 2, 46, 4, 2, '#73716c');
-    }
-
-    // Timber-framed cream & wood-planked walls
-    px(ctx, 5, 22, 38, 21, '#3b2212');
-    px(ctx, 7, 23, 34, 19, '#e7c99b');
-    // Horizontal clapboard siding lines
-    for (let y = 26; y <= 40; y += 3) {
-      px(ctx, 7, y, 34, 1, '#cfa976');
-    }
-    // Under-eave shadow
-    px(ctx, 7, 23, 34, 3, '#b88f5d');
-    // Corner wooden beams
-    px(ctx, 6, 23, 3, 20, '#6e4120'); px(ctx, 7, 23, 1, 20, '#995f34');
-    px(ctx, 39, 23, 3, 20, '#6e4120'); px(ctx, 40, 23, 1, 20, '#995f34');
-
-    // Stone Chimney (right side)
-    px(ctx, 33, 2, 8, 15, '#353438');
-    px(ctx, 34, 3, 6, 13, '#88837e');
-    px(ctx, 34, 3, 3, 3, '#a8a29b');
-    px(ctx, 37, 7, 3, 3, '#6e6a66');
-    px(ctx, 34, 10, 3, 3, '#a8a29b');
-    px(ctx, 32, 1, 10, 3, '#353438');
-    px(ctx, 33, 2, 8, 1, '#b8b2aa');
-
-    // Warm rustic shingled roof (layered terracotta / redwood)
-    px(ctx, 1, 14, 46, 11, '#3c1b12');
-    px(ctx, 4, 9, 40, 7, '#3c1b12');
-    px(ctx, 8, 5, 32, 6, '#3c1b12');
-    px(ctx, 13, 2, 22, 4, '#3c1b12');
-
-    // Roof shingles rows
-    const roofRows = [
-      [14, 3, 20, '#c85b3a', '#df7a52'],
-      [9, 6, 30, '#b84c2f', '#d46844'],
-      [6, 10, 36, '#a94127', '#c75938'],
-      [3, 14, 42, '#993821', '#b84c2f'],
-      [2, 18, 44, '#872f1c', '#a84228']
+    // Rich multi-lobed Stardew foliage silhouette (Sel-out dark green/maroon outline!)
+    const canopyBlobs = [
+      [28, 22, 18, 16],
+      [15, 31, 12, 11],
+      [41, 31, 12, 11],
+      [28, 36, 17, 11],
+      [20, 15, 11, 10],
+      [36, 15, 11, 10],
+      [28, 10, 12, 8]
     ];
-    roofRows.forEach(([x, y, w, main, hi]) => {
-      px(ctx, x, y, w, 4, main);
-      px(ctx, x, y, w, 1, hi);
-      for (let sx = x + 3; sx < x + w - 2; sx += 5) {
-        px(ctx, sx, y + 1, 1, 3, '#692214');
-      }
+    drawBlobCluster(ctx, canopyBlobs, p.treeOut, p.treeDeep);
+
+    // Layer 2: dark foliage volume
+    [
+      [28, 21, 17, 14], [15, 30, 11, 10], [41, 30, 11, 10],
+      [28, 34, 15, 9], [20, 14, 10, 9], [36, 14, 10, 9], [28, 9, 11, 7]
+    ].forEach(([cx, cy, rx, ry]) => pixelEllipse(ctx, cx, cy, rx, ry, p.treeDark));
+
+    // Layer 3: lush mid leaf puffs
+    [
+      [28, 18, 15, 12], [15, 28, 9, 8], [41, 28, 9, 8],
+      [22, 13, 9, 8], [34, 13, 9, 8], [28, 8, 9, 6], [28, 29, 12, 7]
+    ].forEach(([cx, cy, rx, ry]) => pixelEllipse(ctx, cx, cy, rx, ry, p.treeMid));
+
+    // Layer 4: sunlit upper-left leaf clusters
+    [
+      [22, 12, 8, 6], [33, 13, 7, 5], [14, 26, 7, 5], [27, 7, 7, 4],
+      [26, 20, 9, 6], [39, 25, 6, 4]
+    ].forEach(([cx, cy, rx, ry]) => pixelEllipse(ctx, cx, cy, rx, ry, p.treeLight));
+
+    // Layer 5: bright crown highlights & sunlit leaf tips
+    [
+      [21, 10, 5, 3], [27, 6, 5, 2], [13, 24, 4, 2], [25, 18, 5, 3], [33, 11, 4, 2]
+    ].forEach(([cx, cy, rx, ry]) => pixelEllipse(ctx, cx, cy, rx, ry, p.treeHi));
+
+    // Sunlit sparkles & interior leaf depth notches (breaks up smoothness into crisp pixel art!)
+    [[20, 9], [26, 5], [28, 5], [12, 23], [24, 17], [32, 10]].forEach(([x, y]) => px(ctx, x, y, 2, 1, p.treeSpark));
+    [[18, 33], [24, 37], [33, 36], [39, 32], [22, 24], [32, 23], [28, 15]].forEach(([x, y]) => {
+      px(ctx, x, y, 3, 2, p.treeDeep);
+      px(ctx, x + 1, y - 1, 2, 1, p.treeDark);
     });
-    // Roof ridge beam & eave trim
-    px(ctx, 13, 2, 22, 1, '#eb966c');
-    px(ctx, 2, 22, 44, 2, '#5a3218');
-    px(ctx, 3, 22, 42, 1, '#9c6234');
-
-    // Wooden front door with porch step
-    px(ctx, 19, 30, 10, 15, '#3b2212');
-    px(ctx, 20, 31, 8, 13, '#8b5328');
-    px(ctx, 21, 32, 6, 11, '#a96b3a');
-    px(ctx, 22, 33, 4, 4, '#7d4a23'); // upper panel
-    px(ctx, 22, 39, 4, 4, '#7d4a23'); // lower panel
-    px(ctx, 26, 38, 2, 2, '#f5c84b'); // brass doorknob
-    // Porch wooden step
-    px(ctx, 17, 45, 14, 4, '#3b2212');
-    px(ctx, 18, 46, 12, 2, '#c88e55');
-    px(ctx, 18, 46, 12, 1, '#e5b57c');
-
-    // Cozy porch lantern next to door
-    px(ctx, 16, 32, 2, 3, '#3b2212');
-    px(ctx, 16, 33, 2, 2, '#ffcf5c');
-
-    // Cottage windows with shutters & flower boxes
-    const drawWin = (wx, wy) => {
-      // Shutters
-      px(ctx, wx - 2, wy, 2, 8, '#3d6634');
-      px(ctx, wx + 8, wy, 2, 8, '#3d6634');
-      // Frame
-      px(ctx, wx, wy, 8, 8, '#3b2212');
-      px(ctx, wx + 1, wy + 1, 6, 6, '#79c2e0');
-      px(ctx, wx + 1, wy + 1, 3, 3, '#b8e8fa');
-      px(ctx, wx + 2, wy + 2, 1, 1, '#ffffff');
-      // Mullions
-      px(ctx, wx + 3, wy + 1, 1, 6, '#5c341a');
-      px(ctx, wx + 1, wy + 4, 6, 1, '#5c341a');
-      // Flower box under sill
-      px(ctx, wx - 1, wy + 8, 10, 3, '#4a2914');
-      px(ctx, wx, wy + 9, 8, 1, '#9c6234');
-      px(ctx, wx, wy + 7, 8, 2, '#438a36');
-      px(ctx, wx + 1, wy + 7, 2, 1, '#f05a5a');
-      px(ctx, wx + 5, wy + 7, 2, 1, '#ffde59');
-    };
-    drawWin(10, 29);
-    drawWin(30, 29);
     return c;
   }
 
-  function createBarn() {
-    // Classic Stardew Valley Red Barn with gambrel roof & white X-doors (48x40)
-    const c = makeCanvas(48, 40);
+  // --- 32x32 Shipping Bin (Closed & Open) ---
+  function createShippingBin(open = false) {
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 28, 13, 3, 'rgba(20, 14, 6, 0.32)');
+    if (open) {
+      px(ctx, 2, 1, 28, 8, '#381e0e');
+      woodWall(ctx, 4, 2, 24, 6, { base: '#cf8f52', seam: '#7a4822', hi: '#ecc086', grain: '#b0723b' }, false, 3);
+      px(ctx, 2, 9, 28, 20, '#381e0e');
+      px(ctx, 4, 10, 24, 6, '#261309');
+      woodWall(ctx, 4, 16, 24, 11, { base: '#9e6231', seam: '#633818', hi: '#c2834c', grain: '#824e24' }, true, 6);
+    } else {
+      px(ctx, 2, 5, 28, 24, '#381e0e');
+      woodWall(ctx, 4, 12, 24, 15, { base: '#9e6231', seam: '#633818', hi: '#c2834c', grain: '#824e24' }, true, 6);
+      px(ctx, 4, 12, 24, 2, '#593317'); // shadow under overhanging lid
+      // Slanted overhanging lid
+      px(ctx, 1, 4, 30, 9, '#381e0e');
+      woodWall(ctx, 3, 5, 26, 7, { base: '#d19254', seam: '#824e24', hi: '#efc489', grain: '#b5773f' }, false, 3);
+    }
+    // Forged iron corner straps & gleaming brass clasp
+    [[3, 13], [25, 13], [3, 24], [25, 24]].forEach(([x, y]) => {
+      px(ctx, x, y, 4, 3, '#2d3138');
+      px(ctx, x + 1, y + 1, 2, 1, '#7a828f');
+    });
+    const cy = open ? 14 : 10;
+    px(ctx, 13, cy, 6, 6, '#381e0e');
+    px(ctx, 14, cy + 1, 4, 4, '#e5a92b');
+    px(ctx, 14, cy + 1, 4, 1, '#fff09c');
+    return c;
+  }
+
+  // --- 32x40 Cobblestone Well ---
+  function createWell() {
+    const c = makeCanvas(32, 40);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 36, 13, 3, 'rgba(20, 18, 14, 0.3)');
+    px(ctx, 3, 20, 26, 17, '#32353b');
+    stoneMasonry(ctx, 4, 22, 24, 14, {
+      mortar: '#4a4f57', hi: '#b5bcc4', mid: '#8f96a0', dark: '#737a85', edgeHi: '#d4dae0', edgeSh: '#5c626b'
+    }, 5);
+    // Shimmering water inside rim
+    px(ctx, 6, 20, 20, 4, '#1f5a85');
+    px(ctx, 7, 21, 18, 2, '#3a91c2');
+    px(ctx, 9, 21, 7, 1, '#8fd3f4');
+    // Timber posts, crossbar & bucket rope
+    [6, 22].forEach(x => {
+      px(ctx, x, 9, 4, 13, '#3b2110');
+      px(ctx, x + 1, 10, 2, 11, '#9e6231');
+      px(ctx, x + 1, 10, 1, 11, '#c98c53');
+    });
+    px(ctx, 10, 12, 12, 3, '#6e3f1e');
+    px(ctx, 15, 12, 2, 9, '#e0c694'); // rope
+    // Shingled gabled well roof
+    px(ctx, 1, 5, 30, 7, '#3b1910');
+    px(ctx, 5, 1, 22, 6, '#3b1910');
+    drawShingleRow(ctx, 6, 2, 20, 4, { base: '#c45238', hi: '#e67c5c', shadow: '#802b1b', seam: '#6b2215' }, 0);
+    drawShingleRow(ctx, 3, 6, 26, 5, { base: '#a63e29', hi: '#c95c40', shadow: '#6b2215', seam: '#591b10' }, 1);
+    return c;
+  }
+
+  // --- 64x52 Pelican-Style Market Shop Stall ---
+  function createShopStall() {
+    const c = makeCanvas(64, 52);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 32, 47, 28, 4, 'rgba(20, 16, 10, 0.28)');
+
+    // Lower wooden counter body
+    px(ctx, 4, 26, 56, 22, '#381e0e');
+    woodWall(ctx, 6, 30, 52, 16, { base: '#9e6030', seam: '#5e3518', hi: '#c4834b', grain: '#7d4922' }, true, 7);
+    // Decorative counter front sign
+    px(ctx, 22, 33, 20, 10, '#381e0e');
+    px(ctx, 24, 35, 16, 6, '#f5dca0');
+    px(ctx, 26, 37, 12, 2, '#8c4422');
+    // Thick counter slab
+    px(ctx, 3, 25, 58, 6, '#381e0e');
+    px(ctx, 5, 26, 54, 4, '#d99e60');
+    px(ctx, 5, 26, 54, 1, '#f2c88f');
+
+    // Display produce crates (red apples, fresh greens, golden seeds)
+    const drawCrate = (cx, colMain, colHi, colSh) => {
+      px(ctx, cx, 18, 12, 9, '#3b2110');
+      px(ctx, cx + 1, 21, 10, 5, '#8c5328');
+      px(ctx, cx + 2, 19, 8, 4, colSh);
+      px(ctx, cx + 2, 18, 3, 3, colMain); px(ctx, cx + 6, 18, 3, 3, colMain);
+      px(ctx, cx + 4, 17, 4, 3, colMain);
+      px(ctx, cx + 3, 18, 1, 1, colHi); px(ctx, cx + 5, 17, 2, 1, colHi);
+    };
+    drawCrate(9, '#e04132', '#ff8c7d', '#9e2319');
+    drawCrate(26, '#58ad42', '#9ce06c', '#2d6e26');
+    drawCrate(43, '#f0be43', '#fff09c', '#b57b1b');
+
+    // Sturdy canopy posts
+    [6, 54].forEach(x => {
+      px(ctx, x, 13, 4, 14, '#381e0e');
+      px(ctx, x + 1, 14, 2, 12, '#a86b3a');
+      px(ctx, x + 1, 14, 1, 12, '#d49a60');
+    });
+
+    // Scalloped red & cream striped awning
+    px(ctx, 1, 2, 62, 15, '#3b1812');
+    for (let x = 2; x < 62; x += 6) {
+      const red = ((x - 2) / 6) % 2 === 0;
+      const main = red ? '#c93e2e' : '#f7ead2';
+      const hi   = red ? '#e66450' : '#fffdf5';
+      const sh   = red ? '#91261b' : '#d6c19e';
+      px(ctx, x, 3, 6, 11, main);
+      px(ctx, x, 3, 6, 2, hi);
+      px(ctx, x, 11, 6, 3, sh);
+      // Scalloped curved valance edge
+      px(ctx, x + 1, 14, 4, 2, sh);
+      px(ctx, x + 2, 16, 2, 1, '#3b1812');
+    }
+    return c;
+  }
+
+  // --- 96x104 Stardew Valley Signature Farmhouse! ---
+  function createHouse() {
+    const c = makeCanvas(96, 104);
     const ctx = c.getContext('2d');
 
-    // Ground shadow
-    px(ctx, 2, 35, 44, 5, 'rgba(20, 20, 12, 0.28)');
+    // Soft broad foundation shadow
+    pixelEllipse(ctx, 48, 97, 43, 6, 'rgba(18, 24, 12, 0.28)');
+
+    // Stone masonry foundation
+    px(ctx, 9, 83, 78, 15, '#2e2e33');
+    stoneMasonry(ctx, 11, 85, 74, 11, {
+      mortar: '#4a4845', hi: '#aba69e', mid: '#8c8780', dark: '#706c66', edgeHi: '#c9c4bc', edgeSh: '#595652'
+    }, 5);
+
+    // Clapboard cream walls with timber corner beams
+    px(ctx, 9, 43, 78, 42, '#3b2110');
+    woodWall(ctx, 13, 45, 70, 39, { base: '#ebd0a4', seam: '#c7a06c', hi: '#f7e5c3', grain: '#dbb884' }, false, 6);
+    // Deep under-eave cast shadow
+    px(ctx, 13, 45, 70, 5, 'rgba(84, 44, 18, 0.35)');
+    // Sturdy timber corner posts
+    [10, 80].forEach(bx => {
+      px(ctx, bx, 44, 6, 41, '#4a2914');
+      px(ctx, bx + 1, 45, 4, 39, '#855028');
+      px(ctx, bx + 1, 45, 2, 39, '#ab6d3b');
+    });
+
+    // Tall brick/stone Chimney on right roof slope
+    px(ctx, 65, 3, 16, 32, '#2e2c30');
+    stoneMasonry(ctx, 67, 5, 12, 28, {
+      mortar: '#474340', hi: '#a69e97', mid: '#878079', dark: '#6b6560', edgeHi: '#c4bdb6', edgeSh: '#544f4b'
+    }, 5);
+    px(ctx, 63, 2, 20, 5, '#2e2c30');
+    px(ctx, 65, 3, 16, 3, '#b5aea6');
+    px(ctx, 65, 3, 16, 1, '#dbd5ce');
+
+    // Warm Terracotta Shingled Roof (layered rows + gable overhang)
+    const roofSpec = [
+      [25, 4,  46, 7],
+      [18, 10, 60, 8],
+      [12, 17, 72, 8],
+      [7,  24, 82, 8],
+      [3,  31, 90, 8],
+      [1,  38, 94, 8]
+    ];
+    roofSpec.forEach(([x, y, w, h]) => px(ctx, x - 1, y - 1, w + 2, h + 2, '#3b1810'));
+    const roofTones = [
+      { base: '#cf613e', hi: '#eb8760', shadow: '#943a22', seam: '#752a17', spark: '#f5a57d' },
+      { base: '#c25434', hi: '#de7852', shadow: '#87331d', seam: '#6b2413', spark: '#eb946e' },
+      { base: '#b5492b', hi: '#d16a45', shadow: '#7a2b17', seam: '#611f10' },
+      { base: '#a63f24', hi: '#c25d3b', shadow: '#6e2412', seam: '#541a0d' },
+      { base: '#96361d', hi: '#b35132', shadow: '#611e0e', seam: '#4a1509' },
+      { base: '#872e18', hi: '#a3462a', shadow: '#52180b', seam: '#3d1107' }
+    ];
+    roofSpec.forEach(([x, y, w, h], idx) => drawShingleRow(ctx, x, y, w, h, roofTones[idx], idx));
+    // Roof ridge beam & eave trim
+    px(ctx, 24, 3, 48, 3, '#3b1810');
+    px(ctx, 25, 4, 46, 1, '#f5b084');
+    px(ctx, 2, 44, 92, 4, '#4a2612');
+    px(ctx, 4, 45, 88, 2, '#a36535');
+
+    // Front Wooden Door with recessed panels, brass knob & porch steps
+    px(ctx, 38, 59, 20, 29, '#3b2110');
+    px(ctx, 40, 61, 16, 26, '#8f5529');
+    px(ctx, 42, 63, 12, 23, '#ad6d3b');
+    px(ctx, 44, 65, 8, 8, '#7a4620'); px(ctx, 45, 66, 6, 6, '#965a2e');
+    px(ctx, 44, 76, 8, 8, '#7a4620'); px(ctx, 45, 77, 6, 6, '#965a2e');
+    // Brass knob
+    px(ctx, 52, 74, 3, 3, '#3b2110');
+    px(ctx, 52, 74, 2, 2, '#f7cf54');
+    // Small door canopy & porch steps
+    px(ctx, 35, 56, 26, 4, '#3b2110');
+    px(ctx, 36, 57, 24, 2, '#b5492b');
+    px(ctx, 34, 88, 28, 10, '#3b2110');
+    px(ctx, 36, 89, 24, 3, '#d99e60'); px(ctx, 36, 89, 24, 1, '#f2c88f');
+    px(ctx, 36, 93, 24, 3, '#bd8348'); px(ctx, 36, 93, 24, 1, '#dba469');
+
+    // Warm Porch Lantern
+    px(ctx, 32, 63, 5, 8, '#2d2d34');
+    px(ctx, 33, 65, 3, 4, '#ffcf5c');
+    px(ctx, 34, 66, 1, 2, '#fff9cc');
+
+    // Cottage Windows with Forest-Green Shutters, Glass Shine & Blooming Flower Boxes
+    const drawWindow = (wx, wy) => {
+      // Louvered green shutters
+      [wx - 5, wx + 16].forEach(sx => {
+        px(ctx, sx, wy, 5, 16, '#1e3b1e');
+        px(ctx, sx + 1, wy + 1, 3, 14, '#3d7036');
+        for (let sy = wy + 3; sy < wy + 14; sy += 3) px(ctx, sx + 1, sy, 3, 1, '#2a5226');
+      });
+      // Outer wood frame & glass
+      px(ctx, wx, wy, 16, 16, '#3b2110');
+      px(ctx, wx + 1, wy + 1, 14, 14, '#f5e8ce');
+      px(ctx, wx + 2, wy + 2, 12, 12, '#69b3d6');
+      px(ctx, wx + 2, wy + 2, 6, 6, '#9cd8f2');
+      px(ctx, wx + 3, wy + 3, 3, 2, '#ffffff');
+      px(ctx, wx + 8, wy + 9, 4, 3, '#4c94b8');
+      // Cross mullions
+      px(ctx, wx + 7, wy + 2, 2, 12, '#5c3318');
+      px(ctx, wx + 2, wy + 7, 12, 2, '#5c3318');
+      // Terracotta flower box with red & yellow blossoms
+      px(ctx, wx - 2, wy + 16, 20, 6, '#3b2110');
+      px(ctx, wx - 1, wy + 17, 18, 4, '#9e5d30');
+      px(ctx, wx - 1, wy + 17, 18, 1, '#c7814c');
+      // Lush leaves + blossoms
+      px(ctx, wx, wy + 14, 16, 3, '#36782c');
+      px(ctx, wx + 2, wy + 13, 12, 2, '#5cb043');
+      px(ctx, wx + 2, wy + 13, 3, 2, '#e84848'); px(ctx, wx + 3, wy + 13, 1, 1, '#ffa8a8');
+      px(ctx, wx + 10, wy + 13, 3, 2, '#ffd94a'); px(ctx, wx + 11, wy + 13, 1, 1, '#fff8c4');
+    };
+    drawWindow(20, 58);
+    drawWindow(60, 58);
+    return c;
+  }
+
+  // --- 96x80 Iconic Red Stardew Barn! ---
+  function createBarn() {
+    const c = makeCanvas(96, 80);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 48, 73, 44, 6, 'rgba(18, 18, 10, 0.28)');
 
     // Stone base
-    px(ctx, 3, 33, 42, 4, '#363438');
-    px(ctx, 4, 34, 40, 2, '#8b8780');
+    px(ctx, 6, 65, 84, 9, '#2e2e33');
+    stoneMasonry(ctx, 8, 67, 80, 6, {
+      mortar: '#4a4845', hi: '#a8a39b', mid: '#8a857e', dark: '#6e6a64', edgeHi: '#c7c2ba', edgeSh: '#575450'
+    }, 4);
 
-    // Red vertical board walls
-    px(ctx, 3, 15, 42, 19, '#3d1514');
-    px(ctx, 4, 16, 40, 17, '#b5342a');
-    for (let x = 7; x < 42; x += 4) {
-      px(ctx, x, 16, 1, 17, '#8f251e');
-    }
-    // Under-eave shadow
-    px(ctx, 4, 16, 40, 2, '#7d1e18');
+    // Classic Red Vertical-Plank Barn Wall
+    px(ctx, 6, 30, 84, 37, '#3d1312');
+    woodWall(ctx, 8, 32, 80, 34, { base: '#b83228', seam: '#7d1e18', hi: '#d44c3f', grain: '#9c271f' }, true, 6);
+    px(ctx, 8, 32, 80, 4, 'rgba(61, 14, 12, 0.4)');
 
-    // White barn corner trims
-    px(ctx, 4, 16, 2, 17, '#f2e8d5');
-    px(ctx, 42, 16, 2, 17, '#f2e8d5');
+    // Crisp White Corner Trims
+    px(ctx, 8, 32, 4, 34, '#f2e8d5');
+    px(ctx, 84, 32, 4, 34, '#f2e8d5');
 
-    // Double sliding barn door with white cross-bracing
-    px(ctx, 15, 20, 18, 15, '#3d1514');
-    px(ctx, 16, 21, 16, 13, '#f2e8d5');
-    px(ctx, 18, 23, 12, 11, '#8c241d');
-    px(ctx, 23, 23, 2, 11, '#f2e8d5');
-    // White X-brace pixels
-    for (let i = 0; i < 5; i++) {
-      px(ctx, 18 + i, 23 + i * 2, 1, 2, '#f2e8d5');
-      px(ctx, 29 - i, 23 + i * 2, 1, 2, '#f2e8d5');
+    // Double Sliding X-Braced Barn Doors
+    px(ctx, 30, 40, 36, 28, '#3d1312');
+    px(ctx, 32, 42, 32, 25, '#f2e8d5');
+    px(ctx, 35, 45, 26, 22, '#8c221b');
+    px(ctx, 46, 45, 4, 22, '#f2e8d5');
+    for (let i = 0; i < 10; i++) {
+      px(ctx, 36 + i, 46 + i * 2, 2, 2, '#f2e8d5');
+      px(ctx, 58 - i, 46 + i * 2, 2, 2, '#f2e8d5');
     }
 
-    // Gambrel roof (2-pitch dark cedar shingles)
-    px(ctx, 1, 10, 46, 7, '#2f1a0f');
-    px(ctx, 5, 4, 38, 7, '#2f1a0f');
-    px(ctx, 13, 0, 22, 5, '#2f1a0f');
+    // Two-Pitch Gambrel Cedar Roof
+    const gambrel = [
+      [25, 2,  46, 8],
+      [11, 9,  74, 11],
+      [3,  19, 90, 12]
+    ];
+    gambrel.forEach(([x, y, w, h]) => px(ctx, x - 1, y - 1, w + 2, h + 2, '#2b160c'));
+    drawShingleRow(ctx, 26, 3,  44, 7, { base: '#9e683b', hi: '#c78c56', shadow: '#6b4222', seam: '#543218' }, 0);
+    drawShingleRow(ctx, 12, 10, 72, 10, { base: '#87552f', hi: '#ad7344', shadow: '#59361b', seam: '#472913' }, 1);
+    drawShingleRow(ctx, 4,  20, 88, 10, { base: '#6e4323', hi: '#915c34', shadow: '#472812', seam: '#381e0d' }, 0);
 
-    px(ctx, 2, 11, 44, 5, '#6e4425');
-    px(ctx, 6, 5, 36, 6, '#845430');
-    px(ctx, 14, 1, 20, 4, '#9b673c');
-    px(ctx, 14, 1, 20, 1, '#be8757');
-    // Shingle lines
-    for (let x = 5; x < 43; x += 5) {
-      px(ctx, x, 12, 1, 3, '#4f2f18');
-      px(ctx, x, 6, 1, 4, '#5e391e');
-    }
-
-    // Hayloft window in gable
-    px(ctx, 20, 7, 8, 7, '#3d1514');
-    px(ctx, 21, 8, 6, 5, '#f2e8d5');
-    px(ctx, 22, 9, 4, 3, '#452816');
-    px(ctx, 22, 11, 4, 1, '#e0b34c'); // peeking hay
+    // Gable Hayloft Window with Peeking Golden Hay
+    px(ctx, 40, 14, 16, 14, '#3d1312');
+    px(ctx, 42, 16, 12, 10, '#f2e8d5');
+    px(ctx, 44, 18, 8, 6, '#361f12');
+    px(ctx, 44, 21, 8, 3, '#e5b33e');
+    px(ctx, 45, 21, 4, 1, '#fff09c');
     return c;
   }
 
+  // --- 72x72 Stardew Mountain Mine Entrance ---
   function createMine() {
-    // Stardew Mountain Mine Entrance with timber frame, tracks & lantern (36x36)
-    const c = makeCanvas(36, 36);
+    const c = makeCanvas(72, 72);
     const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 36, 65, 32, 6, 'rgba(18, 18, 18, 0.3)');
 
-    // Ground shadow
-    px(ctx, 2, 31, 32, 4, 'rgba(18, 18, 18, 0.28)');
+    // Layered cliff rock blobs with Sel-out dark slate outline
+    drawBlobCluster(ctx, [
+      [36, 40, 31, 24], [22, 46, 18, 18], [50, 46, 18, 18],
+      [36, 22, 24, 16], [26, 28, 16, 14], [46, 28, 16, 14]
+    ], '#29272b', '#5e5a57');
+    drawBlobCluster(ctx, [
+      [36, 24, 21, 13], [27, 29, 13, 10], [45, 29, 13, 10], [36, 16, 16, 8]
+    ], null, '#7d7771');
+    pixelEllipse(ctx, 34, 15, 13, 5, '#9e978f');
+    pixelEllipse(ctx, 32, 13, 8, 2, '#bdb6ad');
 
-    // Layered rocky cliff silhouette
-    px(ctx, 2, 10, 32, 23, '#2d2b2e');
-    px(ctx, 5, 5, 26, 28, '#2d2b2e');
-    px(ctx, 9, 2, 18, 31, '#2d2b2e');
+    // Lush mossy patches atop cliff
+    pixelEllipse(ctx, 25, 12, 8, 3, '#4c8733');
+    pixelEllipse(ctx, 46, 15, 7, 3, '#3f732a');
+    px(ctx, 22, 11, 5, 1, '#7bc04d');
 
-    // Cliff strata tones
-    px(ctx, 3, 11, 30, 21, '#615d5a');
-    px(ctx, 6, 6, 24, 16, '#7a7570');
-    px(ctx, 10, 3, 16, 10, '#969089');
-    px(ctx, 12, 4, 10, 4, '#b5afa6');
-    // Mossy top tufts
-    px(ctx, 10, 3, 5, 2, '#5a8f36');
-    px(ctx, 20, 5, 5, 2, '#4a7a2c');
-    // Rock crevices
-    px(ctx, 6, 16, 3, 6, '#484543');
-    px(ctx, 27, 14, 3, 8, '#484543');
+    // Deep pitch-black tunnel mouth
+    px(ctx, 22, 30, 28, 35, '#121014');
+    pixelEllipse(ctx, 36, 30, 14, 7, '#121014');
 
-    // Deep dark cavern opening
-    px(ctx, 11, 15, 14, 18, '#141214');
-    px(ctx, 13, 12, 10, 4, '#141214');
+    // Heavy timber tunnel frame with grain
+    [18, 49].forEach(x => {
+      px(ctx, x, 26, 6, 39, '#361e0e');
+      px(ctx, x + 1, 27, 4, 37, '#8f562b');
+      px(ctx, x + 1, 27, 2, 37, '#b57642');
+    });
+    px(ctx, 16, 22, 40, 7, '#361e0e');
+    woodWall(ctx, 18, 23, 36, 5, { base: '#a36535', seam: '#63391a', hi: '#cf9159', grain: '#824c24' }, false, 4);
 
-    // Heavy timber support beams
-    px(ctx, 9, 13, 3, 20, '#3a2111'); px(ctx, 10, 14, 1, 19, '#91592f');
-    px(ctx, 24, 13, 3, 20, '#3a2111'); px(ctx, 25, 14, 1, 19, '#91592f');
-    px(ctx, 8, 11, 20, 4, '#3a2111'); px(ctx, 9, 12, 18, 2, '#a86a3a');
-    px(ctx, 9, 12, 18, 1, '#c98b54');
+    // Iron Minecart Rails emerging from cave
+    px(ctx, 28, 55, 2, 14, '#8d96a3'); px(ctx, 42, 55, 2, 14, '#8d96a3');
+    [58, 62, 66].forEach(ry => px(ctx, 25, ry, 22, 2, '#6e4222'));
 
-    // Minecart rails emerging
-    px(ctx, 14, 28, 1, 6, '#7d8590');
-    px(ctx, 21, 28, 1, 6, '#7d8590');
-    px(ctx, 13, 30, 10, 1, '#6e4222');
-    px(ctx, 13, 32, 10, 1, '#6e4222');
-
-    // Warm hanging lantern + glowing crystal deeper inside
-    px(ctx, 17, 15, 2, 3, '#ffb732');
-    px(ctx, 17, 16, 2, 1, '#fff3b0');
-    px(ctx, 14, 23, 2, 2, '#4cc9f0');
-    px(ctx, 21, 21, 1, 2, '#c084fc');
+    // Hanging glowing lantern + sparkling gems inside dark tunnel
+    px(ctx, 35, 29, 2, 3, '#4a4e57');
+    px(ctx, 33, 31, 6, 7, '#381e0e');
+    px(ctx, 34, 32, 4, 5, '#ffbe38');
+    px(ctx, 35, 33, 2, 3, '#fff6b8');
+    // Glowing blue quartz & purple amethyst inside
+    px(ctx, 27, 46, 3, 4, '#38bdf8'); px(ctx, 28, 45, 1, 2, '#e0f7ff');
+    px(ctx, 43, 42, 3, 4, '#c084fc'); px(ctx, 44, 41, 1, 2, '#f5d0fe');
     return c;
   }
 
-  // --- Crops (Stardew-style outlined, plump, juicy produce) ---
+  // --- 32x44 Help Wanted Bulletin Board ---
+  function createBoard() {
+    const c = makeCanvas(32, 44);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 39, 12, 3, 'rgba(20, 18, 12, 0.28)');
+    // Posts
+    [6, 21].forEach(x => {
+      px(ctx, x, 26, 5, 14, '#381e0e');
+      px(ctx, x + 1, 27, 3, 12, '#965c2e');
+      px(ctx, x + 1, 27, 1, 12, '#bf8049');
+    });
+    // Framed cork/wood notice board
+    px(ctx, 2, 7, 28, 22, '#381e0e');
+    px(ctx, 4, 9, 24, 18, '#875027');
+    px(ctx, 6, 11, 20, 14, '#ba814a');
+    // Pinned parchment papers with red/blue pins
+    px(ctx, 8, 13, 8, 10, '#fff7dc'); px(ctx, 11, 12, 2, 2, '#d93829');
+    px(ctx, 9, 16, 5, 1, '#9c734b'); px(ctx, 9, 18, 6, 1, '#9c734b'); px(ctx, 9, 20, 4, 1, '#9c734b');
+    px(ctx, 18, 14, 7, 9, '#f7e5b5'); px(ctx, 21, 13, 2, 2, '#2b80ad');
+    px(ctx, 19, 17, 5, 1, '#9c734b'); px(ctx, 19, 19, 4, 1, '#9c734b');
+    // Little gabled shingle roof cap
+    px(ctx, 0, 3, 32, 6, '#3b1810');
+    drawShingleRow(ctx, 2, 4, 28, 4, { base: '#c25434', hi: '#e37b56', shadow: '#7d2c19', seam: '#632010' }, 0);
+    return c;
+  }
+
+  // --- 64x64 Mystical Forest Spirit Shrine (Junimo-inspired!) ---
+  function createShrine(frame = 0) {
+    const c = makeCanvas(64, 64);
+    const ctx = c.getContext('2d');
+    const bob = frame ? -2 : 0;
+    pixelEllipse(ctx, 32, 57, 26, 6, 'rgba(16, 28, 14, 0.28)');
+
+    // Stone pedestal
+    px(ctx, 8, 43, 48, 15, '#2d3138');
+    stoneMasonry(ctx, 10, 45, 44, 11, {
+      mortar: '#4a4f57', hi: '#b8c0c8', mid: '#9299a3', dark: '#757c87', edgeHi: '#dbe0e6', edgeSh: '#5e646e'
+    }, 5);
+    // Mossy stone arch pillars
+    [12, 42].forEach(x => {
+      px(ctx, x, 19, 10, 26, '#2d3138');
+      stoneMasonry(ctx, x + 1, 20, 8, 24, {
+        mortar: '#4a4f57', hi: '#b8c0c8', mid: '#9299a3', dark: '#757c87', edgeHi: '#dbe0e6', edgeSh: '#5e646e'
+      }, 6);
+    });
+    // Rounded mossy stone roof arch
+    drawBlobCluster(ctx, [[32, 16, 24, 9], [32, 11, 18, 7]], '#2d3138', '#969da6');
+    pixelEllipse(ctx, 32, 11, 16, 5, '#b8c0c8');
+    // Growing moss & blossoms on the shrine
+    pixelEllipse(ctx, 18, 12, 7, 3, '#4c9438');
+    pixelEllipse(ctx, 44, 14, 8, 3, '#5cb043');
+    px(ctx, 16, 10, 3, 2, '#ffe066'); px(ctx, 45, 12, 3, 2, '#ffa6c1');
+    px(ctx, 11, 45, 7, 3, '#4c9438'); px(ctx, 46, 46, 7, 3, '#4c9438');
+
+    // Glowing emerald inner sanctuary
+    px(ctx, 22, 22, 20, 23, '#224026');
+    px(ctx, 24, 24, 16, 19, '#325c36');
+    pixelEllipse(ctx, 32, 35, 7, 6, 'rgba(130, 245, 115, 0.25)');
+
+    // Adorable bouncing Forest Spirit (Junimo-style!)
+    pixelEllipse(ctx, 32, 35 + bob, 7, 6, '#1a4220');
+    pixelEllipse(ctx, 32, 35 + bob, 6, 5, '#6ce05a');
+    pixelEllipse(ctx, 31, 33 + bob, 3, 2, '#b8ff94');
+    // Leaf antenna & tiny arms/eyes
+    px(ctx, 31, 26 + bob, 2, 4, '#2d7a2b');
+    px(ctx, 33, 25 + bob, 3, 2, '#7ce866');
+    px(ctx, 29, 35 + bob, 2, 2, '#182b18');
+    px(ctx, 34, 35 + bob, 2, 2, '#182b18');
+    px(ctx, 29, 35 + bob, 1, 1, '#ffffff');
+    px(ctx, 34, 35 + bob, 1, 1, '#ffffff');
+    return c;
+  }
+
+  // --- 32x52 Wooden Lamppost ---
+  function createLamp(lit = false) {
+    const c = makeCanvas(32, 52);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 47, 7, 2, 'rgba(20, 18, 12, 0.3)');
+    // Timber post with bevel
+    px(ctx, 12, 18, 8, 30, '#381e0e');
+    px(ctx, 14, 19, 4, 28, '#8f562b');
+    px(ctx, 14, 19, 2, 28, '#ba7a44');
+    px(ctx, 10, 44, 12, 4, '#381e0e');
+    px(ctx, 11, 45, 10, 2, '#7d4923');
+    // Wrought-iron lantern housing
+    px(ctx, 8, 6, 16, 14, '#272830');
+    px(ctx, 11, 3, 10, 4, '#272830');
+    px(ctx, 12, 4, 8, 2, '#545866');
+    // Glowing lantern glass
+    px(ctx, 10, 8, 12, 10, lit ? '#ffcf54' : '#8ecae6');
+    px(ctx, 12, 9, 8, 8, lit ? '#fff0a6' : '#c8ebfa');
+    px(ctx, 13, 10, 4, 4, lit ? '#ffffff' : '#f0faff');
+    // Iron mullion bars
+    px(ctx, 15, 8, 2, 10, '#272830');
+    return c;
+  }
+
+  // --- 32x32 Sprinklers ---
+  function createSprinkler(quality = false) {
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    pixelEllipse(ctx, 16, 26, 9, 3, 'rgba(20, 18, 12, 0.3)');
+    // 4-way spray arms
+    px(ctx, 6, 15, 20, 4, '#2d2926');
+    px(ctx, 14, 6, 4, 20, '#2d2926');
+    px(ctx, 7, 16, 18, 2, quality ? '#a8b8c9' : '#87919c');
+    // Central metal housing
+    pixelEllipse(ctx, 16, 17, 7, 7, '#2d2926');
+    pixelEllipse(ctx, 16, 17, 6, 6, quality ? '#b8c6d6' : '#b86c36');
+    pixelEllipse(ctx, 15, 15, 4, 4, quality ? '#e2ebf5' : '#e09352');
+    // Gold/iron top jewel nozzle
+    pixelEllipse(ctx, 16, 13, 4, 3, quality ? '#e5a92b' : '#5e6670');
+    px(ctx, 15, 12, 2, 2, quality ? '#fff5b8' : '#b8c0c8');
+    // Bright cyan water tip glints
+    px(ctx, 15, 5, 2, 2, '#62ccf5');
+    px(ctx, 5, 16, 2, 2, '#62ccf5');
+    px(ctx, 25, 16, 2, 2, '#62ccf5');
+    return c;
+  }
+
+  // --- 32x36 Artisan Processing Machines ---
+  function createMachine(type, working = false) {
+    const c = makeCanvas(32, 36);
+    const ctx = c.getContext('2d');
+    const j = working ? -2 : 0;
+    pixelEllipse(ctx, 16, 31, 11, 3, 'rgba(20, 18, 12, 0.3)');
+    if (type === 'mayo') {
+      // Creamy egg-shaped mayonnaise churner
+      pixelEllipse(ctx, 16, 17 + j, 10, 12, '#3b2416');
+      pixelEllipse(ctx, 16, 17 + j, 9, 11, '#f4ebd8');
+      pixelEllipse(ctx, 13, 14 + j, 4, 7, '#ffffff');
+      px(ctx, 7, 22 + j, 18, 8, '#3b2416');
+      px(ctx, 9, 23 + j, 14, 6, '#9e6030');
+      px(ctx, 12, 4 + j, 8, 5, '#3b2416');
+      px(ctx, 13, 5 + j, 6, 3, '#e09352');
+    } else if (type === 'cheese') {
+      // Wooden press with iron screw crank & golden wheel
+      px(ctx, 5, 11 + j, 22, 20, '#381e0e');
+      woodWall(ctx, 7, 13 + j, 18, 16, { base: '#b57b46', seam: '#6e4220', hi: '#d9a268', grain: '#945d2f' }, false, 4);
+      px(ctx, 9, 18 + j, 14, 8, '#e5a92b');
+      px(ctx, 10, 19 + j, 12, 3, '#ffe885');
+      px(ctx, 14, 4 + j, 4, 9, '#32353b');
+      px(ctx, 9, 4 + j, 14, 3, '#2d3036');
+      px(ctx, 10, 5 + j, 12, 1, '#b8c0c8');
+    } else {
+      // Oak wine / preserves barrel with iron hoops
+      pixelEllipse(ctx, 16, 19 + j, 11, 13, '#381e0e');
+      pixelEllipse(ctx, 16, 19 + j, 10, 12, '#a86532');
+      woodWall(ctx, 8, 9 + j, 16, 20, { base: '#a86532', seam: '#663818', hi: '#cf8b52', grain: '#874e24' }, true, 4);
+      px(ctx, 6, 13 + j, 20, 3, '#3c414d'); px(ctx, 7, 14 + j, 18, 1, '#7d8594');
+      px(ctx, 6, 23 + j, 20, 3, '#3c414d'); px(ctx, 7, 24 + j, 18, 1, '#7d8594');
+      px(ctx, 14, 18 + j, 4, 4, '#c9382b');
+    }
+    return c;
+  }
+
+  // --- 32x32 Swaying Meadow Tall Grass ---
+  function createTallGrass(season = 0, sway = 0) {
+    const p = SEASON_PALETTES[season] || SEASON_PALETTES[0];
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    const s = sway ? 2 : 0;
+    const blades = [[6, 16, 11], [12, 14, 13], [18, 15, 12], [24, 17, 10]];
+    blades.forEach(([x, y, h], idx) => {
+      px(ctx, x, y + h - 4, 3, 4, p.deep);
+      px(ctx, x + Math.round(s * 0.5), y + 4, 3, h - 7, idx % 2 === 0 ? p.dark : p.mid);
+      px(ctx, x + s, y, 2, 5, p.hi);
+      px(ctx, x + s, y - 1, 1, 2, p.spark);
+    });
+    return c;
+  }
+
+  // --- 32x32 Tool Swing Sprites ---
+  function createToolSwing(tool) {
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    if (tool === 'water') {
+      px(ctx, 8, 12, 16, 12, '#243440');
+      px(ctx, 10, 14, 12, 8, '#4e96c9');
+      px(ctx, 11, 14, 6, 4, '#9cd8f7');
+      px(ctx, 22, 10, 7, 6, '#243440');
+      px(ctx, 23, 11, 5, 4, '#88cef5');
+      px(ctx, 4, 14, 5, 8, '#243440');
+    } else {
+      for (let i = 0; i < 16; i++) {
+        px(ctx, 5 + i, 24 - i, 3, 3, '#3b2010');
+        px(ctx, 6 + i, 24 - i, 1, 2, '#d49556');
+      }
+      px(ctx, 18, 4, 10, 8, '#2c3038');
+      px(ctx, 19, 5, 8, 5, '#aeb6bf');
+      px(ctx, 20, 5, 5, 2, '#eef2f5');
+    }
+    return c;
+  }
+
+  // --- 32x32 Plump, Richly Shaded Stardew Crops ---
   function createCropSprite(cropId, stage) {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     if (stage === 0) {
-      // Sown seeds on tilled soil
-      [[4, 6], [10, 5], [7, 10], [11, 11], [4, 11]].forEach(([x, y]) => {
-        px(ctx, x, y + 1, 2, 1, '#5a391e');
-        px(ctx, x, y, 2, 1, '#f3d79b');
+      [[8, 12], [20, 10], [14, 20], [22, 22], [9, 23]].forEach(([x, y]) => {
+        px(ctx, x, y + 2, 3, 1, '#4a2b14');
+        px(ctx, x, y, 3, 2, '#f5d99c');
+        px(ctx, x, y, 1, 1, '#fff5d6');
       });
       return c;
     }
     if (stage === 1) {
-      // Cute outlined sprout
-      px(ctx, 6, 8, 4, 6, '#234a1f');
-      px(ctx, 4, 6, 8, 4, '#234a1f');
-      px(ctx, 7, 9, 2, 4, '#4b9b3a');
-      px(ctx, 5, 7, 3, 2, '#78c952');
-      px(ctx, 8, 7, 3, 2, '#62b344');
-      px(ctx, 5, 7, 2, 1, '#a5e677');
+      pixelEllipse(ctx, 16, 25, 6, 2, 'rgba(20, 26, 14, 0.25)');
+      drawBlobCluster(ctx, [[12, 16, 4, 3], [20, 16, 4, 3], [16, 20, 2, 5]], '#1d401a', '#4da33b');
+      pixelEllipse(ctx, 12, 15, 3, 2, '#83d65c');
+      pixelEllipse(ctx, 20, 15, 3, 2, '#6dc24a');
+      px(ctx, 11, 14, 2, 1, '#b6f086');
       return c;
     }
     if (stage === 2) {
-      // Bushy growing leafy plant
-      px(ctx, 3, 6, 10, 8, '#1e421b');
-      px(ctx, 2, 8, 12, 5, '#1e421b');
-      px(ctx, 5, 4, 6, 9, '#1e421b');
-      px(ctx, 3, 8, 10, 5, '#347d2f');
-      px(ctx, 4, 6, 8, 5, '#52a840');
-      px(ctx, 5, 5, 6, 3, '#78cb54');
-      px(ctx, 6, 5, 2, 1, '#a7e87b');
+      pixelEllipse(ctx, 16, 26, 10, 3, 'rgba(20, 26, 14, 0.25)');
+      drawBlobCluster(ctx, [
+        [16, 18, 9, 7], [10, 16, 6, 5], [22, 16, 6, 5], [16, 12, 6, 5]
+      ], '#1b3d18', '#337d2d');
+      pixelEllipse(ctx, 16, 15, 7, 5, '#54ad40');
+      pixelEllipse(ctx, 14, 12, 5, 3, '#82d45b');
+      px(ctx, 13, 11, 3, 1, '#b5f086');
       return c;
     }
 
-    // Stage 3: Ready to harvest (distinctive outlined crops)
+    // Stage 3: Full Harvestable Plump Stardew Produce!
+    pixelEllipse(ctx, 16, 27, 11, 3, 'rgba(20, 24, 12, 0.28)');
     if (cropId === 'turnip') {
-      // Plump purple-top turnip
-      px(ctx, 4, 1, 8, 5, '#1d441b');
-      px(ctx, 5, 2, 6, 3, '#4da83e');
-      px(ctx, 5, 2, 2, 2, '#83d663');
-      px(ctx, 3, 5, 10, 9, '#442640');
-      px(ctx, 4, 6, 8, 3, '#c87ae6');
-      px(ctx, 5, 6, 3, 2, '#e4b3f7');
-      px(ctx, 4, 9, 8, 4, '#f8f2e4');
-      px(ctx, 5, 13, 6, 1, '#dfd2bc');
+      drawBlobCluster(ctx, [[12, 7, 5, 4], [20, 7, 5, 4], [16, 6, 5, 4]], '#1c4019', '#49a33b');
+      pixelEllipse(ctx, 14, 5, 4, 2, '#85d663');
+      drawBlobCluster(ctx, [[16, 19, 9, 8], [16, 24, 5, 4]], '#472245', '#f7f0e2');
+      pixelEllipse(ctx, 16, 15, 8, 4, '#c472e0');
+      pixelEllipse(ctx, 14, 14, 5, 2, '#e4b3f7');
+      pixelEllipse(ctx, 19, 22, 4, 4, '#dfd2bc');
+      px(ctx, 12, 18, 2, 4, '#ffffff');
     } else if (cropId === 'potato') {
-      px(ctx, 2, 2, 12, 7, '#1d441b');
-      px(ctx, 3, 3, 10, 5, '#4c9e3d');
-      px(ctx, 4, 3, 4, 2, '#7fd15e');
-      px(ctx, 2, 8, 12, 6, '#4a2e16');
-      px(ctx, 3, 9, 5, 4, '#c78c47'); px(ctx, 4, 9, 3, 2, '#e8b66e');
-      px(ctx, 8, 9, 5, 4, '#b87d3b'); px(ctx, 9, 10, 3, 2, '#dca65d');
+      drawBlobCluster(ctx, [[16, 11, 10, 6], [10, 10, 6, 4], [22, 10, 6, 4]], '#1b3d18', '#449438');
+      pixelEllipse(ctx, 14, 8, 6, 3, '#7cd15c');
+      drawBlobCluster(ctx, [[11, 21, 6, 5], [21, 22, 6, 5]], '#4a2b14', '#c98e46');
+      pixelEllipse(ctx, 10, 19, 4, 2, '#ebb973');
+      pixelEllipse(ctx, 20, 20, 4, 2, '#e0ac63');
+      px(ctx, 10, 22, 1, 1, '#6e4220'); px(ctx, 22, 23, 1, 1, '#6e4220');
     } else if (cropId === 'strawberry') {
-      px(ctx, 2, 3, 12, 10, '#1c421a');
-      px(ctx, 3, 4, 10, 8, '#3f9639');
-      px(ctx, 4, 4, 5, 3, '#69bd4e');
-      // Bright berries with seeds
-      [[4, 7], [9, 8], [7, 4]].forEach(([x, y]) => {
-        px(ctx, x - 1, y, 4, 4, '#5e1418');
-        px(ctx, x, y, 3, 3, '#e0353b');
-        px(ctx, x, y, 1, 1, '#ff8588');
-        px(ctx, x + 1, y + 2, 1, 1, '#ffe899');
+      drawBlobCluster(ctx, [[16, 15, 11, 9], [10, 14, 6, 6], [22, 14, 6, 6]], '#1a3d18', '#3c8f35');
+      pixelEllipse(ctx, 14, 11, 7, 4, '#6ec452');
+      [[10, 19], [21, 20], [16, 12]].forEach(([bx, by]) => {
+        drawBlobCluster(ctx, [[bx, by, 4, 5]], '#5e1418', '#e03138');
+        px(ctx, bx - 1, by - 2, 2, 2, '#ff8588');
+        px(ctx, bx + 1, by + 1, 1, 1, '#ffe899');
+        px(ctx, bx - 1, by + 2, 1, 1, '#ffe899');
       });
     } else if (cropId === 'tomato') {
-      px(ctx, 2, 2, 12, 11, '#1d421a');
-      px(ctx, 3, 3, 10, 9, '#3d8f36');
-      [[3, 7], [9, 8], [6, 4]].forEach(([x, y]) => {
-        px(ctx, x, y, 4, 4, '#5c1414');
-        px(ctx, x + 1, y + 1, 2, 2, '#e03128');
-        px(ctx, x + 1, y + 1, 1, 1, '#ff8f82');
+      drawBlobCluster(ctx, [[16, 15, 11, 10], [10, 13, 6, 6], [22, 14, 6, 6]], '#1a3d18', '#398732');
+      pixelEllipse(ctx, 15, 10, 6, 4, '#64ba4c');
+      [[10, 19], [22, 20], [16, 13]].forEach(([bx, by]) => {
+        pixelEllipse(ctx, bx, by, 5, 5, '#5c1414');
+        pixelEllipse(ctx, bx, by, 4, 4, '#e03128');
+        px(ctx, bx - 2, by - 2, 2, 2, '#ff9c8f');
+        px(ctx, bx, by - 3, 2, 1, '#2d7a2b');
       });
     } else if (cropId === 'corn') {
-      px(ctx, 5, 1, 6, 14, '#1f451c');
-      px(ctx, 2, 6, 12, 5, '#1f451c');
-      px(ctx, 6, 2, 4, 12, '#4ba13c');
-      px(ctx, 3, 7, 3, 3, '#63b84b');
-      px(ctx, 10, 7, 3, 3, '#63b84b');
-      px(ctx, 6, 3, 4, 8, '#e89d22');
-      px(ctx, 7, 3, 2, 7, '#ffe052');
-      px(ctx, 7, 4, 1, 5, '#fff5a8');
+      drawBlobCluster(ctx, [[16, 15, 5, 12], [8, 16, 5, 4], [24, 17, 5, 4]], '#1c4019', '#499e3a');
+      drawBlobCluster(ctx, [[16, 13, 5, 9]], '#78480d', '#eda024');
+      pixelEllipse(ctx, 15, 12, 3, 7, '#ffe052');
+      for (let ky = 8; ky <= 18; ky += 3) px(ctx, 13, ky, 6, 1, '#c97b12');
+      px(ctx, 15, 7, 2, 6, '#fff8b8');
     } else if (cropId === 'melon') {
-      // Iconic pink/pastel-green Stardew melon!
-      px(ctx, 2, 8, 12, 6, '#1f451c');
-      px(ctx, 3, 9, 10, 4, '#479438');
-      px(ctx, 3, 3, 10, 10, '#364d16');
-      px(ctx, 2, 5, 12, 7, '#364d16');
-      px(ctx, 4, 4, 8, 8, '#7ec242');
-      px(ctx, 3, 5, 10, 6, '#9cd957');
-      px(ctx, 5, 5, 6, 6, '#c4ee7d');
-      px(ctx, 6, 5, 1, 6, '#7ec242');
-      px(ctx, 9, 5, 1, 6, '#7ec242');
-      px(ctx, 5, 5, 2, 2, '#edffc4');
-      px(ctx, 7, 2, 2, 2, '#4f7a22');
+      // Iconic plump Stardew Melon with net-rib pattern!
+      drawBlobCluster(ctx, [[16, 23, 12, 5]], '#1c4019', '#3f8a34');
+      drawBlobCluster(ctx, [[16, 16, 10, 9]], '#2e4a14', '#7dc442');
+      pixelEllipse(ctx, 15, 15, 8, 7, '#9ee05a');
+      pixelEllipse(ctx, 13, 13, 5, 4, '#c7f285');
+      px(ctx, 12, 12, 3, 2, '#edffc4');
+      // Curved melon ribs
+      [11, 16, 21].forEach(rx => px(ctx, rx, 9, 1, 14, '#5a962b'));
+      px(ctx, 15, 4, 2, 4, '#477320'); px(ctx, 12, 4, 8, 2, '#5a8f28');
     } else if (cropId === 'pumpkin') {
-      px(ctx, 6, 1, 4, 4, '#243d12');
-      px(ctx, 7, 2, 2, 2, '#5e8c28');
-      px(ctx, 2, 4, 12, 10, '#4f200b');
-      px(ctx, 1, 6, 14, 7, '#4f200b');
-      px(ctx, 3, 5, 10, 8, '#d95b16');
-      px(ctx, 2, 6, 12, 6, '#e87220');
-      px(ctx, 4, 6, 2, 6, '#f79538');
-      px(ctx, 7, 5, 2, 8, '#ffb357');
-      px(ctx, 10, 6, 2, 6, '#f79538');
-      px(ctx, 6, 6, 1, 6, '#b84610');
-      px(ctx, 9, 6, 1, 6, '#b84610');
+      px(ctx, 14, 3, 4, 6, '#233b11'); px(ctx, 15, 4, 2, 4, '#62942c');
+      drawBlobCluster(ctx, [[16, 18, 12, 9], [10, 18, 7, 8], [22, 18, 7, 8]], '#4f1e0a', '#d95814');
+      pixelEllipse(ctx, 16, 18, 10, 8, '#eb721e');
+      pixelEllipse(ctx, 16, 18, 5, 8, '#f79538');
+      pixelEllipse(ctx, 15, 16, 3, 5, '#ffba61');
+      px(ctx, 11, 11, 1, 14, '#a83c0c'); px(ctx, 21, 11, 1, 14, '#a83c0c');
     } else if (cropId === 'yam') {
-      px(ctx, 2, 2, 12, 7, '#22471d');
-      px(ctx, 3, 3, 10, 5, '#4b9b3c');
-      px(ctx, 2, 7, 12, 7, '#38154a');
-      px(ctx, 3, 8, 5, 5, '#8b35a8'); px(ctx, 4, 9, 2, 2, '#c070db');
-      px(ctx, 8, 9, 5, 4, '#74288f'); px(ctx, 9, 10, 2, 2, '#b05ec9');
+      drawBlobCluster(ctx, [[16, 10, 10, 6]], '#1c4019', '#499c3c');
+      pixelEllipse(ctx, 14, 8, 6, 3, '#7cd15c');
+      drawBlobCluster(ctx, [[11, 21, 6, 5], [21, 22, 6, 5]], '#361347', '#8b32a8');
+      pixelEllipse(ctx, 10, 19, 4, 2, '#c575e0');
+      pixelEllipse(ctx, 20, 20, 4, 2, '#b362cf');
     } else if (cropId === 'winterherb') {
-      px(ctx, 3, 5, 10, 9, '#193b52');
-      px(ctx, 4, 6, 8, 7, '#2d8cc4');
-      px(ctx, 5, 4, 6, 6, '#6dc8f2');
-      px(ctx, 7, 2, 2, 5, '#d8f4ff');
-      px(ctx, 5, 6, 2, 2, '#e8f9ff');
-      px(ctx, 9, 6, 2, 2, '#e8f9ff');
+      drawBlobCluster(ctx, [[16, 18, 9, 8], [16, 11, 5, 6]], '#163850', '#2d8cc4');
+      pixelEllipse(ctx, 16, 16, 7, 6, '#6dc8f2');
+      px(ctx, 15, 6, 2, 10, '#e8f9ff');
+      px(ctx, 10, 13, 4, 3, '#d8f4ff');
+      px(ctx, 18, 13, 4, 3, '#d8f4ff');
     }
     return c;
   }
 
-  // --- Wild Herbs ---
+  // --- 32x32 Wild Herbs ---
   function createHerb(type) {
-    const c = makeCanvas();
+    const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    const out = type === 'blue_herb' ? '#172e5c' : type === 'red_herb' ? '#5c1428' : '#144732';
-    const col = type === 'blue_herb' ? '#3674d9' : type === 'red_herb' ? '#d9385a' : '#28a86b';
-    const hi  = type === 'blue_herb' ? '#7cb6ff' : type === 'red_herb' ? '#ff859d' : '#7ae6b0';
-
-    px(ctx, 4, 12, 8, 2, 'rgba(20, 26, 14, 0.25)');
-    px(ctx, 5, 9, 6, 5, '#1e421b');
-    px(ctx, 6, 10, 4, 3, '#3c8c35');
-    px(ctx, 3, 4, 10, 8, out);
-    px(ctx, 2, 6, 12, 5, out);
-    px(ctx, 4, 5, 8, 6, col);
-    px(ctx, 3, 7, 10, 3, col);
-    px(ctx, 5, 5, 3, 3, hi);
-    px(ctx, 9, 6, 2, 2, hi);
+    const out = type === 'blue_herb' ? '#162c59' : type === 'red_herb' ? '#591224' : '#13422e';
+    const col = type === 'blue_herb' ? '#3674d9' : type === 'red_herb' ? '#db355a' : '#26a668';
+    const hi  = type === 'blue_herb' ? '#85bcff' : type === 'red_herb' ? '#ff8ca4' : '#7ef0b8';
+    pixelEllipse(ctx, 16, 26, 9, 3, 'rgba(20, 26, 14, 0.25)');
+    drawBlobCluster(ctx, [[16, 22, 6, 4]], '#1c4019', '#3b8c34');
+    drawBlobCluster(ctx, [[16, 15, 9, 7], [10, 17, 5, 4], [22, 17, 5, 4]], out, col);
+    pixelEllipse(ctx, 13, 13, 5, 3, hi);
+    px(ctx, 20, 14, 3, 2, hi);
     if (type === 'heart_herb') {
-      px(ctx, 7, 3, 2, 2, '#fff08a');
+      pixelEllipse(ctx, 16, 9, 3, 2, '#fff08a');
     }
     return c;
   }
 
-  // --- Animals (Plump & outlined Stardew barn creatures) ---
+  // --- HD Plump Animals ---
   function createChicken(frame = 0) {
-    const c = makeCanvas();
+    const c = makeCanvas(32, 32);
     const ctx = c.getContext('2d');
-    const bob = frame ? -1 : 0;
-    px(ctx, 3, 13, 10, 2, 'rgba(20, 20, 12, 0.28)');
+    const bob = frame ? -2 : 0;
+    pixelEllipse(ctx, 16, 27, 9, 3, 'rgba(20, 20, 12, 0.28)');
     // Feet
-    px(ctx, 6, 12, 1, 2, '#d97706');
-    px(ctx, 9, 12, 1, 2, '#d97706');
-    // Outlined plump body
-    px(ctx, 3, 5 + bob, 10, 8, '#3b2e26');
-    px(ctx, 4, 4 + bob, 8, 9, '#3b2e26');
-    px(ctx, 4, 5 + bob, 8, 7, '#fdf8ee');
-    px(ctx, 5, 10 + bob, 6, 2, '#dfd5c3'); // belly shade
-    px(ctx, 5, 7 + bob, 4, 3, '#efe6d5'); // wing
+    px(ctx, 12, 24, 2, 4, '#d97706'); px(ctx, 18, 24, 2, 4, '#d97706');
+    // Plump feathered body
+    drawBlobCluster(ctx, [[15, 18 + bob, 9, 7], [19, 13 + bob, 6, 5]], '#3b2b22', '#fdf7ec');
+    pixelEllipse(ctx, 15, 21 + bob, 7, 3, '#e0d4be');
+    pixelEllipse(ctx, 13, 18 + bob, 5, 3, '#ede2ce'); // cute wing
     // Red comb & wattle
-    px(ctx, 7, 2 + bob, 3, 3, '#3b1515');
-    px(ctx, 7, 3 + bob, 2, 2, '#d9382e');
-    // Beak & eye
-    px(ctx, 12, 7 + bob, 2, 2, '#f59e0b');
-    px(ctx, 10, 6 + bob, 1, 2, '#241c18');
+    drawBlobCluster(ctx, [[19, 7 + bob, 3, 2], [22, 8 + bob, 2, 2]], '#4a1414', '#db352c');
+    // Beak & expressive eye
+    px(ctx, 24, 13 + bob, 4, 3, '#3b2b22');
+    px(ctx, 25, 14 + bob, 3, 2, '#f59e0b');
+    px(ctx, 21, 12 + bob, 2, 2, '#241a14');
+    px(ctx, 21, 12 + bob, 1, 1, '#ffffff');
     return c;
   }
 
   function createCow(frame = 0) {
-    const c = makeCanvas(22, 18);
+    const c = makeCanvas(44, 36);
     const ctx = c.getContext('2d');
-    const bob = frame ? -1 : 0;
-    px(ctx, 3, 15, 16, 2, 'rgba(20, 20, 12, 0.28)');
-    // Hooves & legs
-    [4, 8, 13, 16].forEach(lx => {
-      px(ctx, lx, 12, 2, 4, '#2f2926');
-      px(ctx, lx, 12, 2, 2, '#f7f1e3');
+    const bob = frame ? -2 : 0;
+    pixelEllipse(ctx, 22, 31, 16, 3, 'rgba(20, 20, 12, 0.28)');
+    [9, 15, 25, 31].forEach(lx => {
+      px(ctx, lx, 24, 4, 8, '#2d2622');
+      px(ctx, lx + 1, 24, 2, 5, '#f7f1e3');
     });
-    // Outlined plump body
-    px(ctx, 2, 4 + bob, 16, 10, '#2f2926');
-    px(ctx, 3, 5 + bob, 14, 8, '#faf4e8');
-    px(ctx, 3, 11 + bob, 14, 2, '#dfd5c3');
-    // Spots
-    px(ctx, 5, 6 + bob, 4, 4, '#363230');
-    px(ctx, 11, 8 + bob, 4, 3, '#363230');
-    // Cute head & pink snout
-    px(ctx, 13, 3 + bob, 8, 8, '#2f2926');
-    px(ctx, 14, 4 + bob, 6, 6, '#faf4e8');
-    px(ctx, 15, 8 + bob, 5, 3, '#f7a1b0');
-    px(ctx, 16, 9 + bob, 1, 1, '#b85c6c');
-    px(ctx, 18, 9 + bob, 1, 1, '#b85c6c');
-    // Eyes & little horns
-    px(ctx, 15, 6 + bob, 1, 1, '#241c18');
-    px(ctx, 18, 6 + bob, 1, 1, '#241c18');
-    px(ctx, 14, 2 + bob, 1, 2, '#d4a373');
-    px(ctx, 18, 2 + bob, 1, 2, '#d4a373');
+    // Plump white body with spots
+    drawBlobCluster(ctx, [[19, 17 + bob, 14, 9]], '#2d2622', '#faf4e8');
+    pixelEllipse(ctx, 19, 22 + bob, 12, 3, '#dfd4be');
+    pixelEllipse(ctx, 13, 15 + bob, 5, 4, '#363230');
+    pixelEllipse(ctx, 24, 18 + bob, 5, 4, '#363230');
+    // Cute head, pink snout, ears & horns
+    drawBlobCluster(ctx, [[33, 14 + bob, 7, 7]], '#2d2622', '#faf4e8');
+    pixelEllipse(ctx, 36, 18 + bob, 5, 3, '#f79eb0');
+    px(ctx, 35, 18 + bob, 1, 2, '#b85c6c'); px(ctx, 38, 18 + bob, 1, 2, '#b85c6c');
+    px(ctx, 31, 12 + bob, 2, 2, '#241a14'); px(ctx, 36, 12 + bob, 2, 2, '#241a14');
+    px(ctx, 31, 12 + bob, 1, 1, '#ffffff'); px(ctx, 36, 12 + bob, 1, 1, '#ffffff');
+    px(ctx, 29, 6 + bob, 2, 4, '#d4a373'); px(ctx, 36, 6 + bob, 2, 4, '#d4a373');
     return c;
   }
 
   function createDog(frame = 0) {
-    const c = makeCanvas(18, 16);
+    const c = makeCanvas(36, 32);
     const ctx = c.getContext('2d');
-    const wag = frame ? 1 : 0;
-    px(ctx, 3, 13, 12, 2, 'rgba(20, 20, 12, 0.28)');
+    const wag = frame ? 2 : 0;
+    pixelEllipse(ctx, 18, 27, 11, 3, 'rgba(20, 20, 12, 0.28)');
     // Wagging tail
-    px(ctx, 1, 6 - wag, 3, 4, '#3d220e');
-    px(ctx, 2, 7 - wag, 2, 2, '#d9842b');
-    // Body & legs
-    px(ctx, 3, 6, 10, 8, '#3d220e');
-    px(ctx, 4, 7, 8, 5, '#e09138');
-    px(ctx, 4, 11, 8, 1, '#bd6f24');
-    px(ctx, 4, 12, 2, 2, '#a35c1b');
-    px(ctx, 10, 12, 2, 2, '#a35c1b');
-    // Head & floppy ear
-    px(ctx, 9, 3, 8, 7, '#3d220e');
-    px(ctx, 10, 4, 6, 5, '#f0a646');
-    px(ctx, 10, 5, 2, 4, '#96511a');
-    // Red collar
-    px(ctx, 9, 9, 5, 1, '#d63333');
-    // Eye & nose
-    px(ctx, 13, 5, 1, 1, '#241c18');
-    px(ctx, 16, 7, 1, 1, '#241c18');
+    px(ctx, 3, 12 - wag, 6, 7, '#3d220e');
+    px(ctx, 4, 13 - wag, 4, 5, '#e09138');
+    // Body & paws
+    drawBlobCluster(ctx, [[15, 19, 9, 6]], '#3d220e', '#e3943b');
+    pixelEllipse(ctx, 15, 22, 8, 2, '#bd6e22');
+    px(ctx, 9, 23, 4, 5, '#3d220e'); px(ctx, 10, 24, 2, 3, '#b86a1f');
+    px(ctx, 19, 23, 4, 5, '#3d220e'); px(ctx, 20, 24, 2, 3, '#b86a1f');
+    // Head, floppy ear, red collar & snout
+    drawBlobCluster(ctx, [[25, 13, 7, 6]], '#3d220e', '#f2a94b');
+    pixelEllipse(ctx, 21, 14, 3, 5, '#8f4d18');
+    px(ctx, 19, 18, 9, 2, '#d63333');
+    px(ctx, 26, 11, 2, 2, '#241a14'); px(ctx, 26, 11, 1, 1, '#ffffff');
+    px(ctx, 31, 14, 2, 2, '#241a14');
     return c;
   }
 
-  // --- Characters (Stardew Valley-proportioned 16x22 outlined characters) ---
+  // --- 32x48 Stardew Valley-Proportioned Characters (Sel-out & Expressive!) ---
   function createPerson(opts, dir = 'down', frame = 0) {
-    const c = makeCanvas(16, 22);
+    const c = makeCanvas(32, 48);
     const ctx = c.getContext('2d');
-    const step = frame === 1 ? 1 : 0;
-    const outline = '#2c1c14';
+    const step = frame === 1 ? 2 : 0;
+    const O = '#2e190f';
     const skin = '#f7cba0';
-    const skinShade = '#dfa878';
+    const skinSh = '#dfa472';
+    const skinHi = '#ffe0bf';
+    const shirtSh = opts.shirtSh || '#7d281c';
+    const pantsSh = opts.pantsSh || '#223e6b';
 
-    // Soft oval ground shadow
-    px(ctx, 3, 19, 10, 2, 'rgba(20, 18, 12, 0.3)');
+    // Soft elliptical shadow
+    pixelEllipse(ctx, 16, 43, 9, 3, 'rgba(20, 18, 10, 0.3)');
 
-    // Boots & legs
+    // Boots & legs with stride
     if (dir === 'left' || dir === 'right') {
-      px(ctx, 5 - step, 16, 4, 4, outline);
-      px(ctx, 6 - step, 17, 2, 2, '#693c20');
-      px(ctx, 7 + step, 16, 4, 4, outline);
-      px(ctx, 8 + step, 17, 2, 2, '#542f18');
+      px(ctx, 11 - step, 35, 6, 9, O); px(ctx, 12 - step, 36, 4, 7, '#6b3c20');
+      px(ctx, 15 + step, 35, 6, 9, O); px(ctx, 16 + step, 36, 4, 7, '#542d17');
     } else {
-      px(ctx, 4, 16 - step, 4, 4, outline);
-      px(ctx, 5, 17 - step, 2, 2, '#693c20');
-      px(ctx, 8, 16 - (1 - step), 4, 4, outline);
-      px(ctx, 9, 17 - (1 - step), 2, 2, '#693c20');
+      px(ctx, 9, 35 - step, 6, 9, O);  px(ctx, 10, 36 - step, 4, 7, '#6b3c20'); px(ctx, 10, 36 - step, 2, 5, '#8c532e');
+      px(ctx, 17, 35 - (2 - step), 6, 9, O); px(ctx, 18, 36 - (2 - step), 4, 7, '#6b3c20');
     }
 
-    // Torso outline + shirt + overalls/pants
-    px(ctx, 3, 10, 10, 7, outline);
-    px(ctx, 4, 11, 8, 5, opts.shirt);
-    px(ctx, 5, 12, 6, 5, opts.pants);
-    // Overalls straps for rustic charm
+    // Torso (shirt + overalls / pants with shading)
+    px(ctx, 7, 22, 18, 15, O);
+    px(ctx, 9, 23, 14, 13, opts.shirt);
+    px(ctx, 9, 23, 3, 13, shirtSh);
+    px(ctx, 20, 23, 3, 13, shirtSh);
+    // Pants / overalls
+    px(ctx, 10, 27, 12, 10, opts.pants);
+    px(ctx, 10, 33, 12, 4, pantsSh);
     if (opts.overalls) {
-      px(ctx, 5, 11, 1, 2, opts.pants);
-      px(ctx, 10, 11, 1, 2, opts.pants);
-      px(ctx, 5, 13, 1, 1, '#f5cf5b');
-      px(ctx, 10, 13, 1, 1, '#f5cf5b');
+      px(ctx, 10, 23, 2, 5, opts.pants);
+      px(ctx, 20, 23, 2, 5, opts.pants);
+      px(ctx, 10, 28, 2, 2, '#f7d154'); // gold overall buttons
+      px(ctx, 20, 28, 2, 2, '#f7d154');
     }
 
-    // Arms with walking swing
-    px(ctx, 2, 11 + step, 2, 4, outline);
-    px(ctx, 3, 12 + step, 1, 2, skin);
-    px(ctx, 12, 11 + (1 - step), 2, 4, outline);
-    px(ctx, 12, 12 + (1 - step), 1, 2, skin);
+    // Swinging arms with sleeves & hands
+    px(ctx, 5, 23 + step, 4, 10, O);
+    px(ctx, 6, 24 + step, 2, 5, opts.shirt);
+    px(ctx, 6, 29 + step, 2, 3, skin);
+    px(ctx, 23, 23 + (2 - step), 4, 10, O);
+    px(ctx, 24, 24 + (2 - step), 2, 5, opts.shirt);
+    px(ctx, 24, 29 + (2 - step), 2, 3, skin);
 
-    // Head outline & face
-    px(ctx, 3, 3, 10, 8, outline);
-    px(ctx, 4, 4, 8, 6, skin);
-    px(ctx, 4, 9, 8, 1, skinShade);
+    // Head with rounded chin & warm shading
+    pixelEllipse(ctx, 16, 15, 9, 8, O);
+    pixelEllipse(ctx, 16, 15, 8, 7, skin);
+    px(ctx, 9, 19, 14, 3, skinSh);
+    px(ctx, 11, 11, 6, 3, skinHi);
 
     if (dir === 'down') {
-      // Expressive dark eyes + white gleam + warm blush
-      px(ctx, 5, 6, 2, 2, '#241812');
-      px(ctx, 9, 6, 2, 2, '#241812');
-      px(ctx, 5, 6, 1, 1, '#ffffff');
-      px(ctx, 9, 6, 1, 1, '#ffffff');
-      px(ctx, 4, 8, 1, 1, '#eda0a0');
-      px(ctx, 11, 8, 1, 1, '#eda0a0');
-      // Bangs
-      px(ctx, 4, 4, 8, 2, opts.hair);
-      px(ctx, 4, 5, 1, 2, opts.hair);
-      px(ctx, 11, 5, 1, 2, opts.hair);
+      // Expressive Stardew eyes + sparkle + blush + smile
+      px(ctx, 11, 14, 3, 4, '#241610'); px(ctx, 18, 14, 3, 4, '#241610');
+      px(ctx, 11, 14, 1, 2, '#ffffff'); px(ctx, 18, 14, 1, 2, '#ffffff');
+      px(ctx, 9, 18, 2, 1, '#f294a2'); px(ctx, 21, 18, 2, 1, '#f294a2');
+      px(ctx, 14, 19, 4, 1, '#a85948');
+      // Sculpted bangs
+      px(ctx, 8, 9, 16, 4, opts.hair);
+      px(ctx, 8, 12, 3, 4, opts.hair); px(ctx, 21, 12, 3, 4, opts.hair);
+      px(ctx, 12, 10, 6, 2, opts.hairHi || opts.hair);
     } else if (dir === 'up') {
-      px(ctx, 4, 4, 8, 6, opts.hair);
-      px(ctx, 5, 5, 6, 2, opts.hairHi || opts.hair);
+      pixelEllipse(ctx, 16, 14, 8, 7, opts.hair);
+      pixelEllipse(ctx, 15, 11, 6, 3, opts.hairHi || opts.hair);
     } else if (dir === 'left') {
-      px(ctx, 5, 6, 2, 2, '#241812');
-      px(ctx, 5, 6, 1, 1, '#ffffff');
-      px(ctx, 8, 4, 4, 6, opts.hair);
-      px(ctx, 4, 4, 5, 2, opts.hair);
+      px(ctx, 10, 14, 3, 4, '#241610'); px(ctx, 10, 14, 1, 2, '#ffffff');
+      px(ctx, 16, 9, 8, 12, opts.hair);
+      px(ctx, 9, 9, 10, 4, opts.hair);
+      px(ctx, 17, 11, 4, 4, opts.hairHi || opts.hair);
     } else {
-      px(ctx, 9, 6, 2, 2, '#241812');
-      px(ctx, 10, 6, 1, 1, '#ffffff');
-      px(ctx, 4, 4, 4, 6, opts.hair);
-      px(ctx, 7, 4, 5, 2, opts.hair);
+      px(ctx, 19, 14, 3, 4, '#241610'); px(ctx, 20, 14, 1, 2, '#ffffff');
+      px(ctx, 8, 9, 8, 12, opts.hair);
+      px(ctx, 13, 9, 10, 4, opts.hair);
+      px(ctx, 11, 11, 4, 4, opts.hairHi || opts.hair);
     }
 
-    // Hat or full sculpted hair
+    // Signature Hats or Lush Hair Crown
     if (opts.hat) {
-      px(ctx, 1, 3, 14, 3, outline);
-      px(ctx, 3, 0, 10, 4, outline);
-      px(ctx, 2, 4, 12, 1, opts.hat);
-      px(ctx, 4, 1, 8, 3, opts.hat);
-      px(ctx, 5, 1, 5, 1, opts.hatHi || '#fae08c');
-      px(ctx, 4, 3, 8, 1, opts.ribbon || opts.shirt);
+      // Wide brimmed farmer straw hat / cap
+      pixelEllipse(ctx, 16, 10, 13, 3, O);
+      pixelEllipse(ctx, 16, 10, 12, 2, opts.hat);
+      pixelEllipse(ctx, 16, 6, 8, 5, O);
+      pixelEllipse(ctx, 16, 6, 7, 4, opts.hat);
+      pixelEllipse(ctx, 14, 5, 5, 2, opts.hatHi || '#fae08c');
+      // Ribbon band
+      px(ctx, 9, 8, 14, 2, opts.ribbon || opts.shirt);
     } else {
-      px(ctx, 2, 2, 12, 4, outline);
-      px(ctx, 4, 1, 8, 2, outline);
-      px(ctx, 3, 3, 10, 2, opts.hair);
-      px(ctx, 4, 2, 8, 2, opts.hair);
-      px(ctx, 5, 2, 5, 1, opts.hairHi || opts.hair);
+      pixelEllipse(ctx, 16, 8, 10, 5, O);
+      pixelEllipse(ctx, 16, 8, 9, 4, opts.hair);
+      pixelEllipse(ctx, 14, 7, 5, 2, opts.hairHi || opts.hair);
+    }
+    return c;
+  }
+
+  // --- 24x24 Crisp Stardew Pixel-Art UI Icons ---
+  function createUIIcon(id) {
+    const c = makeCanvas(24, 24);
+    const ctx = c.getContext('2d');
+    const O = '#381c0c';
+    if (id === 'hoe') {
+      for (let i = 0; i < 13; i++) {
+        px(ctx, 3 + i, 18 - i, 3, 3, O);
+        px(ctx, 4 + i, 18 - i, 1, 2, '#d49556');
+      }
+      px(ctx, 12, 2, 9, 7, O);
+      px(ctx, 13, 3, 7, 5, '#aeb6bf');
+      px(ctx, 14, 3, 4, 2, '#f0f4f7');
+    } else if (id === 'water') {
+      px(ctx, 6, 9, 12, 10, O);
+      px(ctx, 7, 10, 10, 8, '#468ec4');
+      px(ctx, 8, 10, 5, 4, '#9cd8f7');
+      px(ctx, 17, 7, 5, 5, O); px(ctx, 18, 8, 3, 3, '#9cd8f7');
+      px(ctx, 3, 10, 4, 7, O); px(ctx, 4, 11, 2, 5, '#76bae8');
+      px(ctx, 19, 3, 3, 3, '#62ccf5');
+    } else if (id === 'seed') {
+      px(ctx, 4, 5, 16, 16, O);
+      px(ctx, 6, 6, 12, 14, '#d9a868');
+      px(ctx, 6, 6, 12, 3, '#f2cd94');
+      px(ctx, 7, 3, 10, 3, O); px(ctx, 8, 4, 8, 1, '#c49152');
+      pixelEllipse(ctx, 12, 14, 4, 4, '#398a32');
+      pixelEllipse(ctx, 11, 12, 2, 2, '#8ae065');
+    } else if (id === 'fertilizer') {
+      px(ctx, 4, 5, 16, 16, O);
+      px(ctx, 6, 6, 12, 14, '#e0a534');
+      px(ctx, 7, 7, 10, 12, '#f5cf5b');
+      px(ctx, 11, 8, 2, 8, '#fffce0');
+      px(ctx, 8, 11, 8, 2, '#fffce0');
+    } else if (id === 'bag') {
+      px(ctx, 4, 6, 16, 15, O);
+      px(ctx, 7, 3, 10, 4, O);
+      px(ctx, 6, 7, 12, 13, '#c73e2e');
+      px(ctx, 6, 7, 12, 5, '#e35c4b');
+      px(ctx, 7, 14, 10, 5, '#96281c');
+      px(ctx, 10, 11, 4, 4, '#f7d154');
+    } else if (id === 'coin') {
+      pixelEllipse(ctx, 12, 12, 9, 9, O);
+      pixelEllipse(ctx, 12, 12, 8, 8, '#e59c24');
+      pixelEllipse(ctx, 11, 11, 6, 6, '#f7cf54');
+      pixelEllipse(ctx, 10, 9, 3, 3, '#fff5b8');
+      px(ctx, 11, 7, 2, 10, '#c27512');
+    } else if (id === 'heart') {
+      drawBlobCluster(ctx, [[8, 9, 4, 4], [16, 9, 4, 4], [12, 14, 6, 5]], O, '#e0353b');
+      px(ctx, 6, 8, 3, 2, '#ff9c9e');
+    } else if (id === 'food') {
+      drawBlobCluster(ctx, [[12, 14, 8, 7], [12, 9, 5, 5]], O, '#fffdf5');
+      px(ctx, 8, 15, 8, 5, '#223026');
+    } else if (id === 'craft') {
+      px(ctx, 3, 11, 18, 6, O); px(ctx, 6, 17, 12, 4, O);
+      px(ctx, 4, 12, 16, 4, '#858e99'); px(ctx, 7, 17, 10, 3, '#5c626b');
+      px(ctx, 8, 3, 8, 6, O); px(ctx, 9, 4, 6, 4, '#de8f49');
+      px(ctx, 11, 8, 2, 4, '#c4864b');
+    } else if (id === 'dev') {
+      for (let i = 0; i < 12; i++) { px(ctx, 4 + i, 18 - i, 3, 3, O); px(ctx, 5 + i, 18 - i, 1, 2, '#d49556'); }
+      px(ctx, 10, 3, 11, 6, O); px(ctx, 11, 4, 9, 4, '#5fa3de');
+    } else if (id === 'shop') {
+      px(ctx, 3, 4, 18, 17, O);
+      px(ctx, 5, 12, 14, 7, '#c4864b');
+      for (let x = 5; x < 19; x += 3) px(ctx, x, 6, 3, 6, ((x - 5) / 3) % 2 === 0 ? '#d93829' : '#fff6dc');
+    } else if (id === 'cook') {
+      pixelEllipse(ctx, 10, 12, 7, 7, O);
+      pixelEllipse(ctx, 10, 12, 6, 6, '#4a505c');
+      px(ctx, 16, 15, 6, 4, O); px(ctx, 17, 16, 4, 2, '#9e6030');
+      pixelEllipse(ctx, 10, 12, 4, 4, '#fffdf5');
+      pixelEllipse(ctx, 11, 12, 2, 2, '#f5c84b');
+    } else if (id === 'book') {
+      px(ctx, 3, 3, 18, 18, O);
+      px(ctx, 4, 4, 16, 16, '#8f4422');
+      px(ctx, 6, 6, 12, 12, '#f8e6b8');
+      px(ctx, 11, 6, 2, 12, '#b87c3c');
+      px(ctx, 7, 9, 3, 1, '#5c341a'); px(ctx, 14, 9, 3, 1, '#5c341a');
+      px(ctx, 7, 13, 3, 1, '#5c341a'); px(ctx, 14, 13, 3, 1, '#5c341a');
+    } else if (id === 'map') {
+      px(ctx, 3, 4, 18, 16, O);
+      px(ctx, 5, 6, 14, 12, '#edd59c');
+      px(ctx, 6, 7, 5, 10, '#62a842'); px(ctx, 11, 7, 3, 10, '#3a91c2'); px(ctx, 14, 7, 4, 10, '#7cb548');
+      px(ctx, 9, 11, 3, 3, '#d93829');
+    } else if (id === 'bgm') {
+      px(ctx, 9, 3, 10, 4, O); px(ctx, 9, 6, 3, 11, O); px(ctx, 16, 6, 3, 10, O);
+      pixelEllipse(ctx, 8, 17, 3, 2, O); pixelEllipse(ctx, 15, 16, 3, 2, O);
+      px(ctx, 7, 16, 2, 2, '#4ba3db'); px(ctx, 14, 15, 2, 2, '#4ba3db');
+      px(ctx, 10, 4, 8, 2, '#7bc8f2');
+    } else if (id === 'board') {
+      px(ctx, 3, 3, 18, 18, O); px(ctx, 5, 5, 14, 14, '#b57b46');
+      px(ctx, 7, 7, 10, 10, '#fff7dc'); px(ctx, 11, 6, 2, 2, '#d93829');
+    } else if (id === 'shrine') {
+      pixelEllipse(ctx, 12, 14, 6, 6, '#1a4220');
+      pixelEllipse(ctx, 12, 14, 5, 5, '#72e35e');
+      pixelEllipse(ctx, 11, 12, 2, 2, '#c8ff9e');
+      px(ctx, 11, 5, 2, 4, '#3c8c35');
+      px(ctx, 10, 14, 1, 2, '#182b18'); px(ctx, 14, 14, 1, 2, '#182b18');
+    } else if (id === 'tv') {
+      px(ctx, 3, 6, 18, 14, O); px(ctx, 5, 8, 14, 10, '#7d4d2c');
+      px(ctx, 6, 9, 10, 8, '#5eb5e6'); px(ctx, 7, 10, 4, 3, '#d4f2ff');
+      px(ctx, 8, 3, 2, 3, '#575c63'); px(ctx, 14, 3, 2, 3, '#575c63');
+    } else if (id === 'pickaxe') {
+      for (let i = 0; i < 12; i++) { px(ctx, 4 + i, 18 - i, 3, 3, O); px(ctx, 5 + i, 18 - i, 1, 2, '#d49556'); }
+      px(ctx, 9, 3, 12, 4, O); px(ctx, 16, 4, 4, 9, O);
+      px(ctx, 10, 4, 10, 2, '#b8c0c8'); px(ctx, 17, 5, 2, 7, '#b8c0c8');
+    }
+    return c;
+  }
+
+  // --- 64x64 High-Detail Stardew-Style Villager Portraits! ---
+  function createPortrait(id) {
+    const c = makeCanvas(64, 64);
+    const ctx = c.getContext('2d');
+    const O = '#2e170c';
+    const skin = '#f7cba0';
+    const skinHi = '#ffe2c2';
+    const skinSh = '#dca06e';
+
+    const cfg = {
+      goran: {
+        bgTop: '#dcebc6', bgBot: '#c1d6a5', shirt: '#d97724', shirtHi: '#f09846', shirtSh: '#9e4c12',
+        collar: '#5c3c24', hair: '#4a2915', hairHi: '#734527', hat: '#566b36', hatHi: '#7b964e', beard: true
+      },
+      chen: {
+        bgTop: '#f7e6c4', bgBot: '#e3c898', shirt: '#2b7a44', shirtHi: '#429e5e', shirtSh: '#1b542e',
+        collar: '#f5cc53', hair: '#242830', hairHi: '#4a505e', hat: '#9e2a2b', hatHi: '#c94545', glasses: true
+      },
+      mirabelle: {
+        bgTop: '#fce4ec', bgBot: '#f2c4d4', shirt: '#c93c6a', shirtHi: '#e6638d', shirtSh: '#8f2247',
+        collar: '#fff5e4', hair: '#8c481f', hairHi: '#c2713c', longHair: true, blush: true, lashes: true
+      },
+      lily: {
+        bgTop: '#d8effc', bgBot: '#b3dbf2', shirt: '#2b7fad', shirtHi: '#4fa3cf', shirtSh: '#1b587a',
+        collar: '#ffffff', hair: '#e0a828', hairHi: '#fae278', hat: '#f5efe0', hatHi: '#ffffff', longHair: true, blush: true, lashes: true
+      }
+    }[id] || {
+      bgTop: '#f7e6c4', bgBot: '#e3c898', shirt: '#c94632', shirtHi: '#e66753', shirtSh: '#8f2c1e',
+      collar: '#fff5e4', hair: '#693d20', hairHi: '#8f5932'
+    };
+
+    // Soft atmospheric gradient backdrop
+    px(ctx, 0, 0, 64, 34, cfg.bgTop);
+    ditherRect(ctx, 0, 30, 64, 8, cfg.bgBot, 2, 0);
+    px(ctx, 0, 36, 64, 28, cfg.bgBot);
+
+    // Back hair volume for long-haired characters
+    if (cfg.longHair) {
+      drawBlobCluster(ctx, [[16, 36, 9, 18], [48, 36, 9, 18], [32, 32, 20, 20]], O, cfg.hair);
+      px(ctx, 13, 26, 4, 24, cfg.hairHi);
+      px(ctx, 47, 26, 4, 24, cfg.hairHi);
+    }
+
+    // Shoulders & layered outfit with shading & collar
+    drawBlobCluster(ctx, [[32, 58, 24, 14]], O, cfg.shirt);
+    pixelEllipse(ctx, 32, 56, 21, 10, cfg.shirt);
+    px(ctx, 13, 49, 8, 15, cfg.shirtSh);
+    px(ctx, 43, 49, 8, 15, cfg.shirtSh);
+    px(ctx, 24, 48, 16, 12, cfg.shirtHi);
+    // Collar / scarf detail
+    px(ctx, 23, 45, 18, 6, O);
+    px(ctx, 24, 46, 16, 4, cfg.collar);
+
+    // Neck & cast chin shadow
+    px(ctx, 26, 41, 12, 8, O);
+    px(ctx, 27, 41, 10, 7, skin);
+    px(ctx, 27, 41, 10, 3, skinSh);
+
+    // Sculpted face contour (softly rounded Stardew portrait)
+    drawBlobCluster(ctx, [[32, 29, 16, 16], [32, 37, 13, 9]], O, skin);
+    pixelEllipse(ctx, 32, 31, 14, 13, skin);
+    // Soft jawline & side shading + forehead highlight
+    pixelEllipse(ctx, 29, 25, 8, 6, skinHi);
+    px(ctx, 18, 25, 3, 14, skinSh);
+    px(ctx, 43, 25, 3, 14, skinSh);
+    px(ctx, 22, 41, 20, 3, skinSh);
+
+    // Expressive Stardew Eyes (iris + pupil + twin highlights + brows)
+    const drawEye = (ex, ey) => {
+      px(ctx, ex - 1, ey - 4, 7, 2, cfg.hair); // eyebrow
+      px(ctx, ex, ey, 6, 6, '#241610');
+      px(ctx, ex + 1, ey + 1, 4, 4, '#3d281c');
+      px(ctx, ex + 1, ey + 1, 2, 2, '#ffffff'); // main catchlight
+      px(ctx, ex + 4, ey + 4, 1, 1, '#d8f0ff'); // subtle lower gleam
+      if (cfg.lashes) {
+        px(ctx, ex - 1, ey, 1, 2, '#241610');
+        px(ctx, ex + 6, ey, 1, 2, '#241610');
+      }
+    };
+    drawEye(21, 27);
+    drawEye(37, 27);
+
+    // Nose hint & warm smile
+    px(ctx, 31, 33, 2, 2, skinSh);
+    px(ctx, 27, 38, 10, 2, '#a85240');
+    px(ctx, 26, 37, 2, 1, '#c96f5b');
+    px(ctx, 36, 37, 2, 1, '#c96f5b');
+
+    if (cfg.blush) {
+      pixelEllipse(ctx, 21, 35, 3, 1.5, '#f294a2');
+      pixelEllipse(ctx, 43, 35, 3, 1.5, '#f294a2');
+    }
+    if (cfg.beard) {
+      drawBlobCluster(ctx, [[32, 41, 14, 7], [21, 37, 5, 5], [43, 37, 5, 5]], O, cfg.hair);
+      pixelEllipse(ctx, 32, 42, 11, 5, cfg.hairHi);
+      px(ctx, 27, 38, 10, 2, '#eb9f8b');
+    }
+    if (cfg.glasses) {
+      [19, 35].forEach(gx => {
+        px(ctx, gx, 25, 10, 10, '#422514');
+        px(ctx, gx + 1, 26, 8, 8, 'rgba(220, 242, 255, 0.45)');
+        px(ctx, gx + 2, 27, 2, 2, '#ffffff');
+      });
+      px(ctx, 29, 29, 6, 2, '#422514');
+    }
+
+    // Layered bangs & side locks
+    drawBlobCluster(ctx, [[32, 17, 17, 7], [18, 22, 5, 6], [46, 22, 5, 6]], O, cfg.hair);
+    pixelEllipse(ctx, 30, 16, 12, 4, cfg.hairHi);
+    px(ctx, 21, 19, 4, 4, cfg.hair); px(ctx, 39, 19, 4, 4, cfg.hair);
+
+    // Signature Hat or Full Hair Crown
+    if (cfg.hat) {
+      pixelEllipse(ctx, 32, 16, 25, 5, O);
+      pixelEllipse(ctx, 32, 16, 23, 3, cfg.hat);
+      drawBlobCluster(ctx, [[32, 10, 16, 8]], O, cfg.hat);
+      pixelEllipse(ctx, 29, 8, 11, 4, cfg.hatHi);
+      px(ctx, 18, 13, 28, 3, cfg.collar);
+    } else {
+      drawBlobCluster(ctx, [[32, 12, 17, 8]], O, cfg.hair);
+      pixelEllipse(ctx, 29, 10, 11, 4, cfg.hairHi);
     }
     return c;
   }
 
   const playerStyle = {
-    shirt: '#c94632',
-    pants: '#3b649c',
+    shirt: '#c94632', shirtSh: '#8f291c',
+    pants: '#3b649c', pantsSh: '#24416b',
     overalls: true,
-    hair: '#693d20',
-    hairHi: '#8f5932',
-    hat: '#dfb354',
-    hatHi: '#f7d87c',
+    hair: '#693d20', hairHi: '#965c34',
+    hat: '#e0b350', hatHi: '#fae087',
     ribbon: '#b8352a'
   };
-
-  // --- Additional Stardew-inspired World Objects ---
-  function createShippingBinOpen() {
-    const c = makeCanvas();
-    const ctx = c.getContext('2d');
-    px(ctx, 1, 13, 14, 2, 'rgba(20, 14, 6, 0.3)');
-    // Raised lid tilted back
-    px(ctx, 1, 0, 14, 4, '#361e0f');
-    px(ctx, 2, 1, 12, 2, '#d89a5c');
-    // Dark open interior
-    px(ctx, 1, 4, 14, 11, '#361e0f');
-    px(ctx, 2, 5, 12, 3, '#2b160a');
-    // Front wooden planks
-    px(ctx, 2, 8, 12, 6, '#9e6231');
-    px(ctx, 5, 8, 1, 6, '#6b3d1b');
-    px(ctx, 10, 8, 1, 6, '#6b3d1b');
-    px(ctx, 2, 12, 2, 2, '#525866');
-    px(ctx, 12, 12, 2, 2, '#525866');
-    px(ctx, 7, 7, 2, 2, '#f0c243');
-    return c;
-  }
-
-  function createBoard() {
-    // Stardew Help Wanted Bulletin Board (16x22)
-    const c = makeCanvas(16, 22);
-    const ctx = c.getContext('2d');
-    px(ctx, 2, 19, 12, 2, 'rgba(20, 18, 12, 0.28)');
-    // Wooden posts
-    px(ctx, 3, 13, 3, 7, '#3b2110'); px(ctx, 4, 14, 1, 6, '#9b6132');
-    px(ctx, 10, 13, 3, 7, '#3b2110'); px(ctx, 11, 14, 1, 6, '#9b6132');
-    // Board frame
-    px(ctx, 1, 3, 14, 12, '#3b2110');
-    px(ctx, 2, 4, 12, 10, '#8d562b');
-    px(ctx, 3, 5, 10, 8, '#b57b46');
-    // Pinned paper notices
-    px(ctx, 4, 6, 4, 5, '#fff6d8');
-    px(ctx, 5, 6, 1, 1, '#d93829'); // red tack
-    px(ctx, 5, 8, 2, 1, '#9c7853');
-    px(ctx, 9, 7, 3, 5, '#f9e7b8');
-    px(ctx, 10, 7, 1, 1, '#2b80ad'); // blue tack
-    px(ctx, 10, 9, 1, 1, '#9c7853');
-    // Little roof cap
-    px(ctx, 0, 1, 16, 3, '#3b2110');
-    px(ctx, 1, 2, 14, 1, '#c85b3a');
-    return c;
-  }
-
-  function createShrine(frame = 0) {
-    // Mystical Forest Spirit Shrine (32x32) with cute bouncing Junimo-inspired forest spirit
-    const c = makeCanvas(32, 32);
-    const ctx = c.getContext('2d');
-    const bob = frame ? -1 : 0;
-    // Soft mossy shadow
-    px(ctx, 3, 27, 26, 4, 'rgba(18, 28, 16, 0.28)');
-    // Stone base pedestal
-    px(ctx, 4, 21, 24, 8, '#32353b');
-    px(ctx, 5, 22, 22, 6, '#888f96');
-    px(ctx, 6, 22, 20, 2, '#adb5bd');
-    // Mossy stone arch pillars
-    px(ctx, 6, 9, 5, 14, '#32353b'); px(ctx, 7, 10, 3, 12, '#9299a1');
-    px(ctx, 21, 9, 5, 14, '#32353b'); px(ctx, 22, 10, 3, 12, '#9299a1');
-    // Curved arch lintel & mossy roof
-    px(ctx, 4, 5, 24, 6, '#32353b');
-    px(ctx, 7, 3, 18, 4, '#32353b');
-    px(ctx, 5, 6, 22, 4, '#9ba2ab');
-    px(ctx, 8, 4, 16, 3, '#b8c0c8');
-    // Moss & blooming shrine flowers
-    px(ctx, 6, 5, 6, 2, '#4d963b'); px(ctx, 19, 6, 6, 2, '#5bb344');
-    px(ctx, 8, 4, 2, 1, '#ffe066'); px(ctx, 21, 5, 2, 1, '#ff9ebb');
-    px(ctx, 6, 22, 4, 2, '#4d963b'); px(ctx, 22, 23, 4, 2, '#4d963b');
-    // Inner glowing altar
-    px(ctx, 11, 10, 10, 12, '#28452c');
-    px(ctx, 12, 11, 8, 10, '#3a663d');
-    // Cute bouncing emerald forest spirit inside!
-    px(ctx, 13, 14 + bob, 6, 6, '#1c4222');
-    px(ctx, 14, 15 + bob, 4, 4, '#7be866');
-    px(ctx, 15, 15 + bob, 2, 2, '#c8ff9e');
-    px(ctx, 15, 12 + bob, 2, 2, '#4da83e'); // little leaf sprout on head
-    px(ctx, 14, 17 + bob, 1, 1, '#1a2e1a');
-    px(ctx, 17, 17 + bob, 1, 1, '#1a2e1a');
-    return c;
-  }
-
-  function createLamp(lit = false) {
-    // Stardew Wooden Lamppost (16x26)
-    const c = makeCanvas(16, 26);
-    const ctx = c.getContext('2d');
-    px(ctx, 5, 23, 6, 2, 'rgba(20, 18, 12, 0.28)');
-    // Post
-    px(ctx, 6, 9, 4, 15, '#3b2110');
-    px(ctx, 7, 10, 2, 13, '#8f582d');
-    px(ctx, 7, 10, 1, 13, '#b57842');
-    // Iron bracket & lantern head
-    px(ctx, 4, 3, 8, 7, '#2d2d34');
-    px(ctx, 5, 2, 6, 2, '#4c4e59');
-    px(ctx, 5, 4, 6, 5, lit ? '#ffdf6b' : '#a8d0e6');
-    px(ctx, 6, 5, 4, 3, lit ? '#fff8cc' : '#d8f0ff');
-    return c;
-  }
-
-  function createSprinkler(quality = false) {
-    const c = makeCanvas();
-    const ctx = c.getContext('2d');
-    px(ctx, 4, 12, 8, 2, 'rgba(20, 18, 12, 0.28)');
-    // Base & nozzles
-    px(ctx, 4, 6, 8, 7, '#2f2926');
-    px(ctx, 5, 4, 6, 9, '#2f2926');
-    px(ctx, 5, 7, 6, 5, quality ? '#a5b4c4' : '#b86c36');
-    px(ctx, 6, 5, 4, 6, quality ? '#d8e2ec' : '#d98a4a');
-    // Top cap (gold for quality, iron for copper)
-    px(ctx, 6, 4, 4, 3, quality ? '#f5c84b' : '#6e7681');
-    px(ctx, 7, 4, 2, 1, quality ? '#fff5b8' : '#adb5bd');
-    // 4-way spray nozzles
-    px(ctx, 3, 8, 2, 2, '#5c6670');
-    px(ctx, 11, 8, 2, 2, '#5c6670');
-    px(ctx, 7, 2, 2, 2, '#4cc9f0');
-    return c;
-  }
-
-  function createMachine(type, working = false) {
-    // Artisan Processing Machine (16x18)
-    const c = makeCanvas(16, 18);
-    const ctx = c.getContext('2d');
-    const j = working ? -1 : 0;
-    px(ctx, 3, 15, 10, 2, 'rgba(20, 18, 12, 0.28)');
-    if (type === 'mayo') {
-      // Egg-shaped cream mayonnaise machine
-      px(ctx, 3, 4 + j, 10, 12, '#3b2416');
-      px(ctx, 4, 5 + j, 8, 10, '#f4ebd8');
-      px(ctx, 5, 6 + j, 3, 7, '#ffffff');
-      px(ctx, 4, 11 + j, 8, 4, '#9b6132');
-      px(ctx, 6, 2 + j, 4, 3, '#d98a4a');
-    } else if (type === 'cheese') {
-      // Wooden cheese press with crank
-      px(ctx, 2, 5 + j, 12, 11, '#3b2416');
-      px(ctx, 3, 6 + j, 10, 9, '#b57b46');
-      px(ctx, 4, 9 + j, 8, 4, '#f5c84b');
-      px(ctx, 5, 9 + j, 6, 2, '#ffe885');
-      px(ctx, 6, 2 + j, 4, 4, '#6e7681');
-      px(ctx, 4, 2 + j, 8, 1, '#adb5bd');
-    } else {
-      // Oak preserves / wine keg barrel
-      px(ctx, 3, 4 + j, 10, 12, '#3b2110');
-      px(ctx, 4, 5 + j, 8, 10, '#a86532');
-      px(ctx, 5, 5 + j, 2, 10, '#c8834a');
-      px(ctx, 3, 7 + j, 10, 2, '#4a505c'); // iron hoop 1
-      px(ctx, 3, 12 + j, 10, 2, '#4a505c'); // iron hoop 2
-      px(ctx, 7, 9 + j, 2, 2, '#d93829'); // tap
-    }
-    return c;
-  }
-
-  function createTallGrass(season = 0, sway = 0) {
-    const p = SEASON_PALETTES[season] || SEASON_PALETTES[0];
-    const c = makeCanvas();
-    const ctx = c.getContext('2d');
-    const s = sway ? 1 : 0;
-    // Swaying meadow grass tufts
-    [[3, 7], [7, 6], [11, 8]].forEach(([x, y], idx) => {
-      px(ctx, x, y + 4, 2, 3, p.tuft);
-      px(ctx, x + s, y + 1, 2, 4, idx === 1 ? p.mid : p.dark);
-      px(ctx, x + s, y, 1, 2, p.hi);
-    });
-    return c;
-  }
-
-  function createToolSwing(tool) {
-    const c = makeCanvas();
-    const ctx = c.getContext('2d');
-    if (tool === 'water') {
-      px(ctx, 4, 6, 8, 6, '#304352');
-      px(ctx, 5, 7, 6, 4, '#5fa8d3');
-      px(ctx, 6, 7, 3, 2, '#a8dcf5');
-      px(ctx, 11, 5, 3, 3, '#304352');
-      px(ctx, 12, 6, 2, 2, '#88ccf2');
-      px(ctx, 2, 7, 2, 4, '#304352');
-    } else {
-      // Hoe blade & wooden handle
-      for (let i = 0; i < 8; i++) {
-        px(ctx, 3 + i, 12 - i, 2, 2, '#422311');
-        px(ctx, 3 + i, 11 - i, 1, 1, '#c88a4b');
-      }
-      px(ctx, 9, 2, 5, 4, '#32353b');
-      px(ctx, 10, 3, 3, 2, '#b8c0c8');
-    }
-    return c;
-  }
-
-  // --- 16x16 Pixel-Art UI Icons (Replacing generic emojis for true Stardew feel!) ---
-  function createUIIcon(id) {
-    const c = makeCanvas();
-    const ctx = c.getContext('2d');
-    const O = '#3a1d0c';
-    if (id === 'hoe') {
-      for (let i = 0; i < 9; i++) {
-        px(ctx, 2 + i, 12 - i, 2, 2, O);
-        px(ctx, 2 + i, 12 - i, 1, 1, '#cf8f52');
-      }
-      px(ctx, 8, 1, 6, 5, O);
-      px(ctx, 9, 2, 4, 3, '#aeb6bf');
-      px(ctx, 10, 2, 2, 1, '#eef2f5');
-    } else if (id === 'water') {
-      px(ctx, 4, 6, 8, 7, O);
-      px(ctx, 5, 7, 6, 5, '#4b93c9');
-      px(ctx, 6, 7, 3, 2, '#9cd6f7');
-      px(ctx, 11, 5, 4, 3, O);
-      px(ctx, 12, 6, 2, 1, '#9cd6f7');
-      px(ctx, 2, 7, 3, 5, O);
-      px(ctx, 3, 8, 1, 3, '#7bbce8');
-      px(ctx, 13, 2, 2, 2, '#62ccf5'); // droplet
-    } else if (id === 'seed') {
-      px(ctx, 3, 3, 10, 11, O);
-      px(ctx, 4, 4, 8, 9, '#d8a666');
-      px(ctx, 4, 4, 8, 2, '#f0c98d');
-      px(ctx, 5, 2, 6, 2, O);
-      px(ctx, 6, 7, 4, 4, '#3c8c35');
-      px(ctx, 7, 6, 2, 2, '#83d663');
-    } else if (id === 'fertilizer') {
-      px(ctx, 3, 3, 10, 11, O);
-      px(ctx, 4, 4, 8, 9, '#e0a938');
-      px(ctx, 5, 5, 6, 7, '#f5cf5b');
-      px(ctx, 7, 6, 2, 5, '#fff9c4');
-      px(ctx, 5, 8, 6, 1, '#fff9c4');
-    } else if (id === 'bag') {
-      px(ctx, 3, 4, 10, 10, O);
-      px(ctx, 5, 2, 6, 3, O);
-      px(ctx, 4, 5, 8, 8, '#c94132');
-      px(ctx, 4, 5, 8, 3, '#e35c4b');
-      px(ctx, 5, 9, 6, 3, '#9c2d22');
-      px(ctx, 7, 7, 2, 3, '#f5cf5b');
-    } else if (id === 'coin') {
-      px(ctx, 4, 2, 8, 12, O);
-      px(ctx, 2, 4, 12, 8, O);
-      px(ctx, 4, 3, 8, 10, '#e59c24');
-      px(ctx, 3, 4, 10, 8, '#f5c84b');
-      px(ctx, 5, 4, 5, 6, '#ffe885');
-      px(ctx, 7, 5, 2, 6, '#c77a14');
-    } else if (id === 'heart') {
-      px(ctx, 2, 4, 5, 5, O); px(ctx, 9, 4, 5, 5, O);
-      px(ctx, 4, 8, 8, 4, O); px(ctx, 6, 11, 4, 3, O);
-      px(ctx, 3, 5, 4, 4, '#e0353b'); px(ctx, 9, 5, 4, 4, '#e0353b');
-      px(ctx, 5, 7, 6, 4, '#e0353b'); px(ctx, 7, 11, 2, 2, '#e0353b');
-      px(ctx, 4, 5, 2, 2, '#ff999c');
-    } else if (id === 'food') {
-      // Cute rice ball (onigiri)
-      px(ctx, 5, 2, 6, 3, O); px(ctx, 3, 5, 10, 4, O); px(ctx, 2, 9, 12, 5, O);
-      px(ctx, 6, 3, 4, 2, '#fffdf5'); px(ctx, 4, 5, 8, 4, '#fffdf5'); px(ctx, 3, 9, 10, 4, '#f2ead8');
-      px(ctx, 5, 9, 6, 4, '#243028'); // nori seaweed
-    } else if (id === 'craft') {
-      // Anvil + hammer
-      px(ctx, 2, 7, 12, 4, O); px(ctx, 4, 11, 8, 3, O);
-      px(ctx, 3, 8, 10, 2, '#7d8590'); px(ctx, 5, 11, 6, 2, '#575c63');
-      px(ctx, 5, 2, 6, 4, O); px(ctx, 6, 3, 4, 2, '#d98a4a');
-      px(ctx, 7, 5, 2, 3, '#c88a4b');
-    } else if (id === 'dev') {
-      // Carpenter hammer
-      for (let i = 0; i < 8; i++) {
-        px(ctx, 3 + i, 12 - i, 2, 2, O);
-        px(ctx, 3 + i, 12 - i, 1, 1, '#cf8f52');
-      }
-      px(ctx, 7, 2, 7, 4, O); px(ctx, 8, 3, 5, 2, '#629cd9');
-    } else if (id === 'shop') {
-      px(ctx, 2, 3, 12, 11, O);
-      px(ctx, 3, 8, 10, 5, '#c88a4b');
-      for (let x = 3; x < 13; x += 2) {
-        px(ctx, x, 4, 2, 4, ((x - 3) / 2) % 2 === 0 ? '#d93829' : '#fff6dc');
-      }
-    } else if (id === 'cook') {
-      // Frying pan with sunny-side-up egg
-      px(ctx, 2, 4, 10, 10, O);
-      px(ctx, 3, 5, 8, 8, '#4a505c');
-      px(ctx, 11, 10, 4, 3, O); px(ctx, 12, 11, 2, 1, '#9b6132');
-      px(ctx, 4, 6, 6, 6, '#fffdf5');
-      px(ctx, 6, 8, 3, 3, '#f5c84b');
-    } else if (id === 'book') {
-      px(ctx, 2, 2, 12, 12, O);
-      px(ctx, 3, 3, 10, 10, '#8c4422');
-      px(ctx, 4, 4, 8, 8, '#f8e6b8');
-      px(ctx, 7, 4, 2, 8, '#b87c3c');
-      px(ctx, 5, 6, 2, 1, '#5c341a'); px(ctx, 9, 6, 2, 1, '#5c341a');
-      px(ctx, 5, 9, 2, 1, '#5c341a'); px(ctx, 9, 9, 2, 1, '#5c341a');
-    } else if (id === 'map') {
-      px(ctx, 2, 3, 12, 10, O);
-      px(ctx, 3, 4, 10, 8, '#e8cf95');
-      px(ctx, 4, 5, 4, 6, '#64a842');
-      px(ctx, 8, 5, 2, 6, '#3a91c2');
-      px(ctx, 10, 5, 2, 6, '#7cb548');
-      px(ctx, 6, 7, 2, 2, '#d93829');
-    } else if (id === 'bgm') {
-      px(ctx, 6, 2, 7, 3, O); px(ctx, 6, 4, 2, 8, O); px(ctx, 11, 4, 2, 7, O);
-      px(ctx, 3, 10, 5, 4, O); px(ctx, 8, 9, 5, 4, O);
-      px(ctx, 4, 11, 3, 2, '#3a91c2'); px(ctx, 9, 10, 3, 2, '#3a91c2');
-      px(ctx, 7, 3, 5, 1, '#62b8e8');
-    } else if (id === 'board') {
-      px(ctx, 2, 2, 12, 12, O);
-      px(ctx, 3, 3, 10, 10, '#b57b46');
-      px(ctx, 5, 5, 6, 6, '#fff6d8');
-      px(ctx, 7, 4, 2, 2, '#d93829');
-    } else if (id === 'shrine') {
-      px(ctx, 4, 5, 8, 8, '#1c4222');
-      px(ctx, 5, 6, 6, 6, '#7be866');
-      px(ctx, 6, 6, 3, 3, '#c8ff9e');
-      px(ctx, 7, 2, 2, 3, '#4da83e');
-      px(ctx, 6, 9, 1, 1, '#1a2e1a'); px(ctx, 9, 9, 1, 1, '#1a2e1a');
-    } else if (id === 'tv') {
-      px(ctx, 2, 4, 12, 10, O);
-      px(ctx, 3, 5, 10, 8, '#7d4d2c');
-      px(ctx, 4, 6, 7, 6, '#62b8e8');
-      px(ctx, 5, 7, 3, 2, '#c8f0ff');
-      px(ctx, 5, 2, 1, 2, '#575c63'); px(ctx, 10, 2, 1, 2, '#575c63');
-    } else if (id === 'pickaxe') {
-      for (let i = 0; i < 8; i++) {
-        px(ctx, 3 + i, 12 - i, 2, 2, O);
-        px(ctx, 3 + i, 12 - i, 1, 1, '#cf8f52');
-      }
-      px(ctx, 6, 2, 8, 3, O); px(ctx, 11, 3, 3, 6, O);
-      px(ctx, 7, 3, 6, 1, '#b8c0c8'); px(ctx, 12, 4, 1, 4, '#b8c0c8');
-    }
-    return c;
-  }
-
-  // --- 32x32 Stardew-Style Framed Villager Portraits ---
-  function createPortrait(id) {
-    const c = makeCanvas(32, 32);
-    const ctx = c.getContext('2d');
-    const O = '#2e180c';
-    const skin = '#f7cba0';
-    const skinSh = '#dfa573';
-
-    const cfg = {
-      goran:     { bg: '#dce8c8', shirt: '#d97724', shirtSh: '#a85314', hair: '#4a2a16', hairHi: '#6e4226', hat: '#596b38', hatHi: '#7c944e', beard: true },
-      chen:      { bg: '#f5e1be', shirt: '#2d7a46', shirtSh: '#1e5731', hair: '#262930', hairHi: '#4a4f5c', hat: '#9e2a2b', hatHi: '#c44545', glasses: true },
-      mirabelle: { bg: '#fce0e8', shirt: '#c73e6c', shirtSh: '#94284d', hair: '#8c4a20', hairHi: '#bd703c', longHair: true, blush: true },
-      lily:      { bg: '#d6eefc', shirt: '#2b80ad', shirtSh: '#1c5a7d', hair: '#e0aa2b', hairHi: '#fae078', hat: '#f5efe0', hatHi: '#ffffff', longHair: true, blush: true }
-    }[id] || { bg: '#f5e1be', shirt: '#c94632', shirtSh: '#8f2c1e', hair: '#693d20', hairHi: '#8f5932' };
-
-    // Soft cozy portrait backdrop
-    px(ctx, 0, 0, 32, 32, cfg.bg);
-    px(ctx, 0, 26, 32, 6, 'rgba(92, 56, 28, 0.12)');
-
-    // Back hair for long-haired villagers
-    if (cfg.longHair) {
-      px(ctx, 6, 11, 20, 17, O);
-      px(ctx, 7, 12, 18, 15, cfg.hair);
-      px(ctx, 8, 13, 3, 12, cfg.hairHi);
-      px(ctx, 21, 13, 3, 12, cfg.hairHi);
-    }
-
-    // Shoulders & outfit
-    px(ctx, 5, 23, 22, 9, O);
-    px(ctx, 6, 24, 20, 8, cfg.shirt);
-    px(ctx, 6, 24, 4, 8, cfg.shirtSh);
-    px(ctx, 22, 24, 4, 8, cfg.shirtSh);
-    // Collar / neck
-    px(ctx, 13, 21, 6, 4, O);
-    px(ctx, 14, 21, 4, 4, skinSh);
-
-    // Head contour
-    px(ctx, 8, 7, 16, 16, O);
-    px(ctx, 9, 8, 14, 14, skin);
-    px(ctx, 9, 20, 14, 2, skinSh);
-    px(ctx, 9, 10, 2, 10, skinSh);
-
-    // Eyes with expressive shine
-    px(ctx, 11, 14, 3, 3, '#241610');
-    px(ctx, 18, 14, 3, 3, '#241610');
-    px(ctx, 12, 14, 1, 1, '#ffffff');
-    px(ctx, 19, 14, 1, 1, '#ffffff');
-    // Eyebrows
-    px(ctx, 11, 12, 3, 1, cfg.hair);
-    px(ctx, 18, 12, 3, 1, cfg.hair);
-    // Warm smile
-    px(ctx, 14, 19, 4, 1, '#9e4738');
-    px(ctx, 13, 18, 1, 1, '#c46a58');
-    px(ctx, 18, 18, 1, 1, '#c46a58');
-
-    if (cfg.blush) {
-      px(ctx, 10, 17, 2, 1, '#f28b9c');
-      px(ctx, 20, 17, 2, 1, '#f28b9c');
-    }
-    if (cfg.beard) {
-      px(ctx, 9, 19, 14, 4, cfg.hair);
-      px(ctx, 11, 21, 10, 2, cfg.hairHi);
-      px(ctx, 14, 19, 4, 1, '#e89d8a'); // mouth peeking through beard
-    }
-    if (cfg.glasses) {
-      px(ctx, 10, 13, 5, 5, '#422514');
-      px(ctx, 11, 14, 3, 3, '#dceff8');
-      px(ctx, 12, 15, 2, 2, '#241610');
-      px(ctx, 17, 13, 5, 5, '#422514');
-      px(ctx, 18, 14, 3, 3, '#dceff8');
-      px(ctx, 19, 15, 2, 2, '#241610');
-      px(ctx, 15, 15, 2, 1, '#422514');
-    }
-
-    // Hair bangs
-    px(ctx, 8, 7, 16, 4, cfg.hair);
-    px(ctx, 9, 10, 3, 2, cfg.hair);
-    px(ctx, 20, 10, 3, 2, cfg.hair);
-    px(ctx, 11, 8, 7, 2, cfg.hairHi);
-
-    // Signature hats
-    if (cfg.hat) {
-      px(ctx, 4, 7, 24, 3, O);
-      px(ctx, 7, 2, 18, 6, O);
-      px(ctx, 5, 8, 22, 1, cfg.hat);
-      px(ctx, 8, 3, 16, 5, cfg.hat);
-      px(ctx, 10, 4, 10, 2, cfg.hatHi);
-    } else {
-      px(ctx, 7, 4, 18, 5, O);
-      px(ctx, 8, 5, 16, 5, cfg.hair);
-      px(ctx, 10, 6, 10, 2, cfg.hairHi);
-    }
-    return c;
-  }
 
   const uiIconIds = ['hoe', 'water', 'seed', 'fertilizer', 'bag', 'coin', 'heart', 'food', 'craft', 'dev', 'shop', 'cook', 'book', 'map', 'bgm', 'board', 'shrine', 'tv', 'pickaxe'];
   const uiIcons = {};
@@ -1430,6 +1538,7 @@ window.Sprites = (function () {
   });
 
   const lib = {
+    PIXEL_RATIO,
     palettes: SEASON_PALETTES,
     grassBySeason: [0, 1, 2, 3].map(s => [createGrass(s, 0), createGrass(s, 1), createGrass(s, 0), createGrass(s, 1), createGrass(s, 2)]),
     tallGrassBySeason: [0, 1, 2, 3].map(s => [createTallGrass(s, 0), createTallGrass(s, 1)]),
@@ -1445,8 +1554,8 @@ window.Sprites = (function () {
     pier: createPier(),
     fence: createFence(),
     rock: createRock(),
-    shippingBin: createShippingBin(),
-    shippingBinOpen: createShippingBinOpen(),
+    shippingBin: createShippingBin(false),
+    shippingBinOpen: createShippingBin(true),
     board: createBoard(),
     shrine: [createShrine(0), createShrine(1)],
     lampDay: createLamp(false),
@@ -1478,10 +1587,10 @@ window.Sprites = (function () {
       dog: [createDog(0), createDog(1)]
     },
     villagers: {
-      goran:     createPerson({ shirt: '#d97724', pants: '#4b3b2c', hair: '#3b2416', hairHi: '#5e3c26', hat: '#596b38', hatHi: '#7c944e', ribbon: '#3b2416' }, 'down', 0),
-      chen:      createPerson({ shirt: '#2d7a46', pants: '#6e4020', hair: '#262930', hairHi: '#4a4f5c', hat: '#9e2a2b', hatHi: '#c44545', ribbon: '#f5cc53' }, 'down', 0),
-      mirabelle: createPerson({ shirt: '#c73e6c', pants: '#7d2647', hair: '#8c4a20', hairHi: '#b56c3a', hat: null }, 'down', 0),
-      lily:      createPerson({ shirt: '#2b80ad', pants: '#233044', hair: '#d9a42e', hairHi: '#f5cc62', hat: '#f2ebdc', hatHi: '#ffffff', ribbon: '#2b80ad' }, 'down', 0)
+      goran:     createPerson({ shirt: '#d97724', shirtSh: '#994b10', pants: '#4b3b2c', pantsSh: '#2e241b', hair: '#3b2416', hairHi: '#633e27', hat: '#596b38', hatHi: '#7c944e', ribbon: '#3b2416' }, 'down', 0),
+      chen:      createPerson({ shirt: '#2d7a46', shirtSh: '#1c522e', pants: '#6e4020', pantsSh: '#472812', hair: '#262930', hairHi: '#4a4f5c', hat: '#9e2a2b', hatHi: '#c44545', ribbon: '#f5cc53' }, 'down', 0),
+      mirabelle: createPerson({ shirt: '#c73e6c', shirtSh: '#8c2246', pants: '#7d2647', pantsSh: '#54162e', hair: '#8c4a20', hairHi: '#bd703c', hat: null }, 'down', 0),
+      lily:      createPerson({ shirt: '#2b80ad', shirtSh: '#1a5575', pants: '#233044', pantsSh: '#141d2b', hair: '#d9a42e', hairHi: '#f7d465', hat: '#f2ebdc', hatHi: '#ffffff', ribbon: '#2b80ad' }, 'down', 0)
     },
     crops: {},
     uiIcons,

@@ -2936,10 +2936,16 @@
     return t === 'water' || t === 'bridge' || t === 'broken_bridge' || t === 'pier';
   }
 
+  const SPR = (Sprites && Sprites.PIXEL_RATIO) || 1;
+  function drawSpr(spr, wx, wy) {
+    if (!spr) return;
+    ctx.drawImage(spr, wx, wy, spr.width / SPR, spr.height / SPR);
+  }
+
   function render() {
     ctx.imageSmoothingEnabled = false;
     const pal = (Sprites.palettes && Sprites.palettes[state.seasonIndex]) || {
-      base: '#7cb548', dark: '#5b8f34', shore: '#c89e64', shoreDark: '#9e7544', waterFoam: '#d8f3ff'
+      base: '#7bb544', dark: '#4f822b', shore: '#d4a66a', shoreDark: '#8f6336', waterFoam: '#e4f7ff'
     };
     ctx.fillStyle = state.seasonIndex === 3 ? '#7c9eb5' : state.seasonIndex === 2 ? '#755322' : '#2a5926';
     ctx.fillRect(0, 0, viewW, viewH);
@@ -2959,59 +2965,58 @@
         const px = x * TILE, py = y * TILE;
         const t = staticMap[y][x];
         if (t === 'path') {
-          ctx.drawImage(Sprites.path, px, py);
-          // Soft grass fringes where path meets grass
+          drawSpr(Sprites.path, px, py);
           ctx.fillStyle = pal.dark;
           if (y > 0 && staticMap[y - 1][x] === 'grass') {
-            ctx.fillRect(px + 2, py, 3, 1); ctx.fillRect(px + 10, py, 4, 1);
+            ctx.fillRect(px + 2, py, 2.5, 0.5); ctx.fillRect(px + 10, py, 3, 0.5);
           }
           if (y < MAP_H - 1 && staticMap[y + 1][x] === 'grass') {
-            ctx.fillRect(px + 4, py + TILE - 1, 4, 1); ctx.fillRect(px + 12, py + TILE - 1, 3, 1);
+            ctx.fillRect(px + 4, py + TILE - 0.5, 3, 0.5); ctx.fillRect(px + 12, py + TILE - 0.5, 2.5, 0.5);
           }
         } else if (t === 'plaza') {
-          ctx.drawImage(Sprites.plaza, px, py);
+          drawSpr(Sprites.plaza, px, py);
         } else if (t === 'water') {
-          ctx.drawImage(waterFrames[waterFrame], px, py);
-          // Natural shoreline banks where water touches land
+          drawSpr(waterFrames[waterFrame], px, py);
           const nLand = y > 0 && !isWaterLike(staticMap[y - 1][x]);
           const sLand = y < MAP_H - 1 && !isWaterLike(staticMap[y + 1][x]);
           const wLand = x > 0 && !isWaterLike(staticMap[y][x - 1]);
           const eLand = x < MAP_W - 1 && !isWaterLike(staticMap[y][x + 1]);
           const foamShift = Math.floor(animTime * 2 + x + y) % 2;
           if (nLand) {
-            ctx.fillStyle = pal.shore; ctx.fillRect(px, py, TILE, 2);
-            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px, py + 2, TILE, 2);
-            ctx.fillStyle = pal.waterFoam; ctx.fillRect(px + 1 + foamShift, py + 4, 5, 1); ctx.fillRect(px + 9 + foamShift, py + 4, 4, 1);
+            ctx.fillStyle = pal.shore; ctx.fillRect(px, py, TILE, 1.5);
+            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px, py + 1.5, TILE, 1.5);
+            ctx.fillStyle = pal.waterFoam; ctx.fillRect(px + 1 + foamShift, py + 3.5, 5, 0.7); ctx.fillRect(px + 9 + foamShift, py + 3.5, 4, 0.7);
           }
           if (sLand) {
-            ctx.fillStyle = pal.shore; ctx.fillRect(px, py + TILE - 2, TILE, 2);
-            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px, py + TILE - 3, TILE, 1);
+            ctx.fillStyle = pal.shore; ctx.fillRect(px, py + TILE - 1.5, TILE, 1.5);
+            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px, py + TILE - 2.5, TILE, 1);
           }
           if (wLand) {
-            ctx.fillStyle = pal.shore; ctx.fillRect(px, py, 2, TILE);
-            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px + 2, py, 1, TILE);
-            ctx.fillStyle = pal.waterFoam; ctx.fillRect(px + 3, py + 2 + foamShift * 2, 1, 5);
+            ctx.fillStyle = pal.shore; ctx.fillRect(px, py, 1.5, TILE);
+            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px + 1.5, py, 1, TILE);
+            ctx.fillStyle = pal.waterFoam; ctx.fillRect(px + 3, py + 2 + foamShift * 2, 0.7, 5);
           }
           if (eLand) {
-            ctx.fillStyle = pal.shore; ctx.fillRect(px + TILE - 2, py, 2, TILE);
-            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px + TILE - 3, py, 1, TILE);
+            ctx.fillStyle = pal.shore; ctx.fillRect(px + TILE - 1.5, py, 1.5, TILE);
+            ctx.fillStyle = pal.shoreDark; ctx.fillRect(px + TILE - 2.5, py, 1, TILE);
           }
         } else if (t === 'bridge') {
-          ctx.drawImage(Sprites.bridgeBuilt, px, py);
+          drawSpr(Sprites.bridgeBuilt, px, py);
         } else if (t === 'broken_bridge') {
-          ctx.drawImage(Sprites.bridgeBroken, px, py);
+          drawSpr(Sprites.bridgeBroken, px, py);
         } else if (t === 'pier') {
-          ctx.drawImage(Sprites.pier, px, py);
+          drawSpr(Sprites.pier, px, py);
         } else {
-          ctx.drawImage(grassSet[grassVariants[y][x]], px, py);
+          drawSpr(grassSet[grassVariants[y][x]], px, py);
         }
 
         const plot = state.plots[`${x},${y}`];
         if (plot && plot.tilled) {
-          ctx.drawImage(plot.watered ? Sprites.soilWet : Sprites.soilDry, px, py);
-          // Stardew-style autotile connection between adjacent tilled plots
-          const fillCol = plot.watered ? '#5b341d' : '#a86e3b';
-          const furCol = plot.watered ? '#452514' : '#89562b';
+          drawSpr(plot.watered ? Sprites.soilWet : Sprites.soilDry, px, py);
+          // Seamless HD Stardew autotile connection between adjacent tilled plots
+          const fillCol = plot.watered ? '#542f19' : '#a46936';
+          const furCol = plot.watered ? '#3d1f10' : '#804d24';
+          const ridgeCol = plot.watered ? '#6d4127' : '#c4884d';
           const pN = state.plots[`${x},${y - 1}`];
           const pS = state.plots[`${x},${y + 1}`];
           const pW = state.plots[`${x - 1},${y}`];
@@ -3020,11 +3025,17 @@
           if (pS && pS.tilled) { ctx.fillStyle = fillCol; ctx.fillRect(px + 2, py + 14, 12, 2); }
           if (pW && pW.tilled) {
             ctx.fillStyle = fillCol; ctx.fillRect(px, py + 2, 2, 12);
-            ctx.fillStyle = furCol; ctx.fillRect(px, py + 4, 2, 1); ctx.fillRect(px, py + 7, 2, 1); ctx.fillRect(px, py + 10, 2, 1);
+            for (let fy = 3.5; fy <= 12.5; fy += 3) {
+              ctx.fillStyle = ridgeCol; ctx.fillRect(px, py + fy - 0.5, 2, 1);
+              ctx.fillStyle = furCol; ctx.fillRect(px, py + fy + 0.5, 2, 1);
+            }
           }
           if (pE && pE.tilled) {
             ctx.fillStyle = fillCol; ctx.fillRect(px + 14, py + 2, 2, 12);
-            ctx.fillStyle = furCol; ctx.fillRect(px + 14, py + 4, 2, 1); ctx.fillRect(px + 14, py + 7, 2, 1); ctx.fillRect(px + 14, py + 10, 2, 1);
+            for (let fy = 3.5; fy <= 12.5; fy += 3) {
+              ctx.fillStyle = ridgeCol; ctx.fillRect(px + 14, py + fy - 0.5, 2, 1);
+              ctx.fillStyle = furCol; ctx.fillRect(px + 14, py + fy + 0.5, 2, 1);
+            }
           }
           // Fill inner 2x2 corners for seamless farm blocks
           ctx.fillStyle = fillCol;
@@ -3040,9 +3051,9 @@
             }
           }
         }
-        if (t === 'fence') ctx.drawImage(Sprites.fence, px, py);
-        if (t === 'rock') ctx.drawImage(Sprites.rock, px, py);
-        if (t === 'bin') ctx.drawImage(binOpenTimer > 0 ? Sprites.shippingBinOpen : Sprites.shippingBin, px, py);
+        if (t === 'fence') drawSpr(Sprites.fence, px, py);
+        if (t === 'rock') drawSpr(Sprites.rock, px, py);
+        if (t === 'bin') drawSpr(binOpenTimer > 0 ? Sprites.shippingBinOpen : Sprites.shippingBin, px, py);
       }
     }
 
@@ -3052,7 +3063,7 @@
     if (tallGrassSet) {
       TALL_GRASS_SPOTS.forEach(([gx, gy]) => {
         if (staticMap[gy] && staticMap[gy][gx] === 'grass' && !state.plots[`${gx},${gy}`] && !findHerbAt(gx, gy)) {
-          ctx.drawImage(tallGrassSet[(grassSway + gx + gy) % 2], gx * TILE, gy * TILE);
+          drawSpr(tallGrassSet[(grassSway + gx + gy) % 2], gx * TILE, gy * TILE);
         }
       });
     }
@@ -3060,12 +3071,12 @@
     // 2. Wild Herbs & Placed Sprinklers
     state.herbs.forEach(h => {
       const spr = Sprites.herbs[h.id];
-      if (spr) ctx.drawImage(spr, h.tx * TILE, h.ty * TILE);
+      if (spr) drawSpr(spr, h.tx * TILE, h.ty * TILE);
     });
     Object.entries(state.sprinklers || {}).forEach(([k, kind]) => {
       const [sx, sy] = k.split(',').map(Number);
       const spr = kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
-      if (spr) ctx.drawImage(spr, sx * TILE, sy * TILE);
+      if (spr) drawSpr(spr, sx * TILE, sy * TILE);
     });
 
     // 3. Stardew-style Tile Target Highlight (high-contrast corner brackets)
@@ -3074,25 +3085,23 @@
     hlTiles.forEach(t => {
       const bx = t.tx * TILE;
       const by = t.ty * TILE;
-      ctx.fillStyle = `rgba(255, 245, 180, ${0.16 * pulse})`;
+      ctx.fillStyle = `rgba(255, 245, 180, ${0.15 * pulse})`;
       ctx.fillRect(bx + 1, by + 1, TILE - 2, TILE - 2);
-      // Outer dark outline for contrast over grass & soil
       ctx.fillStyle = `rgba(58, 22, 10, ${0.85 * pulse})`;
-      ctx.fillRect(bx, by, 5, 2); ctx.fillRect(bx, by, 2, 5);
-      ctx.fillRect(bx + TILE - 5, by, 5, 2); ctx.fillRect(bx + TILE - 2, by, 2, 5);
-      ctx.fillRect(bx, by + TILE - 2, 5, 2); ctx.fillRect(bx, by + TILE - 5, 2, 5);
-      ctx.fillRect(bx + TILE - 5, by + TILE - 2, 5, 2); ctx.fillRect(bx + TILE - 2, by + TILE - 5, 2, 5);
-      // Crisp Stardew red-gold inner corner brackets
+      ctx.fillRect(bx, by, 4.5, 1.5); ctx.fillRect(bx, by, 1.5, 4.5);
+      ctx.fillRect(bx + TILE - 4.5, by, 4.5, 1.5); ctx.fillRect(bx + TILE - 1.5, by, 1.5, 4.5);
+      ctx.fillRect(bx, by + TILE - 1.5, 4.5, 1.5); ctx.fillRect(bx, by + TILE - 4.5, 1.5, 4.5);
+      ctx.fillRect(bx + TILE - 4.5, by + TILE - 1.5, 4.5, 1.5); ctx.fillRect(bx + TILE - 1.5, by + TILE - 4.5, 1.5, 4.5);
       ctx.fillStyle = `rgba(235, 68, 46, ${pulse})`;
-      ctx.fillRect(bx, by, 4, 1); ctx.fillRect(bx, by, 1, 4);
-      ctx.fillRect(bx + TILE - 4, by, 4, 1); ctx.fillRect(bx + TILE - 1, by, 1, 4);
-      ctx.fillRect(bx, by + TILE - 1, 4, 1); ctx.fillRect(bx, by + TILE - 4, 1, 4);
-      ctx.fillRect(bx + TILE - 4, by + TILE - 1, 4, 1); ctx.fillRect(bx + TILE - 1, by + TILE - 4, 1, 4);
+      ctx.fillRect(bx, by, 3.5, 1); ctx.fillRect(bx, by, 1, 3.5);
+      ctx.fillRect(bx + TILE - 3.5, by, 3.5, 1); ctx.fillRect(bx + TILE - 1, by, 1, 3.5);
+      ctx.fillRect(bx, by + TILE - 1, 3.5, 1); ctx.fillRect(bx, by + TILE - 3.5, 1, 3.5);
+      ctx.fillRect(bx + TILE - 3.5, by + TILE - 1, 3.5, 1); ctx.fillRect(bx + TILE - 1, by + TILE - 3.5, 1, 3.5);
       ctx.fillStyle = `rgba(255, 238, 140, ${pulse})`;
-      ctx.fillRect(bx + 1, by + 1, 2, 1);
-      ctx.fillRect(bx + TILE - 3, by + 1, 2, 1);
-      ctx.fillRect(bx + 1, by + TILE - 2, 2, 1);
-      ctx.fillRect(bx + TILE - 3, by + TILE - 2, 2, 1);
+      ctx.fillRect(bx + 0.5, by + 0.5, 2, 0.5);
+      ctx.fillRect(bx + TILE - 2.5, by + 0.5, 2, 0.5);
+      ctx.fillRect(bx + 0.5, by + TILE - 1, 2, 0.5);
+      ctx.fillRect(bx + TILE - 2.5, by + TILE - 1, 2, 0.5);
     });
 
     // 4. Crops
@@ -3104,11 +3113,11 @@
         if (!def) continue;
         const ratio = plot.crop.age / def.days;
         const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
-        const bob = stage === 3 ? Math.sin(animTime * 4.5 + x + y) * 0.7 : 0;
-        ctx.drawImage(Sprites.crops[plot.crop.id][stage], x * TILE, y * TILE + bob);
+        const bob = stage === 3 ? Math.sin(animTime * 4.5 + x + y) * 0.6 : 0;
+        drawSpr(Sprites.crops[plot.crop.id][stage], x * TILE, y * TILE + bob);
         if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
           ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
-          ctx.fillRect(x * TILE + 11, y * TILE + 2, 2, 2);
+          ctx.fillRect(x * TILE + 11, y * TILE + 2, 1.5, 1.5);
         }
       }
     }
@@ -3118,15 +3127,15 @@
     const lampsLit = mins >= 1050;
     const shrineFrame = Math.abs(Math.floor(animTime * 2.2)) % 2;
     const drawables = [];
-    drawables.push({ sortY: 4 * TILE, draw: () => ctx.drawImage(Sprites.house, 2 * TILE, 1 * TILE - 4) });
-    drawables.push({ sortY: 3 * TILE, draw: () => ctx.drawImage(Sprites.shopStall, 9 * TILE, 1.5 * TILE - 2) });
-    drawables.push({ sortY: 4 * TILE, draw: () => ctx.drawImage(Sprites.mine, 19 * TILE - 2, 2 * TILE - 4) });
-    drawables.push({ sortY: 8 * TILE, draw: () => ctx.drawImage(Sprites.well, 14 * TILE, 7 * TILE - 4) });
+    drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.house, 2 * TILE, 1 * TILE - 4) });
+    drawables.push({ sortY: 3 * TILE, draw: () => drawSpr(Sprites.shopStall, 9 * TILE, 1.5 * TILE - 2) });
+    drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.mine, 19 * TILE - 2, 2 * TILE - 4) });
+    drawables.push({ sortY: 8 * TILE, draw: () => drawSpr(Sprites.well, 14 * TILE, 7 * TILE - 4) });
     // Bulletin Board with bouncing "!" badge if today's quest is unclaimed
     drawables.push({
       sortY: 3 * TILE,
       draw: () => {
-        ctx.drawImage(Sprites.board, 8 * TILE, 2 * TILE - 6);
+        drawSpr(Sprites.board, 8 * TILE, 2 * TILE - 6);
         if (state.dailyQuest && !state.dailyQuest.completed) {
           const bounce = Math.round(Math.sin(animTime * 6) * 1.5);
           ctx.fillStyle = '#3b2110'; ctx.fillRect(8 * TILE + 5, 2 * TILE - 13 + bounce, 6, 7);
@@ -3138,15 +3147,13 @@
     // Mystical Forest Spirit Shrine (x=1, y=7..8)
     drawables.push({
       sortY: 9 * TILE,
-      draw: () => {
-        ctx.drawImage(Sprites.shrine[shrineFrame], 0.5 * TILE, 7 * TILE);
-      }
+      draw: () => drawSpr(Sprites.shrine[shrineFrame], 0.5 * TILE, 7 * TILE)
     });
     // Wooden Lampposts
     LAMP_SPOTS.forEach(([lx, ly]) => {
       drawables.push({
         sortY: (ly + 1) * TILE,
-        draw: () => ctx.drawImage(lampsLit ? Sprites.lampLit : Sprites.lampDay, lx * TILE, ly * TILE - 10)
+        draw: () => drawSpr(lampsLit ? Sprites.lampLit : Sprites.lampDay, lx * TILE, ly * TILE - 10)
       });
     });
     // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
@@ -3161,7 +3168,7 @@
       drawables.push({
         sortY: 3 * TILE - 2,
         draw: () => {
-          ctx.drawImage(Sprites.machines[mType][mFrame], mx, my);
+          drawSpr(Sprites.machines[mType][mFrame], mx, my);
           if (isReady) {
             const b = Math.round(Math.sin(animTime * 7) * 1.5);
             ctx.fillStyle = '#3b2110'; ctx.fillRect(mx + 5, my - 7 + b, 6, 6);
@@ -3172,15 +3179,17 @@
     });
 
     if (state.projects.barn) {
-      drawables.push({ sortY: 3 * TILE, draw: () => ctx.drawImage(Sprites.barn, 12 * TILE, 0.75 * TILE - 4) });
+      drawables.push({ sortY: 3 * TILE, draw: () => drawSpr(Sprites.barn, 12 * TILE, 0.75 * TILE - 4) });
     }
 
+    const treeLogW = treeSpr.width / SPR;
+    const treeLogH = treeSpr.height / SPR;
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         if (staticMap[y][x] === 'tree') {
           drawables.push({
             sortY: (y + 1) * TILE,
-            draw: () => ctx.drawImage(treeSpr, x * TILE - Math.floor((treeSpr.width - TILE) / 2), y * TILE - (treeSpr.height - TILE))
+            draw: () => drawSpr(treeSpr, x * TILE - Math.floor((treeLogW - TILE) / 2), y * TILE - (treeLogH - TILE))
           });
         }
       }
@@ -3192,7 +3201,8 @@
         sortY: v.ty * TILE + 12,
         draw: () => {
           const spr = Sprites.villagers[v.id];
-          ctx.drawImage(spr, v.tx * TILE, v.ty * TILE - (spr.height - TILE));
+          const logH = spr.height / SPR;
+          drawSpr(spr, v.tx * TILE, v.ty * TILE - (logH - TILE));
         }
       });
     });
@@ -3204,7 +3214,8 @@
         sortY: a.y + 4,
         draw: () => {
           const spr = Sprites.animals[a.type][aFrame];
-          ctx.drawImage(spr, Math.round(a.x - spr.width / 2), Math.round(a.y - spr.height / 2));
+          const lw = spr.width / SPR, lh = spr.height / SPR;
+          drawSpr(spr, Math.round(a.x - lw / 2), Math.round(a.y - lh / 2));
           if (a.hasProduct) {
             ctx.fillStyle = '#3b2212';
             ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 12 + Math.sin(animTime * 6)), 5, 5);
@@ -3221,7 +3232,8 @@
         sortY: state.dog.y + 4,
         draw: () => {
           const spr = Sprites.animals.dog[aFrame];
-          ctx.drawImage(spr, Math.round(state.dog.x - spr.width / 2), Math.round(state.dog.y - spr.height / 2));
+          const lw = spr.width / SPR, lh = spr.height / SPR;
+          drawSpr(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2));
         }
       });
     }
@@ -3231,14 +3243,15 @@
       sortY: state.player.y + 4,
       draw: () => {
         const spr = Sprites.player[state.player.dir][walkFrame];
+        const lw = spr.width / SPR, lh = spr.height / SPR;
         const swingOffset = actionSwing > 0 ? -1.5 : 0;
-        ctx.drawImage(spr, Math.round(state.player.x - spr.width / 2), Math.round(state.player.y - (spr.height - 6) + swingOffset));
+        drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6) + swingOffset));
         if (actionSwing > 0 && (actionSwingTool === 'hoe' || actionSwingTool === 'water')) {
           const tSpr = Sprites.toolSwing[actionSwingTool];
           if (tSpr) {
             const ox = state.player.dir === 'left' ? -11 : state.player.dir === 'right' ? 9 : 0;
             const oy = state.player.dir === 'up' ? -12 : state.player.dir === 'down' ? 6 : -2;
-            ctx.drawImage(tSpr, Math.round(state.player.x + ox - 8), Math.round(state.player.y + oy - 8));
+            drawSpr(tSpr, Math.round(state.player.x + ox - 8), Math.round(state.player.y + oy - 8));
           }
         }
       }
@@ -3256,7 +3269,7 @@
       ctx.fill();
     });
 
-    // Soft Drifting Cloud Shadows across the Island (Stardew sunlit meadow ambience!)
+    // Soft Drifting Cloud Shadows across the Island
     if ((state.weather === 'sunny' || state.weather === 'cloudy') && mins < 1140) {
       const span = MAP_W * TILE + 180;
       const c1x = ((animTime * 7) % span) - 90;
@@ -3268,31 +3281,31 @@
       ctx.fill();
     }
 
-    // Seasonal Ambient Particles (Sakura petals, Summer pollen/fireflies, Autumn leaves, Winter snow)
+    // Seasonal Ambient Particles
     const isSummerNight = state.seasonIndex === 1 && mins >= 1080;
     if (state.weather !== 'storm') {
       ambientParticles.forEach((ap, idx) => {
         if (state.seasonIndex === 0) {
           const pxp = Math.round(ap.x), pyp = Math.round(ap.y);
           ctx.fillStyle = idx % 3 === 0 ? 'rgba(255, 236, 242, 0.92)' : 'rgba(255, 176, 198, 0.92)';
-          ctx.fillRect(pxp, pyp, 2, 2);
+          ctx.fillRect(pxp, pyp, 1.5, 1.5);
           ctx.fillStyle = 'rgba(255, 250, 252, 0.85)';
-          ctx.fillRect(pxp, pyp, 1, 1);
+          ctx.fillRect(pxp, pyp, 0.8, 0.8);
         } else if (state.seasonIndex === 1) {
           if (isSummerNight) {
             const glow = 0.35 + Math.max(0, Math.sin(ap.phase * 2)) * 0.65;
             ctx.fillStyle = `rgba(220, 255, 110, ${glow})`;
-            ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 2, 2);
+            ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 1.5, 1.5);
           } else {
             ctx.fillStyle = 'rgba(255, 250, 210, 0.55)';
             ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 1, 1);
           }
         } else if (state.seasonIndex === 2) {
           ctx.fillStyle = idx % 3 === 0 ? '#e8682c' : idx % 3 === 1 ? '#f5b83d' : '#b83524';
-          ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 2, 2);
+          ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 1.5, 1.5);
         } else {
           ctx.fillStyle = 'rgba(245, 252, 255, 0.85)';
-          ctx.fillRect(Math.round(ap.x), Math.round(ap.y), ap.size > 1.7 ? 2 : 1, ap.size > 1.7 ? 2 : 1);
+          ctx.fillRect(Math.round(ap.x), Math.round(ap.y), ap.size > 1.7 ? 1.5 : 1, ap.size > 1.7 ? 1.5 : 1);
         }
       });
     }
@@ -3349,7 +3362,7 @@
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // Smooth Stardew-style Time-of-Day Lighting (Morning warmth -> Golden Sunset -> Deep Twilight + Warm Lantern Glows)
+    // Smooth Stardew-style Time-of-Day Lighting
     if (mins < 480) {
       const t = 1 - Math.max(0, (mins - 360) / 120);
       ctx.fillStyle = `rgba(255, 224, 150, ${0.09 * t})`;
@@ -3398,7 +3411,7 @@
   function handleResize() {
     const stage = document.getElementById('stage');
     const rect = stage.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     viewW = Math.max(200, Math.floor(rect.width));
     viewH = Math.max(200, Math.floor(rect.height));
     canvas.width = Math.floor(viewW * dpr);
