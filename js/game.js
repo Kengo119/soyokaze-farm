@@ -502,6 +502,30 @@
     return getActiveVillagers().find(v => v.birthday && v.birthday.season === state.seasonIndex && v.birthday.day === state.day) || null;
   }
 
+  // --- C3 Helpers: Meteor Shower, Traveling Collector, Weekly Market ---
+  function isMeteorNight() {
+    if (!state) return false;
+    return ((state.seasonIndex === 1 || state.seasonIndex === 3) && state.day === 7)
+      || (((state.year * 31 + state.seasonIndex * 11 + state.day * 7) % 13) === 0);
+  }
+
+  function isCollectorDay() {
+    return !!(D.COLLECTOR_DAYS && D.COLLECTOR_DAYS.includes(state.day));
+  }
+
+  function getItemMarketMult(id, isShiny = false) {
+    const m = D.getWeeklyMarket ? D.getWeeklyMarket(state.year, state.seasonIndex, state.day) : null;
+    let mult = 1.0;
+    if (m) {
+      if (id === m.hotId) mult = m.hotMult;
+      else if (id === m.dipId) mult = m.dipMult;
+    }
+    if (isCollectorDay() && (isShiny || ['star_shard', 'prism_shard', 'truffle', 'pearl', 'diamond'].includes(id))) {
+      mult *= 1.5;
+    }
+    return mult;
+  }
+
   function hasUnreadMail() {
     return (state.mailbox || []).some(m => !m.read || ((m.rewardGold > 0 || m.rewardItem) && !m.claimed));
   }
@@ -1765,17 +1789,29 @@
 
     setTimeout(() => {
       try {
+        const wasMeteor = isMeteorNight();
+        const sleptLate = (state.timeMinutes || 360) >= 1260;
+        const prevYear = state.year;
         const entries = getSortedItemEntries(state.shippedToday);
         const shippedRows = [];
         let totalEarned = 0;
         entries.forEach(e => {
-          const val = e.qty * D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow);
+          const val = e.qty * D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow, state.professions, e.shiny, getItemMarketMult(e.id, e.shiny));
           totalEarned += val;
-          shippedRows.push({ name: `${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`, qty: e.qty, val });
+          shippedRows.push({ name: `${e.shiny ? '🌈' : ''}${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`, qty: e.qty, val });
         });
         state.shippedToday = {};
         state.gold += totalEarned;
         state.stats.totalEarned = (state.stats.totalEarned || 0) + totalEarned;
+
+        let meteorNote = '';
+        if (wasMeteor) {
+          const shardQty = sleptLate ? 2 : 1;
+          const sk = makeItemKey('star_shard', 2);
+          state.bag[sk] = (state.bag[sk] || 0) + shardQty;
+          recordDiscovery('star_shard');
+          meteorNote = `🌠 昨夜の流星群で「星の欠片 × ${shardQty}」が畑に降り注いだ！`;
+        }
 
         const prevSeason = state.seasonIndex;
         const prevWeather = D.WEATHERS[state.weather] || D.WEATHERS.sunny;
@@ -1790,6 +1826,7 @@
             state.year++;
           }
         }
+        const yearChanged = state.year > prevYear;
         const seasonChanged = state.seasonIndex !== prevSeason;
         SoundFX.setSeason(state.seasonIndex);
 
@@ -1922,7 +1959,7 @@
         saveState();
         updateHUD();
         if (totalEarned > 0) pulseGold();
-        openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote);
+        openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote, meteorNote, yearChanged);
       } catch (err) {
         console.error('Sleep sequence error:', err);
         elFadeCurtain.classList.remove('active');
@@ -1933,11 +1970,24 @@
     }, appSettings.fastAnim ? 140 : 360);
   }
 
-  function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = '') {
+  function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = '', meteorNote = '', yearChanged = false) {
     modalOpen = true;
     elFadeCurtain.classList.remove('active');
     document.getElementById('summaryTitle').textContent = `🌅 ${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日`;
     let html = '';
+    if (yearChanged) {
+      const mCnt = (D.MUSEUM_ITEMS || []).filter(id => state.museumDonated && state.museumDonated[id]).length;
+      html += `
+        <div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fef3c7;border-color:#d97706;color:#78350f;text-align:left;line-height:1.6;">
+          <div style="text-align:center;font-size:14px;font-weight:900;">🎊 ${state.year - 1}年目 年間牧場レポート 🎊</div>
+          ・累計売上：${(state.stats.totalEarned || 0).toLocaleString()} G<br>
+          ・収穫数：${state.stats.harvests || 0}個 ／ 釣果：${state.stats.fishCaught || 0}匹 ／ 採掘：${state.stats.mined || 0}回<br>
+          ・島の発展度：${getDevPercent()}% ／ 博物館寄贈：${mCnt}種
+        </div>`;
+    }
+    if (meteorNote) {
+      html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#ede9fe;border-color:#7c3aed;color:#4c1d95;">${meteorNote}</div>`;
+    }
     if (spouseNote) {
       html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fce7f3;border-color:#f472b6;">${spouseNote}</div>`;
     }
@@ -1948,8 +1998,12 @@
     if (bdayV) {
       html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fce7f3;border-color:#ec4899;color:#9d174d;">🎂 本日は「${bdayV.name}」の誕生日！プレゼントで好感度3倍！</div>`;
     }
+    if (isCollectorDay()) {
+      html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#e0f2fe;border-color:#0284c7;color:#0c4a6e;">🧳 本日は珍品コレクター来訪日！色違い・星の欠片・真珠・トリュフが1.5倍高価買取！</div>`;
+    }
     if (state.day === 15) {
-      html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fee2e2;border-color:#ef4444;">🏆 本日は「${D.SEASONS[state.seasonIndex]}の作物祭り」開催日！お祭り広場で参加しよう！</div>`;
+      const fest = (D.FESTIVALS_BY_SEASON && D.FESTIVALS_BY_SEASON[state.seasonIndex]) || { emoji: '🏆', name: `${D.SEASONS[state.seasonIndex]}の作物祭り` };
+      html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fee2e2;border-color:#ef4444;">${fest.emoji} 本日は「${fest.name}」開催日！お祭り広場で参加しよう！</div>`;
     }
     if (shippedRows.length === 0) {
       html += `<p style="text-align:center;color:#6b4e35;margin:8px 0;">昨日の出荷はありませんでした。</p>`;
@@ -3807,31 +3861,38 @@
     saveState();
   }
 
-  // --- Crop Festival Modal (Day 15) ---
+  // --- Seasonal Festival Modal (Day 15: Crop / Fishing / Harvest Buffet / Snow Festival) ---
   function openFestivalModal() {
     modalOpen = true;
-    document.getElementById('festivalTitle').textContent = `🏆 ${D.SEASONS[state.seasonIndex]}の作物祭り`;
+    const fest = (D.FESTIVALS_BY_SEASON && D.FESTIVALS_BY_SEASON[state.seasonIndex]) || { name: `${D.SEASONS[state.seasonIndex]}の作物祭り`, emoji: '🏆', category: 'crop', desc: '自慢の作物を1つ出品しよう！' };
+    document.getElementById('festivalTitle').textContent = `${fest.emoji} ${fest.name}`;
     const body = document.getElementById('festivalBody');
     body.innerHTML = '';
 
-    const cropEntries = getSortedItemEntries(state.bag).filter(e => !!D.CROPS[e.id]);
-    if (cropEntries.length === 0) {
-      body.innerHTML = `<p style="text-align:center;color:#6b4e35;">出品できる作物がリュックにありません。<br>育てた作物を収穫して持ってこよう！</p>`;
+    const entries = getSortedItemEntries(state.bag).filter(e => {
+      if (fest.category === 'crop') return !!D.CROPS[e.id];
+      if (fest.category === 'fish') return D.ITEMS[e.id] && D.ITEMS[e.id].category === 'fish';
+      if (fest.category === 'dish') return D.ITEMS[e.id] && D.ITEMS[e.id].category === 'dish';
+      return true;
+    });
+    if (entries.length === 0) {
+      const needLabel = fest.category === 'fish' ? '魚' : fest.category === 'dish' ? '手作り料理' : fest.category === 'crop' ? '作物' : 'アイテム';
+      body.innerHTML = `<p style="text-align:center;color:#6b4e35;">出品できる${needLabel}がリュックにありません。<br>用意して広場へ持ってこよう！</p>`;
     } else {
       const intro = document.createElement('p');
       intro.style.fontSize = '13px';
-      intro.textContent = '自慢の作物を1つ出品しよう！★3の極上作物なら優勝間違いなし！';
+      intro.textContent = `${fest.desc}（★3以上や虹色レアなら優勝間違いなし！）`;
       body.appendChild(intro);
 
-      cropEntries.forEach(e => {
-        const def = D.CROPS[e.id];
-        const qInfo = D.QUALITIES[e.quality];
+      entries.slice(0, 8).forEach(e => {
+        const def = D.getItemDef(e.id);
+        const qInfo = D.QUALITIES[e.quality] || D.QUALITIES[1];
         const row = document.createElement('div');
         row.className = 'item-row';
         row.innerHTML = `
           <div class="item-info">
             ${renderItemIconHtml(e.id)}
-            <div class="item-title">${def.name} <span class="quality-badge q-${e.quality}">${qInfo.stars} ${qInfo.label}</span></div>
+            <div class="item-title">${e.shiny ? '🌈' : ''}${def.name} <span class="quality-badge q-${e.quality}">${qInfo.stars} ${qInfo.label}</span></div>
           </div>
           <button class="mini-btn subBtn" type="button">出品！</button>
         `;
@@ -3842,7 +3903,7 @@
           const plazaBonus = state.projects.plaza ? 300 : 0;
           let prize = 100 + plazaBonus;
           let rankMsg = '3位入賞！';
-          if (e.quality === 3) {
+          if (e.quality >= 3 || e.shiny) {
             prize = 500 + plazaBonus;
             rankMsg = '🥇 堂々の優勝！！';
             SoundFX.fanfare();
@@ -4058,6 +4119,26 @@
 
     if (currentBookTab === 'calendar') {
       subbar.innerHTML = `現在: <strong>${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日</strong>（誕生日はプレゼント3倍！）`;
+
+      // 今週の市場相場カード
+      if (D.getWeeklyMarket) {
+        const mkt = D.getWeeklyMarket(state.year, state.seasonIndex, state.day);
+        const hotDef = D.getItemDef(mkt.hot);
+        const dipDef = D.getItemDef(mkt.dip);
+        const mktCard = document.createElement('div');
+        mktCard.className = 'cal-row cal-today';
+        mktCard.style.cssText = 'flex-direction:column;align-items:flex-start;gap:4px;margin-bottom:8px;';
+        mktCard.innerHTML = `
+          <div><strong>📈 今週の市場相場（第${mkt.week}週）</strong></div>
+          <div style="font-size:11px;color:#3d2410;">
+            🔥 高騰(+25%): <strong>${hotDef ? `${hotDef.emoji} ${hotDef.name}` : mkt.hot}</strong> ／
+            📉 安値(-20%): <strong>${dipDef ? `${dipDef.emoji} ${dipDef.name}` : mkt.dip}</strong>
+          </div>
+          <div style="font-size:10.5px;color:#78441e;">🧳 珍品商の来島日: 毎月 <strong>5日・12日</strong>（宝石・色違い・熟成酒など 1.5倍買取！）</div>
+        `;
+        list.appendChild(mktCard);
+      }
+
       D.SEASONS.forEach((sName, sIdx) => {
         const head = document.createElement('div');
         head.className = 'cal-season-head';
@@ -4075,7 +4156,14 @@
             });
           }
         });
-        events.push({ day: 15, label: `🏆 ${sName}の作物祭り`, sub: 'お祭り広場で自慢の作物を出品！' });
+        events.push({ day: 5, label: '🧳 旅の珍品商', sub: 'レア・色違い・加工品 1.5倍買取' });
+        if (sIdx === 1 || sIdx === 3) {
+          events.push({ day: 7, label: '🌠 流星群の夜', sub: '夜に流れ星！翌朝ほしのかけら' });
+        }
+        events.push({ day: 12, label: '🧳 旅の珍品商', sub: 'レア・色違い・加工品 1.5倍買取' });
+        const fest = (D.FESTIVALS_BY_SEASON && D.FESTIVALS_BY_SEASON[sIdx])
+          || { emoji: '🏆', name: `${sName}の作物祭り`, desc: 'お祭り広場で自慢の作物を出品！' };
+        events.push({ day: 15, label: `${fest.emoji} ${fest.name}`, sub: fest.desc });
         events.sort((a, b) => a.day - b.day);
 
         events.forEach(ev => {
@@ -5161,6 +5249,14 @@
     const bdayV = getTodayBirthdayVillager();
     if (bdayV) {
       chips.push(`<span class="info-chip highlight">🎂 ${bdayV.name}</span>`);
+    }
+
+    // 流星群の夜・旅の珍品商
+    if (isMeteorNight()) {
+      chips.push(`<span class="info-chip highlight">🌠 流星群</span>`);
+    }
+    if (isCollectorDay()) {
+      chips.push(`<span class="info-chip highlight">🧳 珍品商</span>`);
     }
 
     // 未読の手紙・未受取ギフト
@@ -6436,6 +6532,34 @@
         const tw = 0.3 + 0.7 * Math.abs(Math.sin(animTime * 2.1 + i * 1.3));
         ctx.fillStyle = `rgba(255, 252, 220, ${tw * nightDepth * 0.85})`;
         ctx.fillRect(sx, sy, 2, 2);
+      }
+
+      // 流星群の夜: 画面上部を斜めに流れる流れ星
+      if (isMeteorNight()) {
+        ctx.save();
+        for (let m = 0; m < 3; m++) {
+          const cycle = (animTime * 0.75 + m * 1.37) % 3.2;
+          if (cycle < 0.75) {
+            const p = cycle / 0.75;
+            const startX = ((m * 157 + 90) % Math.max(120, viewW - 60)) + 40;
+            const startY = 14 + (m * 29) % Math.max(40, Math.floor(viewH * 0.22));
+            const mx = startX - p * 120;
+            const my = startY + p * 68;
+            const alpha = Math.sin(p * Math.PI) * 0.92;
+            const grad = ctx.createLinearGradient(mx, my, mx + 28, my - 16);
+            grad.addColorStop(0, `rgba(255, 252, 210, ${alpha})`);
+            grad.addColorStop(1, 'rgba(180, 220, 255, 0)');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(mx, my);
+            ctx.lineTo(mx + 28, my - 16);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(255, 255, 235, ${alpha})`;
+            ctx.fillRect(mx - 1, my - 1, 3, 3);
+          }
+        }
+        ctx.restore();
       }
 
       ctx.save();
