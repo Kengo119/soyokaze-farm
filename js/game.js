@@ -3129,10 +3129,11 @@
         closeAllModals();
         modalOpen = true;
         document.getElementById('heartEventTitle').textContent = `💖 ${v.name} ♥${m}「${ev.title}」`;
+        const evMood = m >= 5 ? 'blush' : 'happy';
         document.getElementById('heartEventBody').innerHTML = `
           <div class="dialogue-stage">
             <div class="portrait-frame">
-              <img class="portrait-img" src="${Sprites.portraitUrl(v.id)}" alt="${v.name}" />
+              <img class="portrait-img" src="${Sprites.portraitUrl(v.id, evMood)}" alt="${v.name}" />
               <div class="portrait-name">${v.name}</div>
             </div>
             <div class="speech-box" style="margin:0;flex:1;">${ev.text}</div>
@@ -3150,8 +3151,8 @@
     return false;
   }
 
-  // --- Villager Modal (Stardew Framed Portrait + Typewriter Speech!) ---
-  function openVillagerModal(v) {
+  // --- Villager Modal (Stardew Framed Portrait + 5-Expression Mood + Typewriter Speech!) ---
+  function openVillagerModal(v, moodOverride = null) {
     modalOpen = true;
     if (!state.talkedToday[v.id]) {
       state.talkedToday[v.id] = true;
@@ -3167,7 +3168,8 @@
 
     const portraitEl = document.getElementById('villagerPortrait');
     const portraitNameEl = document.getElementById('villagerPortraitName');
-    if (portraitEl) portraitEl.src = Sprites.portraitUrl(v.id);
+    const mood = moodOverride || (isBday ? 'happy' : hearts >= 4 ? 'blush' : 'normal');
+    if (portraitEl) portraitEl.src = Sprites.portraitUrl(v.id, mood);
     if (portraitNameEl) portraitNameEl.textContent = v.name;
 
     const line = `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
@@ -4061,7 +4063,7 @@
     SoundFX.morning();
   }
 
-  // --- キャラクター＆牧場メイクモーダル ---
+  // --- キャラクター＆牧場メイクモーダル（全パーツ対応） ---
   function renderCharCreatorUI() {
     const presets = Sprites.APPEARANCE_PRESETS;
     const preview = document.getElementById('ccPreviewImg');
@@ -4071,7 +4073,7 @@
 
     const renderSwatches = (containerId, list, key, colorProp) => {
       const el = document.getElementById(containerId);
-      if (!el) return;
+      if (!el || !list) return;
       el.innerHTML = '';
       list.forEach(item => {
         const b = document.createElement('button');
@@ -4089,26 +4091,31 @@
       });
     };
 
-    renderSwatches('ccHairRow', presets.hair, 'hair', 'hair');
-    renderSwatches('ccShirtRow', presets.shirt, 'shirt', 'shirt');
-    renderSwatches('ccEyeRow', presets.eye, 'eye', 'eyeColor');
-
-    const hatRow = document.getElementById('ccHatRow');
-    if (hatRow) {
-      hatRow.innerHTML = '';
-      presets.hat.forEach(ht => {
+    const renderPills = (containerId, list, key) => {
+      const el = document.getElementById(containerId);
+      if (!el || !list) return;
+      el.innerHTML = '';
+      list.forEach(item => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'hat-pill' + (charDraft.appearance.hat === ht.id ? ' active' : '');
-        b.textContent = ht.label;
+        b.className = 'hat-pill' + (charDraft.appearance[key] === item.id ? ' active' : '');
+        b.textContent = item.label;
         b.addEventListener('click', () => {
           SoundFX.click();
-          charDraft.appearance.hat = ht.id;
+          charDraft.appearance[key] = item.id;
           renderCharCreatorUI();
         });
-        hatRow.appendChild(b);
+        el.appendChild(b);
       });
-    }
+    };
+
+    renderSwatches('ccSkinRow', presets.skin, 'skin', 'skin');
+    renderPills('ccHairStyleRow', presets.hairStyle, 'hairStyle');
+    renderSwatches('ccHairRow', presets.hair, 'hair', 'hair');
+    renderPills('ccOutfitRow', presets.outfit, 'outfit');
+    renderSwatches('ccShirtRow', presets.shirt, 'shirt', 'shirt');
+    renderSwatches('ccEyeRow', presets.eye, 'eye', 'eyeColor');
+    renderPills('ccHatRow', presets.hat, 'hat');
   }
 
   function openCharCreateModal(mode = 'new', targetSlot = activeSlot) {
@@ -4117,11 +4124,11 @@
     charCreateSlot = targetSlot;
     const baseProfile = mode === 'edit' && state.profile
       ? state.profile
-      : { name: 'そら', farmName: 'そよかぜ牧場', appearance: { hair: 'chestnut', shirt: 'red', eye: 'blue', hat: 'straw' } };
+      : { name: 'そら', farmName: 'そよかぜ牧場', appearance: { skin: 'light', hairStyle: 'h1', hair: 'chestnut', outfit: 'overalls', shirt: 'red', eye: 'blue', hat: 'straw' } };
     charDraft = {
       name: baseProfile.name,
       farmName: baseProfile.farmName,
-      appearance: Object.assign({}, baseProfile.appearance)
+      appearance: Object.assign({ skin: 'light', hairStyle: 'h1', outfit: 'overalls' }, baseProfile.appearance)
     };
     document.getElementById('ccModalTitle').textContent = mode === 'edit' ? '🎨 主人公の見た目変更' : `🌱 キャラクター作成（スロット${targetSlot + 1}）`;
     document.getElementById('ccConfirmBtn').textContent = mode === 'edit' ? '✨ 見た目を保存する' : '🌱 この姿でスタート！';
@@ -4131,7 +4138,7 @@
     document.getElementById('charCreateModal').classList.remove('hidden');
   }
 
-  // --- 牧場の記念撮影（HUDなしスナップショット保存＆シェア） ---
+  // --- 牧場の記念撮影（ビネット＋フィルム粒＋木目ウォーターマーク付きPNG保存） ---
   function takeFarmSnapshot() {
     try {
       const snap = document.createElement('canvas');
@@ -4139,6 +4146,16 @@
       snap.height = canvas.height;
       const sctx = snap.getContext('2d');
       sctx.drawImage(canvas, 0, 0);
+      // 記念写真仕上げ：柔らかなビネット＋さりげないフィルム粒
+      const vg = sctx.createRadialGradient(snap.width / 2, snap.height / 2, snap.width * 0.3, snap.width / 2, snap.height / 2, snap.width * 0.78);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(20,12,8,0.28)');
+      sctx.fillStyle = vg;
+      sctx.fillRect(0, 0, snap.width, snap.height);
+      sctx.fillStyle = 'rgba(255,248,230,0.06)';
+      for (let i = 0; i < 180; i++) {
+        sctx.fillRect(Math.random() * snap.width, Math.random() * snap.height, 2, 2);
+      }
       // 左下に可愛い木目ウォーターマーク帯
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const pad = Math.round(10 * dpr);
@@ -5022,7 +5039,23 @@
       const moved = tryMove(vx * speed * dt, vy * speed * dt);
       if (!moved && tapTarget) tapTarget = null;
       walkTimer += dt;
-      if (walkTimer >= 0.16) { walkTimer = 0; walkFrame = 1 - walkFrame; }
+      if (walkTimer >= 0.16) {
+        walkTimer = 0;
+        walkFrame = 1 - walkFrame;
+        // 歩行時の足元土埃パーティクル（屋外）
+        if (moved && !isIndoors()) {
+          particles.push({
+            x: state.player.x + (Math.random() - 0.5) * 4,
+            y: state.player.y + 4,
+            vx: -vx * 8 + (Math.random() - 0.5) * 8,
+            vy: -12 - Math.random() * 8,
+            size: 1.5,
+            color: state.seasonIndex === 3 ? '#e2f1fa' : '#d9c29c',
+            life: 0.28,
+            maxLife: 0.28
+          });
+        }
+      }
       updateContextUI();
 
       // 屋内の玄関マットで下方向に歩くと自然に外へ出る
@@ -5031,6 +5064,40 @@
       }
     } else {
       walkFrame = 0;
+    }
+
+    // 小鳥・蝶（ランダム出現し、プレイヤー接近で飛び立つ）
+    if (!isIndoors() && (state.timeMinutes || 360) < 1100 && state.weather !== 'storm' && state.weather !== 'rainy') {
+      if (!window._soyokazeCritters) window._soyokazeCritters = [];
+      const critters = window._soyokazeCritters;
+      if (critters.length < 4 && Math.random() < dt * 0.45) {
+        critters.push({
+          kind: state.seasonIndex === 3 ? 'bird' : (Math.random() < 0.55 ? 'butterfly' : 'bird'),
+          x: (2 + Math.random() * (MAP_W - 5)) * TILE,
+          y: (4 + Math.random() * (MAP_H - 6)) * TILE,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.5) * 10,
+          fleeing: false,
+          color: ['#fde047', '#f9a8d4', '#93c5fd', '#fed7aa'][Math.floor(Math.random() * 4)],
+          life: 14 + Math.random() * 10
+        });
+      }
+      for (let i = critters.length - 1; i >= 0; i--) {
+        const cr = critters[i];
+        const d = Math.hypot(cr.x - state.player.x, cr.y - state.player.y);
+        if (!cr.fleeing && d < 36) {
+          cr.fleeing = true;
+          const ang = Math.atan2(cr.y - state.player.y, cr.x - state.player.x);
+          cr.vx = Math.cos(ang) * 48;
+          cr.vy = Math.sin(ang) * 32 - 22;
+        }
+        cr.x += cr.vx * dt;
+        cr.y += (cr.vy + Math.sin(animTime * 8 + i) * 6) * dt;
+        cr.life -= dt;
+        if (cr.life <= 0 || cr.x < -10 || cr.x > MAP_W * TILE + 10 || cr.y < -10 || cr.y > MAP_H * TILE + 10) {
+          critters.splice(i, 1);
+        }
+      }
     }
 
     const bounds = getMapBounds();
@@ -5645,6 +5712,29 @@
       ctx.fillRect(Math.round(fishing.wx - 1.5), Math.round(bobY - 1.5), 3, 3);
     }
 
+    // Ambient Birds & Butterflies (G5 生きている感演出)
+    if (window._soyokazeCritters && window._soyokazeCritters.length > 0) {
+      const wingUp = Math.floor(animTime * 10) % 2 === 0;
+      window._soyokazeCritters.forEach(cr => {
+        const cx = Math.round(cr.x), cy = Math.round(cr.y);
+        if (cr.kind === 'butterfly') {
+          ctx.fillStyle = cr.color;
+          ctx.fillRect(cx - (wingUp ? 2 : 1), cy - 1, wingUp ? 2 : 1, 2);
+          ctx.fillRect(cx + 1, cy - 1, wingUp ? 2 : 1, 2);
+          ctx.fillStyle = '#3b2110';
+          ctx.fillRect(cx, cy - 1, 1, 2);
+        } else {
+          ctx.fillStyle = '#472816';
+          ctx.fillRect(cx - 2, cy - 1, 4, 2);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(cx - 1, cy - 1, 2, 2);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(cx - 3, cy + (wingUp ? -2 : 0), 2, 1);
+          ctx.fillRect(cx + 2, cy + (wingUp ? -2 : 0), 2, 1);
+        }
+      });
+    }
+
     // Action Particles & Floating Texts
     particles.forEach(p => {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -5665,7 +5755,7 @@
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    // Weather Overlays
+    // Weather Overlays (Rain + Storm wind leaves & micro shake)
     if (state.weather === 'rainy' || state.weather === 'storm') {
       ctx.fillStyle = state.weather === 'storm' ? 'rgba(18, 28, 48, 0.30)' : 'rgba(28, 62, 102, 0.16)';
       ctx.fillRect(0, 0, viewW, viewH);
@@ -5677,12 +5767,21 @@
         ctx.lineTo(r.x - (state.weather === 'storm' ? 8 : 3), r.y + 12);
       });
       ctx.stroke();
+      if (state.weather === 'storm') {
+        // 台風時の飛ぶ葉っぱ
+        ctx.fillStyle = 'rgba(82, 148, 64, 0.78)';
+        for (let i = 0; i < 6; i++) {
+          const lx = (viewW - ((animTime * 190 + i * 97) % (viewW + 40))) + 20;
+          const ly = ((i * 131 + Math.sin(animTime * 4 + i) * 30) % viewH + viewH) % viewH;
+          ctx.fillRect(lx, ly, 5, 3);
+        }
+      }
     } else if (state.weather === 'cloudy') {
       ctx.fillStyle = 'rgba(130, 148, 168, 0.12)';
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // Smooth Stardew-style Time-of-Day Lighting
+    // Smooth Stardew-style Time-of-Day Lighting (G3: Indigo Night + Twinkling Stars + Flickering Additive Glow)
     if (mins < 480) {
       const t = 1 - Math.max(0, (mins - 360) / 120);
       ctx.fillStyle = `rgba(255, 224, 150, ${0.09 * t})`;
@@ -5696,18 +5795,29 @@
       ctx.fillStyle = `rgba(14, 22, 58, ${0.30 + nightDepth * 0.16})`;
       ctx.fillRect(0, 0, viewW, viewH);
 
+      // 深い夜の瞬く星（画面上部）
+      for (let i = 0; i < 18; i++) {
+        const sx = ((i * 73 + 19) % Math.max(100, viewW));
+        const sy = ((i * 41 + 11) % Math.max(60, Math.floor(viewH * 0.42)));
+        const tw = 0.3 + 0.7 * Math.abs(Math.sin(animTime * 2.1 + i * 1.3));
+        ctx.fillStyle = `rgba(255, 252, 220, ${tw * nightDepth * 0.85})`;
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+
       ctx.save();
       ctx.scale(scale, scale);
       ctx.translate(-Math.floor(camX), -Math.floor(camY));
 
+      const flicker = 1 + Math.sin(animTime * 5.2) * 0.05;
       const drawGlow = (gx, gy, radius, alpha, inner = 'rgba(255, 226, 128, ') => {
-        const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, radius);
+        const r = radius * flicker;
+        const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, r);
         grad.addColorStop(0, `${inner}${alpha})`);
         grad.addColorStop(0.5, `rgba(255, 176, 68, ${alpha * 0.42})`);
         grad.addColorStop(1, 'rgba(255, 150, 40, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(gx, gy, radius, 0, Math.PI * 2);
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
         ctx.fill();
       };
 
@@ -5726,6 +5836,13 @@
       drawGlow(state.player.x, state.player.y - 4, 22, 0.24);
       ctx.restore();
     }
+
+    // G5 ポストプロセス：四隅の薄いビネット
+    const vig = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.36, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.78);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(18, 12, 8, 0.16)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, viewW, viewH);
   }
 
   function handleResize() {
