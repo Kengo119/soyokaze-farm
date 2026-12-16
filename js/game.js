@@ -29,15 +29,21 @@
     ['wall','wall','wall','wall','wall','exit','exit','wall','wall','wall','wall','wall']
   ];
 
-  function makeItemKey(id, quality = 1) { return `${id}_${quality}`; }
+  function makeItemKey(id, quality = 1, shiny = false) { return shiny ? `${id}_${quality}_shiny` : `${id}_${quality}`; }
   function parseItemKey(key) {
-    const idx = key.lastIndexOf('_');
-    if (idx === -1) return { id: key, quality: 1 };
-    const maybeQ = Number(key.slice(idx + 1));
-    if (maybeQ >= 1 && maybeQ <= 3) {
-      return { id: key.slice(0, idx), quality: maybeQ };
+    let raw = String(key || '');
+    let shiny = false;
+    if (raw.endsWith('_shiny')) {
+      shiny = true;
+      raw = raw.slice(0, -6);
     }
-    return { id: key, quality: 1 };
+    const idx = raw.lastIndexOf('_');
+    if (idx === -1) return { id: raw, quality: 1, shiny };
+    const maybeQ = Number(raw.slice(idx + 1));
+    if (maybeQ >= 1 && maybeQ <= 5) {
+      return { id: raw.slice(0, idx), quality: maybeQ, shiny };
+    }
+    return { id: raw, quality: 1, shiny };
   }
 
   // --- Static & Dynamic Island Map ---
@@ -327,6 +333,11 @@
       ],
       mailSentToday: 0,
       hotSpringUsedToday: false,
+      shinyDiscovered: {},
+      museumDonated: {},
+      museumClaimed: {},
+      tapperBag: 0,
+      tappers: {},
       talkedToday: {},
       giftedToday: {},
       festivalDoneSeason: -1,
@@ -637,6 +648,11 @@
     merged.mailbox = Array.isArray(parsed.mailbox) ? parsed.mailbox : init.mailbox;
     merged.mailSentToday = typeof parsed.mailSentToday === 'number' ? parsed.mailSentToday : 0;
     merged.hotSpringUsedToday = !!parsed.hotSpringUsedToday;
+    merged.shinyDiscovered = Object.assign({}, parsed.shinyDiscovered || {});
+    merged.museumDonated = Object.assign({}, parsed.museumDonated || {});
+    merged.museumClaimed = Object.assign({}, parsed.museumClaimed || {});
+    merged.tapperBag = typeof parsed.tapperBag === 'number' ? parsed.tapperBag : 0;
+    merged.tappers = Object.assign({}, parsed.tappers || {});
     merged.stats = Object.assign(init.stats, parsed.stats || {});
     merged.discovered = Object.assign({}, parsed.discovered || {});
     merged.claimedAchievements = Object.assign({}, parsed.claimedAchievements || {});
@@ -1140,6 +1156,20 @@
     if (t === 'big_log') {
       return { type: 'big_log', pxIcon: 'dev', icon: '🪵', label: '倒木', hint: '秘密の森への倒木！🔨開拓「秘密の森の倒木撤去」で通れるよ' };
     }
+    if (t === 'tree') {
+      const tk = `${tx},${ty}`;
+      const tap = state.tappers && state.tappers[tk];
+      if (tap && tap.ready) {
+        const sDef = D.ITEMS[tap.product] || { name: '樹液', emoji: '🍁' };
+        return { type: 'tapper_harvest', tapKey: tk, icon: sDef.emoji, label: '樹液収穫', hint: `${sDef.emoji} ${sDef.name}が採取できるよ！` };
+      }
+      if (tap) {
+        return { type: 'tapper_wait', icon: '🍁', label: '樹液待ち', hint: `🍁 樹液タップ稼働中（収穫まであと${tap.daysLeft}日）` };
+      }
+      if ((state.tapperBag || 0) > 0) {
+        return { type: 'tapper_place', tapKey: tk, icon: '🍁', label: 'タップ装着', hint: `🍁 木に樹液タップを取り付ける（残り${state.tapperBag}個）` };
+      }
+    }
     if (t === 'bin') {
       const pend = getPendingShipGold();
       return { type: 'bin', icon: '📦', label: '出荷箱', hint: pend > 0 ? `出荷箱（今夜 +${pend.toLocaleString()}G 予定・出し入れOK）` : '出荷箱：+10%ボーナスで出荷（取り戻しOK）' };
@@ -1262,17 +1292,23 @@
     const fishId = pool[Math.floor(Math.random() * pool.length)];
     const qRoll = Math.random() + (state.wonderfuls.yellow ? 0.2 : 0) + luck * 0.5 + anglerBonus;
     const quality = qRoll > 0.85 ? 3 : qRoll > 0.45 ? 2 : 1;
-    const key = makeItemKey(fishId, quality);
+    const isShiny = Math.random() < (0.05 + Math.max(0, luck) * 0.12);
+    const key = makeItemKey(fishId, quality, isShiny);
     state.bag[key] = (state.bag[key] || 0) + 1;
     recordDiscovery(fishId);
+    if (isShiny) {
+      if (!state.shinyDiscovered) state.shinyDiscovered = {};
+      state.shinyDiscovered[fishId] = true;
+    }
     state.stats.fishCaught = (state.stats.fishCaught || 0) + 1;
     addSkillXp('fishing', 12);
     const def = D.ITEMS[fishId];
     const qInfo = D.QUALITIES[quality];
-    SoundFX.harvest();
-    spawnParticles(fishing.wx, fishing.wy, qInfo.color, 16);
-    spawnFloatText(fishing.wx, fishing.wy - 8, `🎣 ${qInfo.stars} ${def.name}！`, qInfo.color);
-    showToast(`${qInfo.stars} ${def.name} を釣り上げた！`);
+    if (isShiny) SoundFX.fanfare();
+    else SoundFX.harvest();
+    spawnParticles(fishing.wx, fishing.wy, isShiny ? '#f472b6' : qInfo.color, isShiny ? 24 : 16);
+    spawnFloatText(fishing.wx, fishing.wy - 8, isShiny ? `🌈 色違い${def.name}！！` : `🎣 ${qInfo.stars} ${def.name}！`, isShiny ? '#f472b6' : qInfo.color);
+    showToast(isShiny ? `🌈 超レア！虹色の「${def.name}」を釣り上げた！（売値2倍！）` : `${qInfo.stars} ${def.name} を釣り上げた！`);
     endFishing();
     updateHUD();
     saveState();
@@ -1342,6 +1378,41 @@
       if (ctxInfo.type === 'minecart') { SoundFX.click(); openMinecartModal(); return; }
       if (ctxInfo.type === 'hotspring') { useHotSpring(wx, wy); return; }
       if (ctxInfo.type === 'big_log') { SoundFX.click(); openDevModal(); return; }
+      if (ctxInfo.type === 'tapper_place') {
+        state.tapperBag = Math.max(0, (state.tapperBag || 0) - 1);
+        const isSecret = tx >= 17 && ty >= 12;
+        const product = isSecret ? 'secret_nectar' : ((tx + ty) % 2 === 0 ? 'maple_syrup' : 'oak_resin');
+        state.tappers[ctxInfo.tapKey] = { product, daysLeft: 2, ready: false };
+        SoundFX.hoe();
+        spawnParticles(wx, wy, '#fbbf24', 12);
+        showToast(`🍁 樹液タップを取り付けた！（2日後に${D.ITEMS[product].name}が採れるよ）`);
+        updateHUD();
+        saveState();
+        return;
+      }
+      if (ctxInfo.type === 'tapper_harvest') {
+        const tap = state.tappers[ctxInfo.tapKey];
+        if (tap && tap.ready) {
+          const k = makeItemKey(tap.product, 2);
+          state.bag[k] = (state.bag[k] || 0) + 1;
+          recordDiscovery(tap.product);
+          addSkillXp('foraging', 10);
+          tap.ready = false;
+          tap.daysLeft = 2;
+          SoundFX.harvest();
+          spawnParticles(wx, wy, '#fde047', 14);
+          spawnFloatText(wx, wy - 6, `+1 ${D.ITEMS[tap.product].name}`, '#fde047');
+          showToast(`🍁 ${D.ITEMS[tap.product].name}を採取した！`);
+          updateHUD();
+          saveState();
+        }
+        return;
+      }
+      if (ctxInfo.type === 'tapper_wait') {
+        SoundFX.click();
+        showToast(ctxInfo.hint);
+        return;
+      }
       if (ctxInfo.type === 'villager') {
         SoundFX.click();
         openVillagerModal(ctxInfo.villager);
@@ -1400,14 +1471,21 @@
         const isForester = state.professions && state.professions.foraging === 'forester';
         const quality = isGatherer ? (Math.random() < 0.45 ? 3 : 2) : (Math.random() < 0.2 ? 2 : 1);
         const qty = (isForester && Math.random() < 0.35) ? 2 : 1;
-        const key = makeItemKey(h.id, quality);
+        const isShiny = Math.random() < (0.05 + Math.max(0, getLuckBonus()) * 0.12);
+        const key = makeItemKey(h.id, quality, isShiny);
         state.bag[key] = (state.bag[key] || 0) + qty;
         recordDiscovery(h.id);
+        if (isShiny) {
+          if (!state.shinyDiscovered) state.shinyDiscovered = {};
+          state.shinyDiscovered[h.id] = true;
+        }
         addSkillXp('foraging', 10);
         state.herbs = state.herbs.filter(x => x !== h);
-        SoundFX.harvest();
-        spawnParticles(wx, wy, '#6ee7b7', 10);
-        spawnFloatText(wx, wy - 6, `+${qty} ${D.QUALITIES[quality].stars}${D.ITEMS[h.id].name}`, '#6ee7b7');
+        if (isShiny) SoundFX.fanfare();
+        else SoundFX.harvest();
+        spawnParticles(wx, wy, isShiny ? '#f472b6' : '#6ee7b7', isShiny ? 20 : 10);
+        spawnFloatText(wx, wy - 6, isShiny ? `🌈 色違い${D.ITEMS[h.id].name}！` : `+${qty} ${D.QUALITIES[quality].stars}${D.ITEMS[h.id].name}`, isShiny ? '#f472b6' : '#6ee7b7');
+        if (isShiny) showToast(`🌈 レア光沢！虹色の「${D.ITEMS[h.id].name}」を発見！（売値2倍！）`);
         updateHUD();
         saveState();
         return;
@@ -1722,8 +1800,14 @@
           p.watered = newWeather.autoWater;
         });
 
-        // Automatic Morning Sprinklers!
+        // Automatic Morning Sprinklers & Tree Tappers!
         applySprinklers();
+        Object.values(state.tappers || {}).forEach(tap => {
+          if (!tap.ready) {
+            tap.daysLeft = Math.max(0, (tap.daysLeft || 1) - 1);
+            if (tap.daysLeft <= 0) tap.ready = true;
+          }
+        });
 
         // Complete overnight artisan machine jobs & run Automate Auto-Chest
         (state.machineJobs || []).forEach(j => { j.readyAtMin = 360; });
@@ -1849,7 +1933,7 @@
       'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal',
       'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal',
       'shippingBinModal', 'homeDecorModal',
-      'mailModal', 'minecartModal', 'autoChestModal', 'heartEventModal'
+      'mailModal', 'minecartModal', 'autoChestModal', 'heartEventModal', 'museumModal'
     ].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
@@ -2683,9 +2767,11 @@
         }).join(' + ');
         const owned = c.kind === 'automate'
           ? (alreadyAuto ? 1 : 0)
-          : c.kind === 'machine'
-            ? (state.machines[c.id] || 0)
-            : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
+          : c.kind === 'tapper'
+            ? ((state.tapperBag || 0) + Object.keys(state.tappers || {}).length)
+            : c.kind === 'machine'
+              ? (state.machines[c.id] || 0)
+              : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
 
         const row = document.createElement('div');
         row.className = 'item-row';
@@ -2719,6 +2805,8 @@
               state.autoChest.unlocked = true;
               state.autoChest.enabled = true;
               rebuildMap(state.projects, true);
+            } else if (c.kind === 'tapper') {
+              state.tapperBag = (state.tapperBag || 0) + 1;
             } else if (c.kind === 'machine') {
               state.machines[c.id] = (state.machines[c.id] || 0) + 1;
             } else {
@@ -3876,25 +3964,135 @@
       return;
     }
 
-    // Encyclopedia tab
+    // Encyclopedia tab (with Shiny rainbow badges & Museum shortcut!)
     const allIds = D.ALL_ENCYCLOPEDIA_IDS;
     const foundCount = allIds.filter(id => state.discovered[id]).length;
+    const shinyCount = Object.keys(state.shinyDiscovered || {}).filter(k => state.shinyDiscovered[k]).length;
+    const museumCount = (D.MUSEUM_ITEMS || []).filter(id => state.museumDonated && state.museumDonated[id]).length;
     const pct = Math.round((foundCount / allIds.length) * 100);
-    subbar.innerHTML = `アイテム図鑑 発見率: <strong>${pct}%</strong>（${foundCount} / ${allIds.length}）`;
+    subbar.innerHTML = `発見率: <strong>${pct}%</strong>（${foundCount}/${allIds.length}） 🌈色違い:<strong>${shinyCount}</strong>`;
+
+    const musBtn = document.createElement('button');
+    musBtn.type = 'button';
+    musBtn.className = 'primary-btn';
+    musBtn.style.marginBottom = '6px';
+    musBtn.textContent = `🏛️ そよかぜ博物館・寄贈（展示 ${museumCount}/${(D.MUSEUM_ITEMS || []).length}）`;
+    musBtn.addEventListener('click', () => {
+      SoundFX.click();
+      closeAllModals();
+      openMuseumModal();
+    });
+    list.appendChild(musBtn);
 
     const grid = document.createElement('div');
     grid.className = 'ency-grid';
     allIds.forEach(id => {
       const found = !!state.discovered[id];
+      const shiny = !!(state.shinyDiscovered && state.shinyDiscovered[id]);
       const def = D.getItemDef(id);
       const cell = document.createElement('div');
       cell.className = `ency-cell ${found ? '' : 'locked'}`;
       cell.innerHTML = found
-        ? `${renderItemIconHtml(id)}<div class="ency-name">${def.name}</div>`
+        ? `${renderItemIconHtml(id)}<div class="ency-name">${shiny ? '🌈' : ''}${def.name}</div>`
         : `<div style="font-size:22px;opacity:0.4;">❓</div><div class="ency-name">？？？</div>`;
       grid.appendChild(cell);
     });
     list.appendChild(grid);
+  }
+
+  // --- C1: Museum Donation & Rewards Modal ---
+  function openMuseumModal() {
+    modalOpen = true;
+    renderMuseumContent();
+    document.getElementById('museumModal').classList.remove('hidden');
+  }
+
+  function renderMuseumContent() {
+    const sub = document.getElementById('museumSubbar');
+    const body = document.getElementById('museumBody');
+    body.innerHTML = '';
+    const mItems = D.MUSEUM_ITEMS || [];
+    const donatedCount = mItems.filter(id => state.museumDonated && state.museumDonated[id]).length;
+    sub.innerHTML = `<span>展示数: <strong>${donatedCount} / ${mItems.length}</strong></span><span>寄贈で豪華マイルストーン報酬！</span>`;
+
+    // マイルストーン報酬バー
+    const rwBox = document.createElement('div');
+    rwBox.className = 'setting-card';
+    rwBox.innerHTML = `<div class="cc-label">🏆 展示数マイルストーン報酬</div>`;
+    (D.MUSEUM_REWARDS || []).forEach(rw => {
+      const claimed = !!(state.museumClaimed && state.museumClaimed[rw.count]);
+      const ready = donatedCount >= rw.count && !claimed;
+      const row = document.createElement('div');
+      row.className = 'setting-row';
+      row.innerHTML = `
+        <span>${rw.count}種：${rw.desc}</span>
+        ${claimed
+          ? '<span class="upgrade-done">受取済</span>'
+          : ready
+            ? `<button class="mini-btn sell-btn claimMusBtn" type="button">🎁 受取る</button>`
+            : `<span style="font-size:11px;color:#8c6e50;">あと${Math.max(0, rw.count - donatedCount)}種</span>`}
+      `;
+      const btn = row.querySelector('.claimMusBtn');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          if (!state.museumClaimed) state.museumClaimed = {};
+          state.museumClaimed[rw.count] = true;
+          if (rw.rewardGold > 0) { state.gold += rw.rewardGold; pulseGold(); }
+          if (rw.rewardItem === 'sprinkler') {
+            state.sprinklerBag.sprinkler = (state.sprinklerBag.sprinkler || 0) + rw.rewardQty;
+          } else if (rw.rewardItem && rw.rewardQty > 0) {
+            const k = makeItemKey(rw.rewardItem, 2);
+            state.bag[k] = (state.bag[k] || 0) + rw.rewardQty;
+            recordDiscovery(rw.rewardItem);
+          }
+          SoundFX.fanfare();
+          showToast(`🏛️ ${rw.label} ${rw.desc}を受け取った！`);
+          updateHUD();
+          saveState();
+          renderMuseumContent();
+        });
+      }
+      rwBox.appendChild(row);
+    });
+    body.appendChild(rwBox);
+
+    // 寄贈アイテム一覧
+    mItems.forEach(id => {
+      const def = D.getItemDef(id);
+      if (!def) return;
+      const donated = !!(state.museumDonated && state.museumDonated[id]);
+      const hasQty = countItemInBag(id);
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = `
+        <div class="item-info">
+          ${renderItemIconHtml(id)}
+          <div>
+            <div class="item-title">${def.name}</div>
+            <div class="item-meta">${donated ? '🏛️ 博物館に展示中！' : hasQty > 0 ? `リュックに ${hasQty}個あり` : '未発見／リュックになし'}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${donated
+            ? '<span class="upgrade-done">寄贈済</span>'
+            : `<button class="mini-btn donateBtn" type="button" ${hasQty > 0 ? '' : 'disabled'}>寄贈する</button>`}
+        </div>
+      `;
+      const btn = row.querySelector('.donateBtn');
+      if (btn && !donated && hasQty > 0) {
+        btn.addEventListener('click', () => {
+          consumeItemFromBag(id, 1);
+          if (!state.museumDonated) state.museumDonated = {};
+          state.museumDonated[id] = true;
+          SoundFX.fanfare();
+          showToast(`🏛️ 「${def.name}」を博物館に寄贈した！`);
+          updateHUD();
+          saveState();
+          renderMuseumContent();
+        });
+      }
+      body.appendChild(row);
+    });
   }
 
   // --- Minimap Modal ---
@@ -5563,9 +5761,21 @@
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         if (staticMap[y][x] === 'tree') {
+          const tap = state.tappers && state.tappers[`${x},${y}`];
           drawables.push({
             sortY: (y + 1) * TILE,
-            draw: () => drawSpr(treeSpr, x * TILE - Math.floor((treeLogW - TILE) / 2), y * TILE - (treeLogH - TILE))
+            draw: () => {
+              drawSpr(treeSpr, x * TILE - Math.floor((treeLogW - TILE) / 2), y * TILE - (treeLogH - TILE));
+              if (tap) {
+                ctx.fillStyle = '#3b2110'; ctx.fillRect(x * TILE + 6, y * TILE + 7, 5, 5);
+                ctx.fillStyle = '#d9a438'; ctx.fillRect(x * TILE + 7, y * TILE + 8, 3, 3);
+                if (tap.ready) {
+                  const tb = Math.round(Math.sin(animTime * 6) * 1.4);
+                  ctx.fillStyle = '#3b2110'; ctx.fillRect(x * TILE + 5, y * TILE - 12 + tb, 6, 6);
+                  ctx.fillStyle = '#fbbf24'; ctx.fillRect(x * TILE + 6, y * TILE - 11 + tb, 4, 4);
+                }
+              }
+            }
           });
         }
       }
