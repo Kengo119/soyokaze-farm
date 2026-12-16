@@ -343,6 +343,11 @@
       caskJobs: [],
       seedMakerUnlocked: false,
       autoGrabberUnlocked: false,
+      companionId: null,
+      mailChainStage: 0,
+      petsOwned: { dog: true },
+      activePet: 'dog',
+      weeklyWantDoneWeek: '',
       talkedToday: {},
       giftedToday: {},
       festivalDoneSeason: -1,
@@ -547,6 +552,45 @@
     if (state.mailbox.length > 20) state.mailbox.length = 20;
   }
 
+  // C4: 4段階の手紙ストーリーチェーン（進行度に応じて自動配信）
+  function checkMailStoryChain() {
+    if (!D.MAIL_STORY_CHAIN) return;
+    const stage = state.mailChainStage || 0;
+    const next = D.MAIL_STORY_CHAIN.find(c => c.stage === stage + 1);
+    if (!next) return;
+    const totalDays = ((state.year - 1) * 60) + (state.seasonIndex * 15) + state.day;
+    const devKeys = Object.keys(D.PROJECTS || {});
+    const devPct = devKeys.length ? Math.round((devKeys.filter(k => state.projects && state.projects[k]).length / devKeys.length) * 100) : 0;
+    const musCount = Object.keys(state.museumDonated || {}).filter(k => state.museumDonated[k]).length;
+    const maxHeart = Math.max(0, ...Object.values(state.hearts || {}));
+    let met = false;
+    if (next.stage === 1) met = totalDays >= 2 || (state.stats && state.stats.harvests >= 5);
+    else if (next.stage === 2) met = devPct >= 30 || musCount >= 2 || totalDays >= 6;
+    else if (next.stage === 3) met = maxHeart >= 3 || (state.stats && state.stats.totalEarned >= 2500);
+    else if (next.stage === 4) met = devPct >= 65 || musCount >= 6 || maxHeart >= 5;
+    if (!met) return;
+    const sender = D.VILLAGERS[next.from];
+    pushMail({
+      id: next.id,
+      from: sender ? `${sender.name}（${sender.role}）` : 'そよかぜ島',
+      title: next.title,
+      body: next.body,
+      rewardItem: next.rewardItem,
+      rewardQty: next.rewardQty
+    });
+    state.mailChainStage = next.stage;
+  }
+
+  // C4: 住人の人間関係ネットワーク波及（大好物プレゼント時に仲良し相手も+0.25♥）
+  function applyVillagerBondRipple(vId) {
+    if (!D.VILLAGER_BONDS || !D.VILLAGER_BONDS[vId]) return null;
+    const friendId = D.VILLAGER_BONDS[vId];
+    const friend = D.VILLAGERS[friendId];
+    if (!friend) return null;
+    state.hearts[friendId] = Math.min(5, (state.hearts[friendId] || 0) + 0.25);
+    return friend;
+  }
+
   function getAutoChestTotalCount(mapObj) {
     return Object.values(mapObj || {}).reduce((s, n) => s + n, 0);
   }
@@ -725,6 +769,12 @@
     if (typeof merged.mineMaxFloor !== 'number') merged.mineMaxFloor = 1;
     if (!merged.dailyQuest) merged.dailyQuest = generateDailyQuest(merged);
     if (!merged.dog) merged.dog = init.dog;
+    if (typeof merged.companionId !== 'string') merged.companionId = null;
+    if (typeof merged.mailChainStage !== 'number') merged.mailChainStage = 0;
+    if (!merged.petsOwned || typeof merged.petsOwned !== 'object') merged.petsOwned = { dog: true };
+    merged.petsOwned.dog = true;
+    if (!merged.activePet || !merged.petsOwned[merged.activePet]) merged.activePet = 'dog';
+    if (typeof merged.weeklyWantDoneWeek !== 'string') merged.weeklyWantDoneWeek = '';
     if (typeof merged.timeMinutes !== 'number' || Number.isNaN(merged.timeMinutes)) merged.timeMinutes = 360;
     if (!Array.isArray(merged.herbs)) merged.herbs = [];
     if (!Array.isArray(merged.animals)) merged.animals = [];
@@ -1327,7 +1377,7 @@
     // Success catch! (TV Luck + Spirit Blessing + Angler profession increases rare big fish chance)
     const luck = getLuckBonus();
     const isAngler = state.professions && state.professions.fishing === 'angler';
-    const anglerBonus = isAngler ? 0.18 : 0;
+    const anglerBonus = (isAngler ? 0.18 : 0) + (state.companionId === 'lily' ? 0.15 : 0);
     const pool = fishing.isOcean
       ? (Math.random() < 0.28 + luck + anglerBonus ? ['maguro', 'tai'] : ['tai', 'tai', 'maguro', 'funa'])
       : (Math.random() < 0.25 + luck + anglerBonus ? ['tai', 'funa'] : ['funa', 'funa', 'tai']);
@@ -1436,14 +1486,15 @@
         const tap = state.tappers[ctxInfo.tapKey];
         if (tap && tap.ready) {
           const k = makeItemKey(tap.product, 2);
-          state.bag[k] = (state.bag[k] || 0) + 1;
+          const tapQty = state.companionId === 'lilia' ? 2 : 1;
+          state.bag[k] = (state.bag[k] || 0) + tapQty;
           recordDiscovery(tap.product);
           addSkillXp('foraging', 10);
           tap.ready = false;
           tap.daysLeft = 2;
           SoundFX.harvest();
           spawnParticles(wx, wy, '#fde047', 14);
-          spawnFloatText(wx, wy - 6, `+1 ${D.ITEMS[tap.product].name}`, '#fde047');
+          spawnFloatText(wx, wy - 6, `+${tapQty} ${D.ITEMS[tap.product].name}`, '#fde047');
           showToast(`🍁 ${D.ITEMS[tap.product].name}を採取した！`);
           updateHUD();
           saveState();
@@ -1652,7 +1703,11 @@
         return;
       }
       if (!consumeEnergy(2, 1)) return;
-      state.water = Math.max(0, state.water - 1);
+      if (state.activePet === 'turtle' && Math.random() < 0.30) {
+        spawnFloatText(wx, wy - 8, '🐢 節水！', '#7dd3fc');
+      } else {
+        state.water = Math.max(0, state.water - 1);
+      }
       valid.forEach(t => {
         state.plots[`${t.tx},${t.ty}`].watered = true;
         spawnParticles(t.tx * TILE + 8, t.ty * TILE + 8, '#60a5fa', 7);
@@ -1800,6 +1855,15 @@
           totalEarned += val;
           shippedRows.push({ name: `${e.shiny ? '🌈' : ''}${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`, qty: e.qty, val });
         });
+        if (totalEarned > 0 && state.companionId === 'chen') {
+          const bonus = Math.round(totalEarned * 0.08);
+          totalEarned += bonus;
+          shippedRows.push({ name: '🏮 チェン同行ボーナス(+8%)', qty: 1, val: bonus });
+        } else if (totalEarned > 0 && state.companionId === 'mirabelle') {
+          const bonus = Math.round(totalEarned * 0.05);
+          totalEarned += bonus;
+          shippedRows.push({ name: '🐄 ミラベル同行ボーナス(+5%)', qty: 1, val: bonus });
+        }
         state.shippedToday = {};
         state.gold += totalEarned;
         state.stats.totalEarned = (state.stats.totalEarned || 0) + totalEarned;
@@ -1909,7 +1973,9 @@
         state.giftedToday = {};
         state.mailSentToday = 0;
         state.hotSpringUsedToday = false;
+        state.companionId = null;
         if (state.dog) state.dog.petted = false;
+        checkMailStoryChain();
 
         // 季節変わり＆誕生日にポストへお手紙を届ける
         if (seasonChanged) {
@@ -1931,7 +1997,7 @@
           });
         }
 
-        // Spouse morning love & homemade dish bonus!
+        // Spouse morning love & homemade dish bonus (+ Cat pet morning gift!)
         let spouseNote = '';
         if (state.spouse && D.VILLAGERS[state.spouse]) {
           const sp = D.VILLAGERS[state.spouse];
@@ -1944,6 +2010,16 @@
           } else {
             spouseNote = `💖 ${sp.name}「おはよう！今日もいい一日にしようね♪」`;
           }
+        }
+        if (state.activePet === 'cat' && Math.random() < 0.35) {
+          const catGifts = ['blue_herb', 'forest_berry', 'copper_ore', 'star_shard'];
+          const cg = Math.random() < 0.12 ? 'star_shard' : catGifts[Math.floor(Math.random() * 3)];
+          const ck = makeItemKey(cg, 2);
+          state.bag[ck] = (state.bag[ck] || 0) + 1;
+          recordDiscovery(cg);
+          const cgDef = D.getItemDef(cg);
+          const catMsg = `🐱 ミケが朝のお土産に「${cgDef ? cgDef.name : cg}」を拾ってきてくれた！`;
+          spouseNote = spouseNote ? `${spouseNote}<br>${catMsg}` : catMsg;
         }
 
         // Restore stamina based on fullness (Spirit Blessing guarantees 100% recovery!)
@@ -2329,9 +2405,11 @@
 
     if (currentShopTab === 'animals') {
       if (!state.projects.barn) {
-        list.innerHTML = `<p style="text-align:center;color:#6b4e35;margin:18px 0;">動物を飼うには、まず右上の<strong>🔨開拓</strong>から<br><strong>「動物小屋を建てる（600G）」</strong>を完成させよう！</p>`;
-        return;
-      }
+        const notice = document.createElement('p');
+        notice.style.cssText = 'text-align:center;color:#6b4e35;margin:10px 0 12px;font-size:12px;';
+        notice.innerHTML = `ニワトリやウシを飼うには、右上の<strong>🔨開拓</strong>から<strong>「動物小屋を建てる（600G）」</strong>を完成させよう！`;
+        list.appendChild(notice);
+      } else {
       Object.values(D.ANIMALS).forEach(a => {
         const count = state.animals.filter(x => x.type === a.id).length;
         const maxReached = state.animals.length >= 6;
@@ -2373,6 +2451,66 @@
         }
         list.appendChild(row);
       });
+      }
+
+      // C4: 2匹目のペットお迎え＆切替セクション
+      if (D.PETS) {
+        const petHead = document.createElement('div');
+        petHead.style.cssText = 'font-size:12px;font-weight:900;color:#78441e;margin:10px 0 4px;padding-top:8px;border-top:2px dashed #d6b68a;';
+        petHead.textContent = '🐾 パートナーペットのお迎え・切替';
+        list.appendChild(petHead);
+
+        Object.values(D.PETS).forEach(pet => {
+          const owned = !!(state.petsOwned && state.petsOwned[pet.id]);
+          const active = (state.activePet || 'dog') === pet.id;
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          row.innerHTML = `
+            <div class="item-info">
+              <div style="font-size:26px;width:34px;text-align:center;">${pet.emoji}</div>
+              <div>
+                <div class="item-title">${pet.name} ${active ? '<span class="fav-tag">お散歩中</span>' : ''}</div>
+                <div class="item-meta">${pet.perk}</div>
+              </div>
+            </div>
+            <div class="item-actions">
+              ${active
+                ? '<span class="upgrade-done">一緒！</span>'
+                : owned
+                  ? '<button class="mini-btn switchPetBtn" type="button">呼ぶ</button>'
+                  : `<button class="mini-btn buyPetBtn" type="button" ${state.gold < pet.price ? 'disabled' : ''}>${pet.price}G</button>`
+              }
+            </div>
+          `;
+          const swBtn = row.querySelector('.switchPetBtn');
+          if (swBtn) {
+            swBtn.addEventListener('click', () => {
+              state.activePet = pet.id;
+              SoundFX.pet();
+              showToast(`${pet.emoji} ${pet.name}と牧場を過ごすことにした！`);
+              renderShopContent();
+              saveState();
+            });
+          }
+          const buyBtn = row.querySelector('.buyPetBtn');
+          if (buyBtn) {
+            buyBtn.addEventListener('click', () => {
+              if (state.gold < pet.price) return;
+              state.gold -= pet.price;
+              if (!state.petsOwned) state.petsOwned = { dog: true };
+              state.petsOwned[pet.id] = true;
+              state.activePet = pet.id;
+              SoundFX.fanfare();
+              pulseGold();
+              showToast(`${pet.emoji} ${pet.name}をお迎えした！`);
+              updateHUD();
+              renderShopContent();
+              saveState();
+            });
+          }
+          list.appendChild(row);
+        });
+      }
 
       // Blue Feather (Marriage proposal item - unlocked when any villager has ♥5!)
       const hasHeart5 = Object.values(state.hearts).some(h => h >= 5);
@@ -3159,6 +3297,57 @@
       </div>
       <div style="font-size:11px;color:#78441e;text-align:center;">累計お手伝い達成数：${state.stats.questsDone || 0}回</div>
     `;
+
+    // C4: 週替わり住人リクエスト（2倍報酬＆♥ボーナス）
+    if (D.getWeeklyWant) {
+      const want = D.getWeeklyWant(state.year, state.seasonIndex, state.day);
+      const wv = D.VILLAGERS[want.villagerId] || D.VILLAGERS.goran;
+      const wDef = D.getItemDef(want.itemId);
+      const wHas = countItemInBag(want.itemId);
+      const wDone = state.weeklyWantDoneWeek === want.weekKey;
+      const canWant = !wDone && wHas >= want.qty;
+      const wantWrap = document.createElement('div');
+      wantWrap.style.cssText = 'margin-top:10px;padding-top:10px;border-top:2px dashed #d6b68a;';
+      wantWrap.innerHTML = `
+        <div style="font-size:12px;font-weight:900;color:#9d174d;margin-bottom:6px;">🌟 今週の特別リクエスト（第${want.week}週・高報酬！）</div>
+        <div class="item-row">
+          <div class="item-info">
+            ${renderItemIconHtml(want.itemId)}
+            <div>
+              <div class="item-title">${wv.name}の欲しい品：${wDef ? wDef.name : want.itemId} × ${want.qty}</div>
+              <div class="item-meta">所持数: ${wHas}個 ／ 報酬: <strong>${want.bonusGold}G</strong> ＋ ${wv.name}♥大幅UP！</div>
+            </div>
+          </div>
+          <div class="item-actions">
+            ${wDone
+              ? '<span class="upgrade-done">達成済！</span>'
+              : `<button id="turnInWeeklyWantBtn" class="mini-btn sell-btn" type="button" ${canWant ? '' : 'disabled'}>届ける</button>`
+            }
+          </div>
+        </div>
+      `;
+      const wBtn = wantWrap.querySelector('#turnInWeeklyWantBtn');
+      if (wBtn) {
+        wBtn.addEventListener('click', () => {
+          if (!canWant) return;
+          consumeItemFromBag(want.itemId, want.qty);
+          state.weeklyWantDoneWeek = want.weekKey;
+          state.gold += want.bonusGold;
+          state.stats.totalEarned = (state.stats.totalEarned || 0) + want.bonusGold;
+          state.stats.questsDone = (state.stats.questsDone || 0) + 1;
+          state.hearts[wv.id] = Math.min(5, (state.hearts[wv.id] || 0) + want.bonusHearts);
+          const friend = applyVillagerBondRipple(wv.id);
+          SoundFX.fanfare();
+          pulseGold();
+          showToast(`🌟 週間リクエスト達成！+${want.bonusGold}G${friend ? `（${friend.name}とも少し仲良く！）` : ''}`);
+          updateHUD();
+          saveState();
+          openBoardModal();
+        });
+      }
+      body.appendChild(wantWrap);
+    }
+
     const btn = body.querySelector('#turnInQuestBtn');
     if (btn) {
       btn.addEventListener('click', () => {
@@ -3342,12 +3531,12 @@
           const isMiner = state.professions && state.professions.mining === 'miner';
           const isGeo = state.professions && state.professions.mining === 'geologist';
           let foundOre = rk.ore;
-          if (!foundOre && isGeo && Math.random() < 0.22) {
+          if (!foundOre && (isGeo || state.companionId === 'ren') && Math.random() < 0.22) {
             foundOre = ms.floor >= 5 ? 'gold_ore' : 'silver_ore';
           }
           if (foundOre) {
             const q = (Math.random() + getLuckBonus() > 0.68) ? 2 : 1;
-            const qty = (isMiner && Math.random() < 0.35) ? 2 : 1;
+            const qty = ((isMiner && Math.random() < 0.35) ? 2 : 1) + (state.companionId === 'goran' ? 1 : 0);
             const key = makeItemKey(foundOre, q);
             state.bag[key] = (state.bag[key] || 0) + qty;
             recordDiscovery(foundOre);
@@ -3472,8 +3661,48 @@
     if (favNames) {
       const favNote = document.createElement('div');
       favNote.style.cssText = 'font-size:11px;color:#9d174d;background:#fdf2f8;border:1.5px solid #f9a8d4;border-radius:6px;padding:5px 8px;font-weight:800;';
-      favNote.textContent = `💖 大好物：${favNames}${bdayLabel}${isBday ? '（今日3倍！）' : ''}`;
+      const bondId = D.VILLAGER_BONDS && D.VILLAGER_BONDS[v.id];
+      const bondName = bondId && D.VILLAGERS[bondId] ? ` ・ 仲良し: ${D.VILLAGERS[bondId].name}` : '';
+      favNote.textContent = `💖 大好物：${favNames}${bdayLabel}${isBday ? '（今日3倍！）' : ''}${bondName}`;
       giftList.appendChild(favNote);
+    }
+
+    // C4: 住人同行（コンパニオン）カード（♥3以上で1日1人同行可能）
+    const compPerk = D.COMPANION_PERKS && D.COMPANION_PERKS[v.id];
+    if (compPerk) {
+      const isMe = state.companionId === v.id;
+      const compRow = document.createElement('div');
+      compRow.className = 'item-row';
+      compRow.style.cssText = 'background:#f0fdf4;border-color:#86efac;';
+      compRow.innerHTML = `
+        <div class="item-info">
+          <div style="font-size:22px;width:28px;text-align:center;">${compPerk.emoji}</div>
+          <div>
+            <div class="item-title">同行効果：${compPerk.label}</div>
+            <div class="item-meta">${compPerk.desc}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${isMe
+            ? '<span class="upgrade-done">同行中！</span>'
+            : hearts >= 3
+              ? `<button id="inviteCompanionBtn" class="mini-btn" type="button">${state.companionId ? '交代する' : '一緒に過ごす'}</button>`
+              : '<span style="font-size:10.5px;color:#6b4e35;">♥3で解放</span>'
+          }
+        </div>
+      `;
+      const invBtn = compRow.querySelector('#inviteCompanionBtn');
+      if (invBtn) {
+        invBtn.addEventListener('click', () => {
+          state.companionId = v.id;
+          SoundFX.fanfare();
+          showToast(`🤝 ${v.name}と今日一日一緒に過ごすことにした！（${compPerk.label}）`);
+          updateHUD();
+          saveState();
+          openVillagerModal(v, 'happy');
+        });
+      }
+      giftList.appendChild(compRow);
     }
 
     // Marriage Proposal Button if ♥5 and holding Blue Feather!
@@ -3529,16 +3758,19 @@
             const mult = isBday ? 3 : 1;
             const gain = (isFav ? 1.5 : 0.5) * mult;
             state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + gain);
+            const bondFriend = isFav ? applyVillagerBondRipple(v.id) : null;
             SoundFX.pet();
             if (isBday) {
               showToast(`🎂 ${v.name}「誕生日プレゼント！？ありがとう！！」（好感度3倍！）`);
             } else {
-              showToast(isFav ? `💖 ${v.name}「うわっ、大好物だ！ありがとう！」` : `😊 ${v.name}「ありがとう！」`);
+              showToast(isFav
+                ? `💖 ${v.name}「うわっ、大好物だ！ありがとう！」${bondFriend ? `（${bondFriend.name}の♥も少しUP！）` : ''}`
+                : `😊 ${v.name}「ありがとう！」`);
             }
             updateHUD();
             saveState();
             if (!checkAndTriggerHeartEvent(v.id)) {
-              openVillagerModal(v);
+              openVillagerModal(v, isFav ? 'blush' : 'happy');
             }
           });
           giftList.appendChild(row);
@@ -4131,8 +4363,8 @@
         mktCard.innerHTML = `
           <div><strong>📈 今週の市場相場（第${mkt.week}週）</strong></div>
           <div style="font-size:11px;color:#3d2410;">
-            🔥 高騰(+25%): <strong>${hotDef ? `${hotDef.emoji} ${hotDef.name}` : mkt.hot}</strong> ／
-            📉 安値(-20%): <strong>${dipDef ? `${dipDef.emoji} ${dipDef.name}` : mkt.dip}</strong>
+            🔥 高騰(+25%): <strong>${hotDef ? `${hotDef.emoji ? hotDef.emoji + ' ' : ''}${hotDef.name}` : mkt.hot}</strong> ／
+            📉 安値(-20%): <strong>${dipDef ? `${dipDef.emoji ? dipDef.emoji + ' ' : ''}${dipDef.name}` : mkt.dip}</strong>
           </div>
           <div style="font-size:10.5px;color:#78441e;">🧳 珍品商の来島日: 毎月 <strong>5日・12日</strong>（宝石・色違い・熟成酒など 1.5倍買取！）</div>
         `;
@@ -5251,12 +5483,15 @@
       chips.push(`<span class="info-chip highlight">🎂 ${bdayV.name}</span>`);
     }
 
-    // 流星群の夜・旅の珍品商
+    // 流星群の夜・旅の珍品商・住人同行
     if (isMeteorNight()) {
       chips.push(`<span class="info-chip highlight">🌠 流星群</span>`);
     }
     if (isCollectorDay()) {
       chips.push(`<span class="info-chip highlight">🧳 珍品商</span>`);
+    }
+    if (state.companionId && D.VILLAGERS[state.companionId]) {
+      chips.push(`<span class="info-chip highlight">🤝 ${D.VILLAGERS[state.companionId].name}</span>`);
     }
 
     // 未読の手紙・未受取ギフト
@@ -6332,12 +6567,13 @@
       });
     });
 
-    // Pet Dog (ポチ)
+    // Active Partner Pet (ポチ / ミケ / カメ吉)
     if (state.dog) {
       drawables.push({
         sortY: state.dog.y + 4,
         draw: () => {
-          const spr = Sprites.animals.dog[aFrame];
+          const petFrames = Sprites.animals[state.activePet || 'dog'] || Sprites.animals.dog;
+          const spr = petFrames[aFrame];
           const lw = spr.width / SPR, lh = spr.height / SPR;
           drawSpr(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2));
         }

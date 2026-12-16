@@ -632,11 +632,102 @@ window.GameData = (function () {
   const COLLECTOR_DAYS = [5, 12];
 
   function getWeeklyMarket(year = 1, seasonIndex = 0, day = 1) {
-    const weekSeed = (year * 17 + seasonIndex * 5 + (day >= 8 ? 1 : 0));
+    const week = day >= 8 ? 2 : 1;
+    const weekSeed = (year * 17 + seasonIndex * 5 + (week - 1));
     const ids = Object.keys(CROPS);
     const hotId = ids[weekSeed % ids.length];
     const dipId = ids[(weekSeed + 4) % ids.length];
-    return { hotId, hotMult: 1.25, dipId, dipMult: 0.8 };
+    return { week, hot: hotId, hotId, hotMult: 1.25, dip: dipId, dipId, dipMult: 0.8 };
+  }
+
+  // C4: 住人の人間関係ネットワーク（大好物を贈ると仲良し相手にも+0.25ハート波及）
+  const VILLAGER_BONDS = {
+    goran: 'ren',
+    ren: 'goran',
+    chen: 'lily',
+    lily: 'chen',
+    mirabelle: 'lilia',
+    lilia: 'mirabelle'
+  };
+
+  // C4: 住人同行（コンパニオン）パッシブ効果（♥3以上で1日1人同行可能）
+  const COMPANION_PERKS = {
+    goran:     { emoji: '🔨', label: '採掘の達人', desc: '鉱山での鉱石ドロップ量 +1' },
+    ren:       { emoji: '⚒️', label: '鍛冶師の眼', desc: '鉱山でレア鉱石・宝石が出やすい' },
+    lily:      { emoji: '🎣', label: '海辺の釣り師', desc: '釣りで高品質・レア魚が掛かりやすい' },
+    lilia:     { emoji: '🌿', label: '森の案内人', desc: '採取・木こりの入手量ボーナス' },
+    mirabelle: { emoji: '🐄', label: '動物好き',   desc: '動物のなで効果アップ＆出荷額+5%' },
+    chen:      { emoji: '🏮', label: '商人の目利き', desc: 'その日の出荷額 +8% ボーナス' }
+  };
+
+  // C4: 4段階の手紙ストーリーチェーン（島の古い地図と伝説の果実）
+  const MAIL_STORY_CHAIN = [
+    {
+      stage: 1,
+      id: 'story_chain_1',
+      from: 'goran',
+      title: '【島物語 1/4】古い木箱から出た地図',
+      body: 'おーい！島を開拓していたら古い木箱から「そよかぜ島の古い地図」が出てきたぜ。島のどこかに昔の先住民が残した宝のヒントがあるらしい。まずは島暮らしをどんどん進めてみよう！',
+      rewardItem: 'copper_ore',
+      rewardQty: 3
+    },
+    {
+      stage: 2,
+      id: 'story_chain_2',
+      from: 'lilia',
+      title: '【島物語 2/4】森の精霊が残した詩',
+      body: 'ゴランさんから古い地図を見せてもらったわ。そこには「星降る夜に、島の恵みを知る者へ道が開く」と書かれていたの。お礼に森の恵みを少し分けてあげるね♪',
+      rewardItem: 'forest_berry',
+      rewardQty: 2
+    },
+    {
+      stage: 3,
+      id: 'story_chain_3',
+      from: 'chen',
+      title: '【島物語 3/4】先代島主の記録帳',
+      body: '店の奥から先代島主の記録帳が見つかったよ！「住人たちの笑顔と豊かな畑が揃うとき、そよかぜ島は本当の輝きを取り戻す」と書いてあった。君ならきっと成し遂げられるよ！',
+      rewardItem: 'gold_ore',
+      rewardQty: 2
+    },
+    {
+      stage: 4,
+      id: 'story_chain_4',
+      from: 'mirabelle',
+      title: '【島物語 4/4】そよかぜ島の伝説の贈り物',
+      body: '島のみんなで話し合って、開拓と交流を頑張ってくれたあなたへ「伝説の果実酒」と「ほしのかけら」を贈ることにしたわ！これからもずっとそよかぜ島をよろしくね♪',
+      rewardItem: 'star_wine',
+      rewardQty: 2
+    }
+  ];
+
+  // C4: 2匹目のペットカタログ（購入＆切替でパッシブ効果）
+  const PETS = {
+    dog:    { id: 'dog',    name: 'ポチ（柴犬）',   emoji: '🐶', price: 0,   perk: '毎朝げんきにお出迎え＆なでて癒やし効果' },
+    cat:    { id: 'cat',    name: 'ミケ（三毛猫）', emoji: '🐱', price: 450, perk: '毎朝35%の確率で島のお土産を拾ってくる' },
+    turtle: { id: 'turtle', name: 'カメ吉（リクガメ）', emoji: '🐢', price: 450, perk: '水やり時30%の確率でジョウロの水を消費しない' }
+  };
+
+  // C4: 週替わり住人のお願い（掲示板に毎週1件表示・達成で2倍報酬＆♥ボーナス）
+  function getWeeklyWant(year = 1, seasonIndex = 0, day = 1) {
+    const week = day >= 8 ? 2 : 1;
+    const weekKey = `${year}-${seasonIndex}-${week}`;
+    const vIds = Object.keys(VILLAGERS);
+    const seed = year * 31 + seasonIndex * 7 + week;
+    const villagerId = vIds[seed % vIds.length];
+    const v = VILLAGERS[villagerId];
+    const pool = (v && v.favorites && v.favorites.length) ? v.favorites : ['turnip'];
+    const itemId = pool[seed % pool.length];
+    const def = getItemDef(itemId);
+    const basePrice = def ? def.sellPrice : 80;
+    return {
+      weekKey,
+      week,
+      villagerId,
+      itemId,
+      qty: 1,
+      bonusGold: Math.max(120, Math.round(basePrice * 2.2)),
+      bonusHearts: 0.8
+    };
   }
 
   function getItemDef(id) {
@@ -686,12 +777,17 @@ window.GameData = (function () {
     MUSEUM_REWARDS,
     FESTIVALS_BY_SEASON,
     COLLECTOR_DAYS,
+    VILLAGER_BONDS,
+    COMPANION_PERKS,
+    MAIL_STORY_CHAIN,
+    PETS,
     BLUE_FEATHER_PRICE,
     FERTILIZER_PRICE: 30,
     FEED_PRICE: 15,
     getItemDef,
     getItemValue,
     getWeeklyMarket,
+    getWeeklyWant,
     getVillagerDialogue,
     ALL_ENCYCLOPEDIA_IDS: [...Object.keys(CROPS), ...Object.keys(ITEMS).filter(k => k !== 'blue_feather')]
   };

@@ -1260,6 +1260,53 @@ window.Sprites = (function () {
     return c;
   }
 
+  function createCat(frame = 0) {
+    const c = makeCanvas(36, 32);
+    const ctx = c.getContext('2d');
+    const wag = frame ? 2 : 0;
+    pixelEllipse(ctx, 18, 27, 10, 3, 'rgba(20, 20, 12, 0.28)');
+    // Curved calico tail
+    px(ctx, 4, 10 - wag, 4, 10, '#3d2416');
+    px(ctx, 5, 11 - wag, 2, 8, '#f5f0e4');
+    px(ctx, 5, 11 - wag, 2, 3, '#d97b34');
+    // Calico body
+    drawBlobCluster(ctx, [[16, 20, 8, 5]], '#3d2416', '#f7f2e8');
+    pixelEllipse(ctx, 14, 18, 4, 3, '#d97b34');
+    pixelEllipse(ctx, 19, 21, 3, 2, '#4a3a30');
+    px(ctx, 10, 23, 3, 5, '#3d2416'); px(ctx, 11, 24, 1, 3, '#f7f2e8');
+    px(ctx, 19, 23, 3, 5, '#3d2416'); px(ctx, 20, 24, 1, 3, '#f7f2e8');
+    // Head + pointy ears + red bell collar
+    drawBlobCluster(ctx, [[25, 14, 6, 5]], '#3d2416', '#f7f2e8');
+    px(ctx, 21, 7, 3, 4, '#3d2416'); px(ctx, 22, 8, 1, 2, '#d97b34');
+    px(ctx, 26, 7, 3, 4, '#3d2416'); px(ctx, 27, 8, 1, 2, '#4a3a30');
+    px(ctx, 20, 18, 8, 2, '#d64545');
+    px(ctx, 25, 19, 2, 2, '#f5cc45');
+    px(ctx, 26, 13, 2, 2, '#2b4a26'); px(ctx, 26, 13, 1, 1, '#ffffff');
+    px(ctx, 30, 15, 2, 1, '#f29ea6');
+    return c;
+  }
+
+  function createTurtle(frame = 0) {
+    const c = makeCanvas(36, 32);
+    const ctx = c.getContext('2d');
+    const step = frame ? 1 : 0;
+    pixelEllipse(ctx, 18, 27, 11, 3, 'rgba(20, 20, 12, 0.28)');
+    // Legs
+    px(ctx, 9 + step, 22, 4, 5, '#2b3d1e'); px(ctx, 10 + step, 23, 2, 3, '#72a854');
+    px(ctx, 20 - step, 22, 4, 5, '#2b3d1e'); px(ctx, 21 - step, 23, 2, 3, '#72a854');
+    // Domed shell
+    drawBlobCluster(ctx, [[16, 19, 10, 7]], '#2b3d1e', '#4f7a38');
+    pixelEllipse(ctx, 16, 17, 7, 4, '#6ea34e');
+    px(ctx, 13, 15, 6, 1, '#3b5c29');
+    px(ctx, 11, 19, 10, 1, '#3b5c29');
+    px(ctx, 16, 14, 1, 7, '#3b5c29');
+    px(ctx, 8, 22, 16, 2, '#d4b876');
+    // Head peeking out
+    drawBlobCluster(ctx, [[27, 18 - step, 5, 4]], '#2b3d1e', '#7db55c');
+    px(ctx, 28, 17 - step, 2, 2, '#1f2618'); px(ctx, 28, 17 - step, 1, 1, '#ffffff');
+    return c;
+  }
+
   // --- 32x44 本家スタバレ風ドット絵キャラクター（外側白目＋内側色付き虹彩＋自然な頭身） ---
   function createPerson(opts, dir = 'down', frame = 0) {
     const c = makeCanvas(32, 44);
@@ -2849,7 +2896,9 @@ window.Sprites = (function () {
     animals: {
       chicken: [createChicken(0), createChicken(1)],
       cow: [createCow(0), createCow(1)],
-      dog: [createDog(0), createDog(1)]
+      dog: [createDog(0), createDog(1)],
+      cat: [createCat(0), createCat(1)],
+      turtle: [createTurtle(0), createTurtle(1)]
     },
     villagers: {
       goran:     createPerson({ outline: '#3e2a1a', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#7a4a2e', shirtSh: '#4f2e1b', collar: '#d9c2a3', pants: '#4f3e2e', pantsSh: '#33271d', hair: '#6b4a2e', hairHi: '#966b47', hairSh: '#472e1a', eyeColor: '#5c381f', hat: '#5f783c', hatHi: '#88a856', hatSh: '#405226', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt' }, 'down', 0),
