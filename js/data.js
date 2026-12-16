@@ -1,4 +1,4 @@
-// Game Data Definitions for Soyokaze Island (キミと育つ島 inspired)
+// Game Data Definitions for Soyokaze Island (Stardew Valley & Harvest Moon inspired)
 window.GameData = (function () {
   const SEASONS = ['はる', 'なつ', 'あき', 'ふゆ'];
 
@@ -9,13 +9,22 @@ window.GameData = (function () {
     storm:  { id: 'storm',  icon: '🌀', label: 'たいふう', sun: 0, autoWater: true  }
   };
 
+  // Daily TV Fortune (Stardew-style Luck!)
+  const FORTUNES = [
+    { id: 'best',  label: '精霊が最高にごきげん！', emoji: '🌟', bonus: 0.25, desc: '鉱山のレア鉱石・釣り大物・★3確率が大幅UP！' },
+    { id: 'good',  label: '精霊はいい気分♪',       emoji: '✨', bonus: 0.12, desc: 'ちょっと良いことが起きやすい日！' },
+    { id: 'norm',  label: 'おだやかな一日',         emoji: '☁️', bonus: 0.0,  desc: 'いつも通りのそよかぜ島。コツコツ楽しもう。' },
+    { id: 'low',   label: '精霊は少しお疲れ気味',   emoji: '🌧️', bonus: -0.05, desc: '無理せず畑や動物のお世話をしよう。' },
+    { id: 'lucky', label: '黄金のそよかぜ日和！',   emoji: '🍀', bonus: 0.18, desc: '掘り出し物や大物に出会える予感！' }
+  ];
+
   const QUALITIES = {
     1: { stars: '★1', label: 'ふつう', mult: 1.0, color: '#fff8e7' },
     2: { stars: '★2', label: '上物',   mult: 1.5, color: '#93c5fd' },
     3: { stars: '★3', label: '極上',   mult: 2.2, color: '#fde047' }
   };
 
-  // Crops (season: 0=春, 1=夏, 2=秋, 3=冬; seasons array allows multi-season)
+  // Crops (season: 0=春, 1=夏, 2=秋, 3=冬)
   const CROPS = {
     turnip:     { id: 'turnip',     name: 'カブ',         seedName: 'カブの種',         seasons: [0, 3], seedPrice: 20,  sellPrice: 60,  days: 2, regrow: 0, eatStamina: 12, eatFull: 12, desc: '2日で育つ定番やさい（春・冬）' },
     potato:     { id: 'potato',     name: 'ジャガイモ',   seedName: 'ジャガイモの種',   seasons: [0],    seedPrice: 40,  sellPrice: 130, days: 4, regrow: 0, eatStamina: 16, eatFull: 20, desc: '4日で育つホクホク芋（春）' },
@@ -28,7 +37,7 @@ window.GameData = (function () {
     winterherb: { id: 'winterherb', name: 'ふゆのハーブ', seedName: '冬ハーブの種',     seasons: [3],    seedPrice: 75,  sellPrice: 240, days: 3, regrow: 0, eatStamina: 30, eatFull: 22, desc: '雪の中でも育つ香り豊かな草（冬）' }
   };
 
-  // Non-crop items (herbs, animal products, fish, ores)
+  // Non-crop items (herbs, animal products, artisan goods, fish, ores, dishes)
   const ITEMS = {
     // Wild herbs
     blue_herb:  { id: 'blue_herb',  name: '青い草',     category: 'herb',   sellPrice: 25,  eatStamina: 18, eatFull: 15, emoji: '🌿', desc: '島に生える野草。食べると体力回復' },
@@ -37,13 +46,18 @@ window.GameData = (function () {
     // Animal products
     egg:        { id: 'egg',        name: 'たまご',     category: 'animal', sellPrice: 80,  eatStamina: 20, eatFull: 22, emoji: '🥚', desc: 'ニワトリが産んだ新鮮たまご' },
     milk:       { id: 'milk',       name: 'ミルク',     category: 'animal', sellPrice: 150, eatStamina: 30, eatFull: 28, emoji: '🥛', desc: 'ウシから搾った濃厚ミルク' },
+    // Artisan Goods (Stardew-style processed high-value products!)
+    mayo:       { id: 'mayo',       name: '特製マヨネーズ', category: 'artisan', sellPrice: 210, eatStamina: 32, eatFull: 35, emoji: '🫙', desc: 'マヨネーズ機で作った濃厚まろやか加工品！' },
+    cheese:     { id: 'cheese',     name: '熟成チーズ',     category: 'artisan', sellPrice: 360, eatStamina: 65, eatFull: 55, emoji: '🧀', desc: 'チーズメーカー熟成！鉱山探検の回復にも最高' },
+    jam:        { id: 'jam',        name: '手作りジャム',   category: 'artisan', sellPrice: 440, eatStamina: 50, eatFull: 50, emoji: '🍓', desc: 'ジャム樽でコトコト煮詰めた甘い瓶詰め！' },
+    star_wine:  { id: 'star_wine',  name: '島の果実酒',     category: 'artisan', sellPrice: 780, eatStamina: 60, eatFull: 45, emoji: '🍷', desc: 'メロンを熟成させた極上の高級クラフト品！' },
     // Fish
     funa:       { id: 'funa',       name: 'フナ',       category: 'fish',   sellPrice: 55,  eatStamina: 15, eatFull: 18, emoji: '🐟', desc: '池や川でよく釣れる魚' },
     tai:        { id: 'tai',        name: 'マダイ',     category: 'fish',   sellPrice: 170, eatStamina: 28, eatFull: 32, emoji: '🐠', desc: '海辺で釣れるおめでたい魚！' },
     maguro:     { id: 'maguro',     name: 'マグロ',     category: 'fish',   sellPrice: 380, eatStamina: 45, eatFull: 50, emoji: '🦈', desc: '東の桟橋で釣れる大物！' },
     // Mine ores
-    copper_ore: { id: 'copper_ore', name: '銅鉱石',     category: 'ore',    sellPrice: 70,  eatStamina: 0,  eatFull: 0,  emoji: '🪨', desc: '鉱山で採れる鉱石' },
-    silver_ore: { id: 'silver_ore', name: '銀鉱石',     category: 'ore',    sellPrice: 150, eatStamina: 0,  eatFull: 0,  emoji: '🥈', desc: 'キラキラ光る銀の鉱石' },
+    copper_ore: { id: 'copper_ore', name: '銅鉱石',     category: 'ore',    sellPrice: 70,  eatStamina: 0,  eatFull: 0,  emoji: '🪨', desc: '鉱山で採れる鉱石。クラフト素材になる！' },
+    silver_ore: { id: 'silver_ore', name: '銀鉱石',     category: 'ore',    sellPrice: 150, eatStamina: 0,  eatFull: 0,  emoji: '🥈', desc: 'キラキラ光る銀の鉱石。高性能クラフトに！' },
     gold_ore:   { id: 'gold_ore',   name: '金鉱石',     category: 'ore',    sellPrice: 280, eatStamina: 0,  eatFull: 0,  emoji: '🥇', desc: '高値で売れる黄金の鉱石！' },
     diamond:    { id: 'diamond',    name: 'ダイヤ',     category: 'ore',    sellPrice: 650, eatStamina: 0,  eatFull: 0,  emoji: '💎', desc: '鉱山の奥で見つかる超レア宝石！' },
     // Cooked Dishes
@@ -69,14 +83,138 @@ window.GameData = (function () {
     { id: 'pumpkin_pudding', ingredients: [{ id: 'pumpkin', qty: 1 }, { id: 'egg', qty: 1 }, { id: 'milk', qty: 1 }] }
   ];
 
+  // Crafting Recipes (Sprinklers & Artisan Machines)
+  const CRAFTS = {
+    sprinkler: {
+      id: 'sprinkler',
+      name: 'スプリンクラー',
+      kind: 'sprinkler',
+      emoji: '💦',
+      gold: 80,
+      ingredients: [{ id: 'copper_ore', qty: 2 }],
+      desc: '畑に置くと毎朝、上下左右4マスを自動水やり！'
+    },
+    quality_sprinkler: {
+      id: 'quality_sprinkler',
+      name: '高性能スプリンクラー',
+      kind: 'sprinkler',
+      emoji: '🌊',
+      gold: 200,
+      ingredients: [{ id: 'silver_ore', qty: 2 }, { id: 'gold_ore', qty: 1 }],
+      desc: '畑に置くと毎朝、周囲8マスを自動水やり！'
+    },
+    mayo: {
+      id: 'mayo',
+      name: 'マヨネーズマシン',
+      kind: 'machine',
+      emoji: '🫙',
+      gold: 120,
+      ingredients: [{ id: 'copper_ore', qty: 2 }],
+      desc: '🥚たまご → 特製マヨネーズ（210G〜）に加工！'
+    },
+    cheese: {
+      id: 'cheese',
+      name: 'チーズメーカー',
+      kind: 'machine',
+      emoji: '🧀',
+      gold: 200,
+      ingredients: [{ id: 'silver_ore', qty: 2 }],
+      desc: '🥛ミルク → 熟成チーズ（360G〜）に加工！'
+    },
+    jar: {
+      id: 'jar',
+      name: 'ジャム＆醸造ダル',
+      kind: 'machine',
+      emoji: '🍷',
+      gold: 250,
+      ingredients: [{ id: 'copper_ore', qty: 2 }, { id: 'silver_ore', qty: 1 }],
+      desc: 'イチゴ/トマト/カボチャ→ジャム、メロン→果実酒に！'
+    }
+  };
+
+  // Artisan Processing Rules
+  const ARTISAN_RECIPES = [
+    { machine: 'mayo',   inputId: 'egg',        outputId: 'mayo',      hours: 2, label: 'たまご → 特製マヨネーズ' },
+    { machine: 'cheese', inputId: 'milk',       outputId: 'cheese',    hours: 2, label: 'ミルク → 熟成チーズ' },
+    { machine: 'jar',    inputId: 'strawberry', outputId: 'jam',       hours: 3, label: 'イチゴ → 手作りジャム' },
+    { machine: 'jar',    inputId: 'tomato',     outputId: 'jam',       hours: 3, label: 'トマト → 手作りジャム' },
+    { machine: 'jar',    inputId: 'pumpkin',    outputId: 'jam',       hours: 3, label: 'カボチャ → 手作りジャム' },
+    { machine: 'jar',    inputId: 'melon',      outputId: 'star_wine', hours: 4, label: 'メロン → 島の果実酒' }
+  ];
+
+  // Forest Spirit Shrine Bundles (Stardew Community Center style!)
+  const BUNDLES = [
+    {
+      id: 'pioneer',
+      name: 'はじまりの恵みバンドル',
+      emoji: '🌱',
+      items: [
+        { id: 'turnip', qty: 1 },
+        { id: 'blue_herb', qty: 1 },
+        { id: 'funa', qty: 1 }
+      ],
+      rewardText: 'スプリンクラー×1 ＆ 300G',
+      rewardGold: 300,
+      rewardSprinkler: 'sprinkler'
+    },
+    {
+      id: 'greenhouse',
+      name: '四季のめぐみバンドル',
+      emoji: '🏡',
+      items: [
+        { id: 'strawberry', qty: 1 },
+        { id: 'corn', qty: 1 },
+        { id: 'pumpkin', qty: 1 },
+        { id: 'winterherb', qty: 1 }
+      ],
+      rewardText: '「精霊の温室」解放（季節を問わず全作物が育つ！）',
+      rewardGold: 500,
+      unlocksGreenhouse: true
+    },
+    {
+      id: 'artisan',
+      name: '牧場クラフトバンドル',
+      emoji: '🧀',
+      items: [
+        { id: 'egg', qty: 1 },
+        { id: 'milk', qty: 1 },
+        { id: 'mayo', qty: 1 },
+        { id: 'cheese', qty: 1 }
+      ],
+      rewardText: '高性能スプリンクラー×1 ＆ 600G',
+      rewardGold: 600,
+      rewardSprinkler: 'quality_sprinkler'
+    },
+    {
+      id: 'treasure',
+      name: '海と鉱山の秘宝バンドル',
+      emoji: '💎',
+      items: [
+        { id: 'tai', qty: 1 },
+        { id: 'copper_ore', qty: 2 },
+        { id: 'silver_ore', qty: 2 },
+        { id: 'gold_ore', qty: 1 }
+      ],
+      rewardText: '精霊の加護（毎朝スタミナ全快＆レア率UP）＆ 800G',
+      rewardGold: 800,
+      unlocksBlessing: true
+    }
+  ];
+
+  // Mine Floors (B1F - B10F)
+  const MINE_MAX_FLOOR = 10;
+
   // Achievements / Trophies
   const ACHIEVEMENTS = [
     { id: 'first_harvest', name: 'はじめての収穫',   reward: 80,   emoji: '🌱', desc: '作物を1回収穫する',                 check: s => (s.stats.harvests || 0) >= 1 },
     { id: 'star3_crop',    name: '極上の匠',         reward: 200,  emoji: '⭐', desc: '★3（極上）の作物を収穫する',       check: s => (s.stats.star3 || 0) >= 1 },
     { id: 'first_cook',    name: '島の名シェフ',     reward: 150,  emoji: '🍳', desc: '料理を1回つくる',                   check: s => (s.stats.cooked || 0) >= 1 },
+    { id: 'first_craft',   name: '牧場クラフト職人', reward: 200,  emoji: '🛠️', desc: 'スプリンクラーや加工機を1回クラフト', check: s => (s.stats.crafted || 0) >= 1 },
+    { id: 'quest_3',       name: '島の頼れる隣人',   reward: 250,  emoji: '📋', desc: '掲示板のお手伝いを3回達成する',     check: s => (s.stats.questsDone || 0) >= 3 },
     { id: 'fisher_5',      name: 'そよかぜ釣り師',   reward: 200,  emoji: '🎣', desc: '魚を5匹釣り上げる',                 check: s => (s.stats.fishCaught || 0) >= 5 },
-    { id: 'miner_5',       name: '鉱山ハンター',     reward: 250,  emoji: '⛏️', desc: '鉱山で鉱石を5回掘る',               check: s => (s.stats.mined || 0) >= 5 },
+    { id: 'mine_10',       name: '鉱山最深部制覇',   reward: 500,  emoji: '⛏️', desc: '鉱山の地下10階（B10F）に到達する',  check: s => (s.mineMaxFloor || 1) >= 10 },
     { id: 'animal_friend', name: '動物と大親友',     reward: 300,  emoji: '🐄', desc: '動物のハートを5にする',             check: s => (s.animals || []).some(a => a.hearts >= 5) },
+    { id: 'bundle_clear',  name: '精霊のともだち',   reward: 600,  emoji: '🌿', desc: '精霊の祠バンドルを2つ以上完成する', check: s => Object.values(s.bundleCompleted || {}).filter(Boolean).length >= 2 },
     { id: 'island_100',    name: '島の発展100%',     reward: 1000, emoji: '🏝️', desc: 'すべての開拓プロジェクトを完成！',  check: s => s.projects.bridge && s.projects.barn && s.projects.field && s.projects.plaza },
     { id: 'married',       name: '幸せな家庭',       reward: 500,  emoji: '💍', desc: '青い羽根でパートナーと結婚する',    check: s => !!s.spouse },
     { id: 'rich_5000',     name: '牧場大富豪',       reward: 500,  emoji: '👑', desc: '累計で5,000G以上稼ぐ',              check: s => (s.stats.totalEarned || 0) >= 5000 }
@@ -84,7 +222,7 @@ window.GameData = (function () {
 
   const BLUE_FEATHER_PRICE = 1000;
 
-  // Wonderfuls (すてき) - signature DS Island of Happiness customization!
+  // Wonderfuls (すてき)
   const WONDERFULS = {
     red:    { id: 'red',    name: '赤のすてき', emoji: '🔴', price: 350, desc: 'クワ・じょうろが前方3マス同時になる！' },
     blue:   { id: 'blue',   name: '青のすてき', emoji: '🔵', price: 550, desc: 'クワ・じょうろが3×3（9マス）一括になる！' },
@@ -99,7 +237,7 @@ window.GameData = (function () {
       name: '東の橋をかける',
       price: 400,
       emoji: '🌉',
-      desc: '東の島へ行けるようになり、海釣り桟橋と鉱山が解放！住人「リリィ」が移住します。'
+      desc: '東の島へ行けるようになり、海釣り桟橋と鉱山（B1F〜B10F）が解放！住人「リリィ」が移住します。'
     },
     barn: {
       id: 'barn',
@@ -130,44 +268,44 @@ window.GameData = (function () {
       id: 'goran', name: 'ゴラン', role: '大工',
       unlockedBy: null,
       tx: 7, ty: 3,
-      favorites: ['copper_ore', 'silver_ore', 'gold_ore', 'corn'],
+      favorites: ['copper_ore', 'silver_ore', 'gold_ore', 'corn', 'cheese'],
       lines: [
         'おう！この島をみんなで立派な島にしようぜ！',
-        'お金が貯まったら「🔨開拓」で橋や小屋を建てよう！',
-        '鉱山で採れる鉱石は俺の大好物なんだ。'
+        '鉱石が貯まったら「クラフト」でスプリンクラーや加工機を作るといいぞ！',
+        'ショップ横の掲示板に毎日お手伝いが貼ってあるから見てみな！'
       ]
     },
     chen: {
       id: 'chen', name: 'チェン', role: '行商人',
       unlockedBy: null,
       tx: 10, ty: 3,
-      favorites: ['turnip', 'strawberry', 'melon', 'diamond'],
+      favorites: ['turnip', 'strawberry', 'melon', 'diamond', 'star_wine'],
       lines: [
         'いらっしゃい！季節に合った種をそろえてるよ！',
-        '「すてき」を手に入れると、一気に3マスや9マス作業できて便利だよ！',
-        '15日の「作物祭り」では、★3の極上作物で優勝を目指そう！'
+        '西の森にある「精霊の祠」にバンドルを奉納すると、すごい奇跡が起きるらしいよ！',
+        '毎朝おうちのテレビで明日の天気と運勢をチェックするのがコツさ！'
       ]
     },
     mirabelle: {
       id: 'mirabelle', name: 'ミラ', role: '動物屋',
       unlockedBy: 'barn',
       tx: 13, ty: 3,
-      favorites: ['egg', 'milk', 'blue_herb', 'heart_herb'],
+      favorites: ['egg', 'milk', 'mayo', 'cheese', 'heart_herb'],
       lines: [
         'すてきな動物小屋ね！私もこの島に移住してきたわ♪',
-        '動物は毎日なでてエサをあげると、★3のたまごやミルクをくれるわよ！',
-        '野草は食べてもよし、動物好きの私へのプレゼントにも最高ね！'
+        'たまごはマヨネーズ機、ミルクはチーズメーカーで加工すると高く売れるわよ！',
+        '動物は毎日なでてエサをあげると、★3の極上品をくれるわ！'
       ]
     },
     lily: {
       id: 'lily', name: 'リリィ', role: '釣り名人',
       unlockedBy: 'bridge',
       tx: 19, ty: 6,
-      favorites: ['tai', 'maguro', 'gold_ore', 'tomato'],
+      favorites: ['tai', 'maguro', 'gold_ore', 'tomato', 'jam'],
       lines: [
         '橋をかけてくれてありがとう！東の海は最高の釣りスポットだよ！',
-        '桟橋で「❗」が出たらすぐタップすると大物が釣れるよ！',
-        '北の洞窟は鉱山になってるよ。ダイヤが出るかも！？'
+        '北の鉱山は地下10階まであるんだって！運勢がいい日に潜るとダイヤが見つかるかも！？',
+        '桟橋で「❗」が出たらすぐタップすると大物が釣れるよ！'
       ]
     }
   };
@@ -194,10 +332,15 @@ window.GameData = (function () {
   return {
     SEASONS,
     WEATHERS,
+    FORTUNES,
     QUALITIES,
     CROPS,
     CROP_IDS: Object.keys(CROPS),
     ITEMS,
+    CRAFTS,
+    ARTISAN_RECIPES,
+    BUNDLES,
+    MINE_MAX_FLOOR,
     WONDERFULS,
     PROJECTS,
     VILLAGERS,
