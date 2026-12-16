@@ -88,6 +88,18 @@
     staticMap[12][13] = 'water'; staticMap[12][14] = 'water';
     staticMap[13][13] = 'water'; staticMap[13][14] = 'water';
 
+    // Help Wanted Bulletin Board (next to Shop Stall)
+    staticMap[2][8] = 'board';
+
+    // Mystical Forest Spirit Shrine (Western grove, x=1, y=7..8)
+    staticMap[7][1] = 'shrine';
+    staticMap[8][1] = 'shrine';
+
+    // Wooden Lampposts (auto-lit at dusk & night!)
+    [[6, 2], [11, 2], [15, 7], [18, 7]].forEach(([lx, ly]) => {
+      if (staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
+    });
+
     // East Island Mine Cave (x = 19..20, y = 2..3)
     for (let y = 2; y <= 3; y++) {
       for (let x = 19; x <= 20; x++) staticMap[y][x] = 'mine';
@@ -119,6 +131,14 @@
     });
   }
 
+  // Swaying decorative tall-grass tufts (non-blocking ambient meadow details)
+  const TALL_GRASS_SPOTS = [
+    [2, 5], [13, 5], [14, 10], [15, 12], [2, 10], [12, 16], [17, 5], [18, 11], [20, 13], [21, 5]
+  ];
+
+  // Lamp coordinates for warm night glows
+  const LAMP_SPOTS = [[6, 2], [11, 2], [15, 7], [18, 7]];
+
   function isFarmable(x, y) {
     if (!staticMap[y] || staticMap[y][x] !== 'grass') return false;
     if (state.projects.field) {
@@ -138,6 +158,39 @@
     return false;
   }
 
+  function rollWeatherId() {
+    const wr = Math.random();
+    if (wr < 0.52) return 'sunny';
+    if (wr < 0.75) return 'cloudy';
+    if (wr < 0.94) return 'rainy';
+    return 'storm';
+  }
+
+  function generateDailyQuest(curState) {
+    const s = curState || state;
+    const active = Object.values(D.VILLAGERS).filter(v => !v.unlockedBy || s.projects[v.unlockedBy]);
+    const v = active[Math.floor(Math.random() * active.length)] || D.VILLAGERS.goran;
+    const seasonCrops = D.CROP_IDS.filter(id => D.CROPS[id].seasons.includes(s.seasonIndex));
+    const pool = [
+      ...seasonCrops.map(id => ({ itemId: id, qty: 2 })),
+      { itemId: 'blue_herb', qty: 2 },
+      { itemId: 'red_herb', qty: 2 },
+      { itemId: 'funa', qty: 1 }
+    ];
+    if (s.projects.bridge) pool.push({ itemId: 'copper_ore', qty: 2 }, { itemId: 'tai', qty: 1 });
+    if (s.projects.barn) pool.push({ itemId: 'egg', qty: 1 }, { itemId: 'milk', qty: 1 });
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const def = D.getItemDef(pick.itemId);
+    const rewardGold = Math.max(90, Math.round((def ? def.sellPrice : 50) * pick.qty * 2.2));
+    return {
+      villagerId: v.id,
+      itemId: pick.itemId,
+      qty: pick.qty,
+      rewardGold,
+      completed: false
+    };
+  }
+
   // --- Initial State ---
   function createInitialState() {
     const plots = {};
@@ -150,12 +203,15 @@
     plots['6,7'].fertilized = true;
     plots['6,7'].crop = { id: 'turnip', age: 2, sunPoints: 4, waterPoints: 2 };
 
-    return {
+    const init = {
       year: 1,
       seasonIndex: 0,
       day: 1,
       timeMinutes: 360, // 06:00
       weather: 'sunny',
+      tomorrowWeather: 'sunny',
+      dailyLuck: 1,
+      tvWatchedToday: false,
       gold: 300,
       stamina: MAX_STAMINA,
       fullness: MAX_FULLNESS,
@@ -170,8 +226,18 @@
       bag: {},
       shippedToday: {},
       discovered: {},
-      stats: { harvests: 0, star3: 0, cooked: 0, fishCaught: 0, mined: 0, totalEarned: 0 },
+      stats: { harvests: 0, star3: 0, cooked: 0, fishCaught: 0, mined: 0, totalEarned: 0, crafted: 0, questsDone: 0 },
       claimedAchievements: {},
+      sprinklers: {},       // { "tx,ty": "sprinkler" | "quality_sprinkler" }
+      sprinklerBag: { sprinkler: 0, quality_sprinkler: 0 },
+      machines: { mayo: 0, cheese: 0, jar: 0 },
+      machineJobs: [],      // [{ machine, outputId, quality, readyAtMin }]
+      dailyQuest: null,
+      bundles: {},          // { bundleId: { itemId: true } }
+      bundleCompleted: {},  // { bundleId: true }
+      greenhouseUnlocked: false,
+      spiritBlessing: false,
+      mineMaxFloor: 1,
       spouse: null,
       dog: { x: 4.5 * TILE, y: 4.5 * TILE, petted: false },
       plots,
@@ -187,12 +253,19 @@
         dir: 'down'
       }
     };
+    init.dailyQuest = generateDailyQuest(init);
+    return init;
   }
 
   let state = createInitialState();
 
   function getMaxWater() {
     return state.wonderfuls.blue ? 30 : state.wonderfuls.red ? 20 : 12;
+  }
+
+  function getLuckBonus() {
+    const f = D.FORTUNES[state.dailyLuck] || D.FORTUNES[2];
+    return (f ? f.bonus : 0) + (state.spiritBlessing ? 0.12 : 0);
   }
 
   function getDevPercent() {
@@ -207,6 +280,27 @@
 
   function getActiveVillagers() {
     return Object.values(D.VILLAGERS).filter(v => !v.unlockedBy || state.projects[v.unlockedBy]);
+  }
+
+  function hasReadyMachineJob() {
+    const nowMin = state.timeMinutes || 360;
+    return (state.machineJobs || []).some(j => nowMin >= j.readyAtMin);
+  }
+
+  function applySprinklers() {
+    const entries = Object.entries(state.sprinklers || {});
+    entries.forEach(([key, kind]) => {
+      const [sx, sy] = key.split(',').map(Number);
+      const offsets = kind === 'quality_sprinkler'
+        ? [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]]
+        : [[0,-1],[-1,0],[1,0],[0,1]];
+      offsets.forEach(([dx, dy]) => {
+        const pk = `${sx + dx},${sy + dy}`;
+        if (state.plots[pk] && state.plots[pk].tilled) {
+          state.plots[pk].watered = true;
+        }
+      });
+    });
   }
 
   function spawnDailyHerbs() {
@@ -249,6 +343,16 @@
         state.stats = Object.assign(init.stats, parsed.stats || {});
         state.discovered = Object.assign({}, parsed.discovered || {});
         state.claimedAchievements = Object.assign({}, parsed.claimedAchievements || {});
+        state.sprinklers = Object.assign({}, parsed.sprinklers || {});
+        state.sprinklerBag = Object.assign(init.sprinklerBag, parsed.sprinklerBag || {});
+        state.machines = Object.assign(init.machines, parsed.machines || {});
+        state.machineJobs = Array.isArray(parsed.machineJobs) ? parsed.machineJobs : [];
+        state.bundles = Object.assign({}, parsed.bundles || {});
+        state.bundleCompleted = Object.assign({}, parsed.bundleCompleted || {});
+        if (!state.tomorrowWeather || !D.WEATHERS[state.tomorrowWeather]) state.tomorrowWeather = rollWeatherId();
+        if (typeof state.dailyLuck !== 'number') state.dailyLuck = 1;
+        if (typeof state.mineMaxFloor !== 'number') state.mineMaxFloor = 1;
+        if (!state.dailyQuest) state.dailyQuest = generateDailyQuest(state);
         if (!state.dog) state.dog = init.dog;
         if (typeof state.timeMinutes !== 'number') state.timeMinutes = 360;
         if (!Array.isArray(state.herbs)) state.herbs = [];
@@ -273,7 +377,7 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
   let viewW = 360, viewH = 520, scale = 3, camX = 0, camY = 0;
-  let walkTimer = 0, walkFrame = 0, actionSwing = 0, animTime = 0;
+  let walkTimer = 0, walkFrame = 0, actionSwing = 0, actionSwingTool = 'hoe', binOpenTimer = 0, animTime = 0;
   const keys = {};
   const joy = { active: false, pointerId: null, dx: 0, dy: 0 };
   let tapTarget = null;
@@ -281,7 +385,10 @@
   let isSleeping = false;
   let currentShopTab = 'seeds';
   let currentBookTab = 'achievements';
+  let currentCraftTab = 'craft';
   let clockAccum = 0;
+  let dialogueTimer = null;
+  let mineSession = null; // { floor, rocks: [{ type, broken, isLadder }], log }
 
   // Fishing mini-game state
   let fishing = null; // { phase: 'wait' | 'bite', timer, wx, wy, isOcean }
@@ -499,21 +606,30 @@
       return { type: 'herb', herb, icon: '🌿', label: 'ひろう', hint: `${D.ITEMS[herb.id].name}を拾う（食べて回復！）` };
     }
 
-    // 4. Static Map Objects
+    // 4. Static Map Objects & Placed Sprinklers
     const t = staticMap[ty][tx];
-    if (t === 'door' || t === 'house') return { type: 'sleep', icon: '🛏️', label: 'ねる', hint: '自宅：ねて翌日へすすむ' };
+    if (t === 'door' || t === 'house') return { type: 'house', pxIcon: 'tv', icon: '🏠', label: 'わが家', hint: 'わが家：テレビ（天気＆運勢）・料理・就寝' };
     if (t === 'bin') return { type: 'bin', icon: '📦', label: 'しゅっか', hint: '出荷箱：+10%ボーナスで出荷する' };
-    if (t === 'shop') return { type: 'shop', icon: '🏪', label: 'ショップ', hint: '牧場ショップ：種・すてき・動物・売却' };
-    if (t === 'broken_bridge') return { type: 'broken_bridge', icon: '🔨', label: 'かいたく', hint: '橋が壊れている！🔨開拓で直そう（400G）' };
-    if (t === 'mine') return { type: 'mine', icon: '⛏️', label: '採掘する', hint: '東の鉱山：鉱石やダイヤを掘る！' };
+    if (t === 'board') return { type: 'board', pxIcon: 'board', icon: '📋', label: '掲示板', hint: '島の掲示板：今日のお手伝いクエストを確認！' };
+    if (t === 'shrine') return { type: 'shrine', pxIcon: 'shrine', icon: '🌿', label: '精霊の祠', hint: '精霊の祠：バンドル奉納で温室や加護を解放！' };
+    if (t === 'shop') return { type: 'shop', pxIcon: 'shop', icon: '🏪', label: 'ショップ', hint: '牧場ショップ：種・すてき・動物・売却' };
+    if (t === 'broken_bridge') return { type: 'broken_bridge', pxIcon: 'dev', icon: '🔨', label: 'かいたく', hint: '橋が壊れている！🔨開拓で直そう（400G）' };
+    if (t === 'mine') return { type: 'mine', pxIcon: 'pickaxe', icon: '⛏️', label: '鉱山へ', hint: `東の鉱山（到達 B${state.mineMaxFloor || 1}F）：地下10階を目指して採掘！` };
     if (t === 'barn') return { type: 'shop_animals', icon: '🐄', label: '動物小屋', hint: '動物小屋：ショップでニワトリ・ウシを増やそう' };
     if (t === 'plaza' && state.day === 15 && state.festivalDoneSeason !== state.seasonIndex) {
       return { type: 'festival', icon: '🏆', label: '作物祭り', hint: '🏆 本日は季節の作物祭り！参加しよう！' };
     }
-    if (t === 'well') return { type: 'water_src', icon: '💧', label: '水くみ', hint: '井戸：じょうろに水をくむ' };
+    if (t === 'well') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '井戸：じょうろに水をくむ' };
     if (t === 'water' || t === 'pier') {
-      if (state.tool === 'water') return { type: 'water_src', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
+      if (state.tool === 'water') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
       return { type: 'fish', isOcean: tx >= 20, icon: '🎣', label: 'つり', hint: tx >= 20 ? '東の海桟橋：大物を狙って釣りをする！' : '池：タイミングよく魚を釣る！' };
+    }
+
+    // 4b. Placed Sprinkler (tap to pick up back to bag)
+    if (state.sprinklers && state.sprinklers[`${tx},${ty}`]) {
+      const spKind = state.sprinklers[`${tx},${ty}`];
+      const spDef = D.CRAFTS[spKind];
+      return { type: 'pickup_sprinkler', spKind, icon: spDef ? spDef.emoji : '💦', label: '回収', hint: `${spDef ? spDef.name : 'スプリンクラー'}：毎朝周囲を自動水やり（タップで回収）` };
     }
 
     // 5. Ripe Crop
@@ -527,26 +643,35 @@
     return null;
   }
 
+  function setActionIcon(pxId, fallbackEmoji) {
+    const url = pxId && Sprites.uiIconUrl ? Sprites.uiIconUrl(pxId) : '';
+    if (url) {
+      elActionIcon.innerHTML = `<img class="px-ui-img" src="${url}" alt="" />`;
+    } else {
+      elActionIcon.textContent = fallbackEmoji || '✨';
+    }
+  }
+
   function updateContextUI() {
     if (fishing) {
-      elActionIcon.textContent = '🎣';
+      setActionIcon(null, '🎣');
       elActionLabel.textContent = fishing.phase === 'bite' ? 'ひく！！' : 'まつ…';
       return;
     }
     const f = getFacingTile();
     const ctxInfo = getTargetContext(f.tx, f.ty);
     if (ctxInfo) {
-      elActionIcon.textContent = ctxInfo.icon;
+      setActionIcon(ctxInfo.pxIcon, ctxInfo.icon);
       elActionLabel.textContent = ctxInfo.label;
       elContextPrompt.textContent = ctxInfo.hint;
       elContextPrompt.classList.remove('hidden');
       return;
     }
     elContextPrompt.classList.add('hidden');
-    if (state.tool === 'hoe') { elActionIcon.textContent = '⛏️'; elActionLabel.textContent = 'たがやす'; }
-    else if (state.tool === 'water') { elActionIcon.textContent = '🚿'; elActionLabel.textContent = '水やり'; }
-    else if (state.tool === 'seed') { elActionIcon.textContent = '🌱'; elActionLabel.textContent = '種まき'; }
-    else if (state.tool === 'fertilizer') { elActionIcon.textContent = '✨'; elActionLabel.textContent = 'ひりょう'; }
+    if (state.tool === 'hoe') { setActionIcon('hoe', '⛏️'); elActionLabel.textContent = 'たがやす'; }
+    else if (state.tool === 'water') { setActionIcon('water', '🚿'); elActionLabel.textContent = '水やり'; }
+    else if (state.tool === 'seed') { setActionIcon('seed', '🌱'); elActionLabel.textContent = '種まき'; }
+    else if (state.tool === 'fertilizer') { setActionIcon('fertilizer', '✨'); elActionLabel.textContent = 'ひりょう'; }
   }
 
   // --- Fishing Mini-Game ---
@@ -572,12 +697,13 @@
       endFishing();
       return;
     }
-    // Success catch!
+    // Success catch! (TV Luck + Spirit Blessing increases rare big fish chance)
+    const luck = getLuckBonus();
     const pool = fishing.isOcean
-      ? ['tai', 'tai', 'maguro', 'funa']
-      : ['funa', 'funa', 'tai'];
+      ? (Math.random() < 0.28 + luck ? ['maguro', 'tai'] : ['tai', 'tai', 'maguro', 'funa'])
+      : (Math.random() < 0.25 + luck ? ['tai', 'funa'] : ['funa', 'funa', 'tai']);
     const fishId = pool[Math.floor(Math.random() * pool.length)];
-    const qRoll = Math.random() + (state.wonderfuls.yellow ? 0.2 : 0);
+    const qRoll = Math.random() + (state.wonderfuls.yellow ? 0.2 : 0) + luck * 0.5;
     const quality = qRoll > 0.85 ? 3 : qRoll > 0.45 ? 2 : 1;
     const key = makeItemKey(fishId, quality);
     state.bag[key] = (state.bag[key] || 0) + 1;
@@ -600,40 +726,13 @@
     updateContextUI();
   }
 
-  // --- Mining ---
-  function doMining(wx, wy) {
-    if (!consumeEnergy(8, 3)) return;
-    SoundFX.mine();
-    spawnParticles(wx, wy, '#a8a29e', 12);
-    const r = Math.random() + (state.wonderfuls.yellow ? 0.08 : 0);
-    let oreId = 'copper_ore';
-    if (r > 0.92) oreId = 'diamond';
-    else if (r > 0.72) oreId = 'gold_ore';
-    else if (r > 0.42) oreId = 'silver_ore';
-
-    const quality = Math.random() > 0.7 ? 2 : 1;
-    const key = makeItemKey(oreId, quality);
-    state.bag[key] = (state.bag[key] || 0) + 1;
-    recordDiscovery(oreId);
-    state.stats.mined = (state.stats.mined || 0) + 1;
-    const def = D.ITEMS[oreId];
-    spawnFloatText(wx, wy - 8, `${def.emoji} ${def.name}！`, oreId === 'diamond' ? '#38bdf8' : '#fde047');
-    if (oreId === 'diamond') {
-      SoundFX.fanfare();
-      showToast('💎 超レア！ダイヤを掘り当てた！！');
-    }
-    updateHUD();
-    saveState();
-  }
-
-  // --- Quality Calculation (Sun + Water Balance + Fertilizer + Yellow Wonderful) ---
+  // --- Quality Calculation (Sun + Water Balance + Fertilizer + Yellow Wonderful + Luck) ---
   function rollHarvestQuality(plot) {
-    let score = Math.random() * 26;
+    let score = Math.random() * 26 + getLuckBonus() * 25;
     if (plot.fertilized) score += 42;
     if (state.wonderfuls.yellow) score += 22;
     const sun = (plot.crop && plot.crop.sunPoints) || 0;
     const wat = (plot.crop && plot.crop.waterPoints) || 0;
-    // Balanced sun & water bonus (キミと育つ島 flavor!)
     score += Math.min(24, (sun + wat) * 3);
     if (sun > 0 && wat > 0 && Math.abs(sun - wat * 2) <= 3) score += 12;
 
@@ -654,7 +753,8 @@
     const { tx, ty } = center;
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return;
 
-    actionSwing = 0.16;
+    actionSwing = 0.18;
+    actionSwingTool = state.tool;
     const wx = tx * TILE + TILE / 2;
     const wy = ty * TILE + TILE / 2;
     const ctxInfo = getTargetContext(tx, ty);
@@ -723,13 +823,25 @@
         saveState();
         return;
       }
-      if (ctxInfo.type === 'sleep') { SoundFX.click(); startSleepSequence(); return; }
+      if (ctxInfo.type === 'house') { SoundFX.click(); openHouseModal(); return; }
+      if (ctxInfo.type === 'board') { SoundFX.click(); openBoardModal(); return; }
+      if (ctxInfo.type === 'shrine') { SoundFX.click(); openShrineModal(); return; }
       if (ctxInfo.type === 'shop') { SoundFX.click(); openShopModal('seeds'); return; }
       if (ctxInfo.type === 'shop_animals') { SoundFX.click(); openShopModal('animals'); return; }
       if (ctxInfo.type === 'broken_bridge') { SoundFX.click(); openDevModal(); return; }
       if (ctxInfo.type === 'festival') { SoundFX.click(); openFestivalModal(); return; }
-      if (ctxInfo.type === 'mine') { doMining(wx, wy); return; }
+      if (ctxInfo.type === 'mine') { SoundFX.click(); openMineModal(); return; }
       if (ctxInfo.type === 'fish') { startFishing(wx, wy, ctxInfo.isOcean); return; }
+      if (ctxInfo.type === 'pickup_sprinkler') {
+        delete state.sprinklers[`${tx},${ty}`];
+        state.sprinklerBag[ctxInfo.spKind] = (state.sprinklerBag[ctxInfo.spKind] || 0) + 1;
+        SoundFX.click();
+        spawnParticles(wx, wy, '#7dd3fc', 8);
+        showToast('スプリンクラーを回収したよ！（🛠️クラフトから再設置できます）');
+        updateHUD();
+        saveState();
+        return;
+      }
       if (ctxInfo.type === 'water_src') {
         state.water = getMaxWater();
         SoundFX.refill();
@@ -834,15 +946,16 @@
         showToast('種がないよ！🏪ショップで買おう');
         return;
       }
-      if (!def.seasons.includes(state.seasonIndex)) {
+      if (!state.greenhouseUnlocked && !def.seasons.includes(state.seasonIndex)) {
         SoundFX.error();
         const seasonNames = def.seasons.map(i => D.SEASONS[i]).join('・');
-        showToast(`${def.name}は「${seasonNames}」の作物だよ！`);
+        showToast(`${def.name}は「${seasonNames}」の作物だよ！（温室解放で全季節OK）`);
         return;
       }
       const plot = state.plots[`${tx},${ty}`];
       if (!plot || !plot.tilled) { SoundFX.error(); showToast('まずクワで地面を耕そう！'); return; }
       if (plot.crop) { showToast('ここにはもう種がまかれているよ'); return; }
+      if (state.sprinklers && state.sprinklers[`${tx},${ty}`]) { showToast('スプリンクラーの上にはまけないよ'); return; }
       state.seeds[seedId]--;
       plot.crop = { id: seedId, age: 0, sunPoints: 0, waterPoints: 0 };
       SoundFX.seed();
@@ -909,9 +1022,10 @@
       est += e.qty * D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow);
     });
     if (count > 0) {
+      binOpenTimer = 0.55;
       SoundFX.ship();
       if (wx !== undefined) {
-        spawnParticles(wx, wy, '#fbbf24', 12);
+        spawnParticles(wx, wy, '#fbbf24', 14);
         spawnFloatText(wx, wy - 8, `出荷 +${est}G予定`, '#fde047');
       }
       showToast(`${count}個を出荷箱に入れた！（今夜 +${est}G）`);
@@ -973,20 +1087,19 @@
       const seasonChanged = state.seasonIndex !== prevSeason;
       SoundFX.setSeason(state.seasonIndex);
 
-      // Roll tomorrow's weather
-      const wr = Math.random();
-      if (wr < 0.52) state.weather = 'sunny';
-      else if (wr < 0.74) state.weather = 'cloudy';
-      else if (wr < 0.94) state.weather = 'rainy';
-      else state.weather = 'storm';
+      // Apply forecasted weather & roll next day's forecast + daily TV luck!
+      state.weather = (state.tomorrowWeather && D.WEATHERS[state.tomorrowWeather]) ? state.tomorrowWeather : rollWeatherId();
+      state.tomorrowWeather = rollWeatherId();
+      state.dailyLuck = Math.floor(Math.random() * D.FORTUNES.length);
+      state.tvWatchedToday = false;
       const newWeather = D.WEATHERS[state.weather];
 
-      // Grow crops with Sun & Water points
+      // Grow crops with Sun & Water points (Greenhouse protects out-of-season crops!)
       Object.keys(state.plots).forEach(k => {
         const p = state.plots[k];
         if (p.crop) {
           const def = D.CROPS[p.crop.id];
-          if (seasonChanged && def && !def.seasons.includes(state.seasonIndex)) {
+          if (seasonChanged && !state.greenhouseUnlocked && def && !def.seasons.includes(state.seasonIndex)) {
             p.crop = null;
             p.fertilized = false;
           } else if (def) {
@@ -1000,6 +1113,12 @@
         p.watered = newWeather.autoWater;
       });
 
+      // Automatic Morning Sprinklers!
+      applySprinklers();
+
+      // Complete overnight artisan machine jobs
+      (state.machineJobs || []).forEach(j => { j.readyAtMin = 360; });
+
       // Animals produce eggs/milk if fed
       state.animals.forEach(a => {
         if (a.fed) a.hasProduct = true;
@@ -1007,8 +1126,9 @@
         a.petted = false;
       });
 
-      // Respawn daily wild herbs & reset villager daily flags
+      // Respawn daily wild herbs, bulletin quest & reset villager daily flags
       spawnDailyHerbs();
+      state.dailyQuest = generateDailyQuest(state);
       state.talkedToday = {};
       state.giftedToday = {};
       if (state.dog) state.dog.petted = false;
@@ -1028,8 +1148,8 @@
         }
       }
 
-      // Restore stamina based on fullness (キミと育つ島 flavor, gentle floor of 60)
-      const recoverRate = state.fullness >= 30 ? 1.0 : 0.65;
+      // Restore stamina based on fullness (Spirit Blessing guarantees 100% recovery!)
+      const recoverRate = (state.spiritBlessing || state.fullness >= 30) ? 1.0 : 0.65;
       state.stamina = Math.round(MAX_STAMINA * recoverRate);
       state.fullness = Math.max(20, Math.round(state.fullness - 15));
 
@@ -1066,7 +1186,8 @@
       html += `<div class="summary-total"><span>出荷売上</span><span>+${totalEarned.toLocaleString()} G</span></div>`;
     }
     const w = D.WEATHERS[state.weather];
-    const wNote = w.autoWater ? '（畑に自動で水やりされました！）' : w.sun >= 2 ? '（太陽たっぷり！作物がよく育つよ）' : '（過ごしやすい天気）';
+    const spCount = Object.keys(state.sprinklers || {}).length;
+    const wNote = w.autoWater ? '（雨で畑が潤ったよ！）' : spCount > 0 ? `（スプリンクラー${spCount}台が自動水やり！）` : w.sun >= 2 ? '（太陽たっぷり！作物がよく育つよ）' : '（過ごしやすい天気）';
     html += `<div class="summary-weather">${w.icon} 今日の天気：${w.label}${wNote}</div>`;
     document.getElementById('summaryBody').innerHTML = html;
     document.getElementById('summaryModal').classList.remove('hidden');
@@ -1076,7 +1197,13 @@
 
   // --- Modals ---
   function closeAllModals() {
-    ['seedPickerModal', 'devModal', 'shopModal', 'bagModal', 'villagerModal', 'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal', 'summaryModal', 'helpModal'].forEach(id => {
+    if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
+    [
+      'seedPickerModal', 'devModal', 'shopModal', 'bagModal', 'villagerModal',
+      'houseModal', 'craftModal', 'boardModal', 'shrineModal', 'mineModal',
+      'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal',
+      'summaryModal', 'helpModal'
+    ].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
     });
@@ -1578,7 +1705,492 @@
     document.getElementById('bagModal').classList.remove('hidden');
   }
 
-  // --- Villager Modal ---
+  // --- House Menu & TV Modal ---
+  function openHouseModal() {
+    modalOpen = true;
+    state.tvWatchedToday = true;
+    const tom = D.WEATHERS[state.tomorrowWeather] || D.WEATHERS.sunny;
+    const luck = D.FORTUNES[state.dailyLuck] || D.FORTUNES[2];
+    const body = document.getElementById('houseBody');
+    body.innerHTML = `
+      <div class="tv-card">
+        <div class="tv-screen-title">
+          <span>📺 そよかぜテレビ放送中</span>
+          <span>CH.1 天気＆うらない</span>
+        </div>
+        <div class="tv-row"><strong>明日の天気予報：</strong>${tom.icon} ${tom.label}${tom.autoWater ? '（明日は水やりいらず！）' : tom.id === 'storm' ? '（台風注意！）' : '（お出かけ日和♪）'}</div>
+        <div class="tv-row"><strong>今日の精霊の運勢：</strong>${luck.emoji} ${luck.label}</div>
+        <div class="tv-row" style="font-size:11px;color:#bae6fd;">${luck.desc}${state.spiritBlessing ? ' ＋🌿精霊の加護発動中！' : ''}</div>
+      </div>
+      ${state.greenhouseUnlocked ? '<div class="summary-weather" style="margin:0;background:#dcfce7;border-color:#529c3a;color:#1f5916;">🏡 精霊の温室が稼働中！全季節の作物が元気に育ちます</div>' : ''}
+      <div class="house-btn-row">
+        <button id="houseCookBtn" class="mini-btn" type="button" style="padding:11px 8px;">🍳 キッチンで料理</button>
+        <button id="houseCraftBtn" class="mini-btn sell-btn" type="button" style="padding:11px 8px;">🛠️ クラフト＆加工</button>
+      </div>
+      <button id="houseSleepBtn" class="primary-btn" type="button">🛏️ ベッドで休む（翌日へすすむ）</button>
+    `;
+    body.querySelector('#houseCookBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCookModal(); });
+    body.querySelector('#houseCraftBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCraftModal('craft'); });
+    body.querySelector('#houseSleepBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); startSleepSequence(); });
+    document.getElementById('houseModal').classList.remove('hidden');
+    saveState();
+  }
+
+  // --- Craft & Artisan Machines Modal ---
+  function openCraftModal(tab = 'craft') {
+    modalOpen = true;
+    currentCraftTab = tab;
+    document.querySelectorAll('[data-craft-tab]').forEach(b => b.classList.toggle('active', b.dataset.craftTab === tab));
+    renderCraftContent();
+    document.getElementById('craftModal').classList.remove('hidden');
+  }
+
+  function placeSprinklerInFront(kind) {
+    if ((state.sprinklerBag[kind] || 0) <= 0) return;
+    const f = getFacingTile();
+    const p = getPlayerTile();
+    const target = isFarmable(f.tx, f.ty) ? f : isFarmable(p.tx, p.ty) ? p : null;
+    if (!target) {
+      SoundFX.error();
+      showToast('畑エリアに立って設置しよう！');
+      return;
+    }
+    const key = `${target.tx},${target.ty}`;
+    if (state.sprinklers[key]) {
+      SoundFX.error();
+      showToast('ここにはすでにスプリンクラーがあるよ');
+      return;
+    }
+    if (state.plots[key] && state.plots[key].crop) {
+      SoundFX.error();
+      showToast('作物が植わっていない畑マスに置こう！');
+      return;
+    }
+    state.sprinklerBag[kind]--;
+    state.sprinklers[key] = kind;
+    applySprinklers();
+    SoundFX.fanfare();
+    spawnParticles(target.tx * TILE + 8, target.ty * TILE + 8, '#7dd3fc', 14);
+    showToast(`${D.CRAFTS[kind].name}を設置！周囲を自動水やりするよ！`);
+    closeAllModals();
+    updateHUD();
+    saveState();
+  }
+
+  function renderCraftContent() {
+    const sub = document.getElementById('craftSubbar');
+    const list = document.getElementById('craftList');
+    list.innerHTML = '';
+
+    if (currentCraftTab === 'craft') {
+      sub.innerHTML = `
+        <span>銅:${countItemInBag('copper_ore')} / 銀:${countItemInBag('silver_ore')} / 金:${countItemInBag('gold_ore')}</span>
+        <span>所持金: <strong>${state.gold.toLocaleString()} G</strong></span>
+      `;
+      // Placed / bagged sprinklers quick-place section
+      ['sprinkler', 'quality_sprinkler'].forEach(spId => {
+        const held = (state.sprinklerBag && state.sprinklerBag[spId]) || 0;
+        if (held > 0) {
+          const cDef = D.CRAFTS[spId];
+          const pRow = document.createElement('div');
+          pRow.className = 'item-row';
+          pRow.style.background = '#e1f1fb';
+          pRow.style.borderColor = '#4b93c9';
+          pRow.innerHTML = `
+            <div class="item-info">
+              <div style="font-size:26px;width:34px;text-align:center;">${cDef.emoji}</div>
+              <div>
+                <div class="item-title">${cDef.name}（所持 ${held}台）</div>
+                <div class="item-meta">畑の前で押すと設置して毎朝自動水やり！</div>
+              </div>
+            </div>
+            <button class="mini-btn eat-btn placeBtn" type="button">📍 設置</button>
+          `;
+          pRow.querySelector('.placeBtn').addEventListener('click', () => placeSprinklerInFront(spId));
+          list.appendChild(pRow);
+        }
+      });
+
+      Object.values(D.CRAFTS).forEach(c => {
+        const ingOk = c.ingredients.every(i => countItemInBag(i.id) >= i.qty);
+        const canCraft = ingOk && state.gold >= c.gold;
+        const ingText = c.ingredients.map(i => {
+          const has = countItemInBag(i.id);
+          const def = D.getItemDef(i.id);
+          return `<span class="${has >= i.qty ? 'ing-ok' : 'ing-ng'}">${def.name}${has}/${i.qty}</span>`;
+        }).join(' + ');
+        const owned = c.kind === 'machine' ? (state.machines[c.id] || 0) : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
+
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            <div style="font-size:26px;width:34px;text-align:center;">${c.emoji}</div>
+            <div>
+              <div class="item-title">${c.name} <span style="font-size:11px;color:#78441e;">(計${owned}台)</span></div>
+              <div class="item-meta">${ingText} + ${c.gold}G</div>
+              <div class="item-meta">${c.desc}</div>
+            </div>
+          </div>
+          <div class="item-actions">
+            <button class="mini-btn craftBtn" type="button" ${canCraft ? '' : 'disabled'}>作る</button>
+          </div>
+        `;
+        row.querySelector('.craftBtn').addEventListener('click', () => {
+          if (!canCraft) return;
+          c.ingredients.forEach(i => consumeItemFromBag(i.id, i.qty));
+          state.gold -= c.gold;
+          if (c.kind === 'machine') {
+            state.machines[c.id] = (state.machines[c.id] || 0) + 1;
+          } else {
+            state.sprinklerBag[c.id] = (state.sprinklerBag[c.id] || 0) + 1;
+          }
+          state.stats.crafted = (state.stats.crafted || 0) + 1;
+          SoundFX.fanfare();
+          showToast(`🛠️ ${c.name}をクラフトした！`);
+          updateHUD();
+          saveState();
+          renderCraftContent();
+        });
+        list.appendChild(row);
+      });
+    } else {
+      // Artisan Processing Tab
+      const nowMin = state.timeMinutes || 360;
+      const totalMachines = (state.machines.mayo || 0) + (state.machines.cheese || 0) + (state.machines.jar || 0);
+      sub.innerHTML = `
+        <span>稼働中: ${(state.machineJobs || []).length} / ${totalMachines}台</span>
+        <span>${hasReadyMachineJob() ? '✨ 完成品あり！' : '材料を入れて熟成！'}</span>
+      `;
+      if (totalMachines === 0) {
+        list.innerHTML = `<p style="text-align:center;color:#78441e;padding:16px 6px;">まだ加工マシンがありません。<br>「🛠️ クラフト」タブでマヨネーズ機やチーズメーカーを作ろう！</p>`;
+        return;
+      }
+
+      // Active / Ready jobs
+      (state.machineJobs || []).forEach((job, idx) => {
+        const outDef = D.ITEMS[job.outputId];
+        const ready = nowMin >= job.readyAtMin;
+        const remMins = Math.max(0, job.readyAtMin - nowMin);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        if (ready) { row.style.background = '#e5f5d8'; row.style.borderColor = '#529c3a'; }
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(job.outputId)}
+            <div>
+              <div class="item-title">${outDef.name} ${ready ? '✨完成！' : '(加工中)'}</div>
+              <div class="item-meta">${ready ? `売値 ${D.getItemValue(job.outputId, job.quality, true, state.wonderfuls.yellow)}G` : `あと約${Math.ceil(remMins / 60)}時間（または翌朝完成）`}</div>
+            </div>
+          </div>
+          <div class="item-actions">
+            ${ready ? '<button class="mini-btn collectBtn" type="button">受け取る</button>' : '<span style="font-size:11px;font-weight:800;color:#78441e;">熟成中…</span>'}
+          </div>
+        `;
+        if (ready) {
+          row.querySelector('.collectBtn').addEventListener('click', () => {
+            const key = makeItemKey(job.outputId, job.quality || 2);
+            state.bag[key] = (state.bag[key] || 0) + 1;
+            recordDiscovery(job.outputId);
+            state.machineJobs.splice(idx, 1);
+            SoundFX.harvest();
+            showToast(`✨ ${outDef.name}を受け取った！`);
+            updateHUD();
+            saveState();
+            renderCraftContent();
+          });
+        }
+        list.appendChild(row);
+      });
+
+      // Start new processing jobs
+      D.ARTISAN_RECIPES.forEach(r => {
+        const cap = state.machines[r.machine] || 0;
+        if (cap <= 0) return;
+        const busy = (state.machineJobs || []).filter(j => j.machine === r.machine).length;
+        const free = cap - busy;
+        const hasMat = countItemInBag(r.inputId);
+        const outDef = D.ITEMS[r.outputId];
+        const canRun = free > 0 && hasMat > 0;
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(r.outputId)}
+            <div>
+              <div class="item-title">${r.label}</div>
+              <div class="item-meta">空き${free}/${cap}台 ・ 所持${hasMat}個 ・ 約${r.hours}時間 (${outDef.sellPrice}G〜)</div>
+            </div>
+          </div>
+          <button class="mini-btn sell-btn runBtn" type="button" ${canRun ? '' : 'disabled'}>投入</button>
+        `;
+        row.querySelector('.runBtn').addEventListener('click', () => {
+          if (!canRun) return;
+          consumeItemFromBag(r.inputId, 1);
+          state.machineJobs.push({
+            machine: r.machine,
+            outputId: r.outputId,
+            quality: state.wonderfuls.yellow ? 3 : 2,
+            readyAtMin: (state.timeMinutes || 360) + r.hours * 60
+          });
+          SoundFX.cook();
+          showToast(`${outDef.name}の加工をスタート！（約${r.hours}時間で完成）`);
+          updateHUD();
+          saveState();
+          renderCraftContent();
+        });
+        list.appendChild(row);
+      });
+    }
+  }
+
+  // --- Help Wanted Bulletin Board Modal ---
+  function openBoardModal() {
+    modalOpen = true;
+    if (!state.dailyQuest) state.dailyQuest = generateDailyQuest(state);
+    const q = state.dailyQuest;
+    const v = D.VILLAGERS[q.villagerId] || D.VILLAGERS.goran;
+    const def = D.getItemDef(q.itemId);
+    const has = countItemInBag(q.itemId);
+    const canTurnIn = !q.completed && has >= q.qty;
+
+    const body = document.getElementById('boardBody');
+    body.innerHTML = `
+      <div class="dialogue-stage">
+        <div class="portrait-frame">
+          <img class="portrait-img" src="${Sprites.portraitUrl(v.id)}" alt="${v.name}" />
+          <div class="portrait-name">${v.name}</div>
+        </div>
+        <div class="speech-box dialogue-bubble">
+          ${q.completed
+            ? `「今日は助かったよ！本当にありがとう！また明日も掲示板を見てね♪」`
+            : `「こんにちは！<strong>${def.name}を${q.qty}個</strong>届けてくれると助かるんだ！お礼に<strong>${q.rewardGold}G</strong>と感謝の気持ちを贈るよ！」`
+          }
+        </div>
+      </div>
+      <div class="item-row">
+        <div class="item-info">
+          ${renderItemIconHtml(q.itemId)}
+          <div>
+            <div class="item-title">依頼：${def.name} × ${q.qty}</div>
+            <div class="item-meta">所持数: ${has}個 ／ 報酬: ${q.rewardGold}G ＋ ${v.name}の♥UP！</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${q.completed
+            ? '<span class="upgrade-done">達成済！</span>'
+            : `<button id="turnInQuestBtn" class="mini-btn" type="button" ${canTurnIn ? '' : 'disabled'}>納品する</button>`
+          }
+        </div>
+      </div>
+      <div style="font-size:11px;color:#78441e;text-align:center;">累計お手伝い達成数：${state.stats.questsDone || 0}回</div>
+    `;
+    const btn = body.querySelector('#turnInQuestBtn');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        if (!canTurnIn) return;
+        consumeItemFromBag(q.itemId, q.qty);
+        q.completed = true;
+        state.gold += q.rewardGold;
+        state.stats.totalEarned = (state.stats.totalEarned || 0) + q.rewardGold;
+        state.stats.questsDone = (state.stats.questsDone || 0) + 1;
+        state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + 1);
+        SoundFX.fanfare();
+        pulseGold();
+        showToast(`📋 お手伝い達成！+${q.rewardGold}G & ${v.name}と仲良くなった！`);
+        updateHUD();
+        saveState();
+        openBoardModal();
+      });
+    }
+    document.getElementById('boardModal').classList.remove('hidden');
+  }
+
+  // --- Forest Spirit Shrine (Bundles) Modal ---
+  function openShrineModal() {
+    modalOpen = true;
+    const completedCount = Object.values(state.bundleCompleted || {}).filter(Boolean).length;
+    document.getElementById('shrineSubbar').innerHTML = `
+      <span>完成バンドル: <strong>${completedCount} / ${D.BUNDLES.length}</strong></span>
+      <span>${state.greenhouseUnlocked ? '🏡 温室解放済！' : '🌿 精霊に奉納しよう'}</span>
+    `;
+    const list = document.getElementById('shrineList');
+    list.innerHTML = '';
+
+    D.BUNDLES.forEach(b => {
+      if (!state.bundles[b.id]) state.bundles[b.id] = {};
+      const donatedMap = state.bundles[b.id];
+      const done = !!state.bundleCompleted[b.id];
+
+      const card = document.createElement('div');
+      card.className = `bundle-card${done ? ' done' : ''}`;
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <div class="item-title">${b.emoji} ${b.name}</div>
+          ${done ? '<span class="upgrade-done">完成！</span>' : ''}
+        </div>
+        <div class="item-meta">報酬：${b.rewardText}</div>
+        <div class="bundle-items"></div>
+      `;
+      const chipsWrap = card.querySelector('.bundle-items');
+      b.items.forEach(req => {
+        const isDonated = !!donatedMap[req.id];
+        const has = countItemInBag(req.id);
+        const canDonate = !isDonated && !done && has >= req.qty;
+        const def = D.getItemDef(req.id);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `bundle-chip${isDonated ? ' donated' : canDonate ? ' can-donate' : ''}`;
+        chip.disabled = !canDonate;
+        chip.textContent = isDonated ? `✓ ${def.name}` : `${def.name} ${has}/${req.qty}`;
+        if (canDonate) {
+          chip.addEventListener('click', () => {
+            consumeItemFromBag(req.id, req.qty);
+            donatedMap[req.id] = true;
+            SoundFX.pet();
+            // Check bundle completion
+            if (b.items.every(r => donatedMap[r.id])) {
+              state.bundleCompleted[b.id] = true;
+              state.gold += b.rewardGold || 0;
+              state.stats.totalEarned = (state.stats.totalEarned || 0) + (b.rewardGold || 0);
+              if (b.rewardSprinkler) {
+                state.sprinklerBag[b.rewardSprinkler] = (state.sprinklerBag[b.rewardSprinkler] || 0) + 1;
+              }
+              if (b.unlocksGreenhouse) state.greenhouseUnlocked = true;
+              if (b.unlocksBlessing) state.spiritBlessing = true;
+              SoundFX.fanfare();
+              pulseGold();
+              showToast(`🌿 「${b.name}」完成！${b.rewardText}`);
+            } else {
+              showToast(`🌿 ${def.name}を精霊に奉納した！`);
+            }
+            updateHUD();
+            saveState();
+            openShrineModal();
+          });
+        }
+        chipsWrap.appendChild(chip);
+      });
+      list.appendChild(card);
+    });
+    document.getElementById('shrineModal').classList.remove('hidden');
+  }
+
+  // --- Mountain Mine Floors (B1F - B10F) Modal ---
+  function generateMineFloor(floor) {
+    const ladderIdx = floor < D.MINE_MAX_FLOOR ? Math.floor(Math.random() * 12) : -1;
+    const luck = getLuckBonus();
+    const rocks = Array.from({ length: 12 }, (_, i) => {
+      const r = Math.random() + floor * 0.04 + luck * 0.35;
+      let ore = 'copper_ore';
+      if (floor >= 6 && r > 1.08) ore = 'diamond';
+      else if (floor >= 4 && r > 0.85) ore = 'gold_ore';
+      else if (floor >= 2 && r > 0.52) ore = 'silver_ore';
+      else if (r < 0.28) ore = null; // empty stone
+      return {
+        ore,
+        isGemVisual: ore === 'diamond' || ore === 'gold_ore',
+        broken: false,
+        isLadder: i === ladderIdx
+      };
+    });
+    return { floor, rocks, ladderFound: false, log: `B${floor}F に到着！岩をタップして鉱石やはしごを探そう！` };
+  }
+
+  function openMineModal(startFloor = null) {
+    modalOpen = true;
+    const f = startFloor || (mineSession ? mineSession.floor : 1);
+    mineSession = generateMineFloor(f);
+    if (f > (state.mineMaxFloor || 1)) state.mineMaxFloor = f;
+    renderMineModal();
+    document.getElementById('mineModal').classList.remove('hidden');
+    saveState();
+  }
+
+  function renderMineModal() {
+    if (!mineSession) return;
+    const ms = mineSession;
+    const maxF = state.mineMaxFloor || 1;
+    document.getElementById('mineTitle').textContent = `⛏️ そよかぜ鉱山 B${ms.floor}F`;
+    document.getElementById('mineSubbar').innerHTML = `
+      <span>❤️ 体力: <strong>${Math.round(state.stamina)}</strong> / 🍙 満腹: <strong>${Math.round(state.fullness)}</strong></span>
+      <span>最深到達: <strong>B${maxF}F</strong></span>
+    `;
+    const body = document.getElementById('mineBody');
+    body.innerHTML = `
+      <div class="mine-elevators">
+        <button class="mini-btn elevBtn" data-f="1" type="button" ${ms.floor === 1 ? 'disabled' : ''}>B1F</button>
+        <button class="mini-btn elevBtn" data-f="5" type="button" ${maxF < 5 || ms.floor === 5 ? 'disabled' : ''}>${maxF >= 5 ? '🛗 B5F' : '🔒 B5F'}</button>
+        <button class="mini-btn elevBtn" data-f="10" type="button" ${maxF < 10 || ms.floor === 10 ? 'disabled' : ''}>${maxF >= 10 ? '🛗 B10F' : '🔒 B10F'}</button>
+      </div>
+      <div class="mine-grid"></div>
+      <div class="mine-log">${ms.log}</div>
+    `;
+    body.querySelectorAll('.elevBtn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        openMineModal(Number(btn.dataset.f));
+      });
+    });
+    const grid = body.querySelector('.mine-grid');
+    ms.rocks.forEach((rk, idx) => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      if (rk.broken && rk.isLadder) {
+        cell.className = 'mine-cell ladder';
+        cell.innerHTML = `🪜<span style="font-size:9px;">B${ms.floor + 1}Fへ</span>`;
+        cell.addEventListener('click', () => {
+          SoundFX.morning();
+          openMineModal(ms.floor + 1);
+          if (ms.floor + 1 === D.MINE_MAX_FLOOR) {
+            SoundFX.fanfare();
+            showToast('⛏️ 鉱山最深部 B10F に到達！ダイヤ鉱脈だ！！');
+          }
+        });
+      } else if (rk.broken) {
+        cell.className = 'mine-cell cleared';
+        cell.textContent = '・';
+        cell.disabled = true;
+      } else {
+        cell.className = `mine-cell${rk.isGemVisual ? ' gem-rock' : ''}`;
+        cell.textContent = rk.isGemVisual ? '✨🪨' : '🪨';
+        cell.addEventListener('click', () => {
+          if (!consumeEnergy(5, 2)) {
+            ms.log = '体力が足りない！リュックで食べて回復しよう';
+            renderMineModal();
+            return;
+          }
+          rk.broken = true;
+          SoundFX.mine();
+          state.stats.mined = (state.stats.mined || 0) + 1;
+          let msg = '';
+          if (rk.ore) {
+            const q = (Math.random() + getLuckBonus() > 0.68) ? 2 : 1;
+            const key = makeItemKey(rk.ore, q);
+            state.bag[key] = (state.bag[key] || 0) + 1;
+            recordDiscovery(rk.ore);
+            const def = D.ITEMS[rk.ore];
+            msg = `${def.emoji} ${def.name}を掘り当てた！`;
+            if (rk.ore === 'diamond') SoundFX.fanfare();
+          } else {
+            msg = 'ただの石ころだった…';
+          }
+          if (rk.isLadder) {
+            ms.ladderFound = true;
+            msg += ' 🪜 下の階へのはしごを発見！';
+            SoundFX.harvest();
+          }
+          ms.log = msg;
+          updateHUD();
+          saveState();
+          renderMineModal();
+        });
+      }
+      grid.appendChild(cell);
+    });
+  }
+
+  // --- Villager Modal (Stardew Framed Portrait + Typewriter Speech!) ---
   function openVillagerModal(v) {
     modalOpen = true;
     if (!state.talkedToday[v.id]) {
@@ -1591,8 +2203,24 @@
     document.getElementById('villagerRole').textContent = v.role;
     document.getElementById('villagerHearts').textContent = `${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)} (${hearts}/5)`;
 
-    const line = v.lines[(state.day + hearts) % v.lines.length];
-    document.getElementById('villagerSpeech').textContent = `「${line}」`;
+    const portraitEl = document.getElementById('villagerPortrait');
+    const portraitNameEl = document.getElementById('villagerPortraitName');
+    if (portraitEl) portraitEl.src = Sprites.portraitUrl(v.id);
+    if (portraitNameEl) portraitNameEl.textContent = v.name;
+
+    const line = `「${v.lines[(state.day + hearts) % v.lines.length]}」`;
+    const speechEl = document.getElementById('villagerSpeech');
+    if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
+    speechEl.textContent = '';
+    let charIdx = 0;
+    dialogueTimer = setInterval(() => {
+      charIdx += 2;
+      speechEl.textContent = line.slice(0, charIdx);
+      if (charIdx >= line.length) {
+        clearInterval(dialogueTimer);
+        dialogueTimer = null;
+      }
+    }, 22);
 
     const giftList = document.getElementById('villagerGiftList');
     giftList.innerHTML = '';
@@ -1880,6 +2508,9 @@
         else if (t === 'plaza') col = '#dfd0b8';
         else if (t === 'house' || t === 'door') col = '#b84c2f';
         else if (t === 'bin') col = '#cf8f52';
+        else if (t === 'board') col = '#f5c84b';
+        else if (t === 'shrine') col = '#52c44d';
+        else if (t === 'lamp') col = '#ffe08a';
         else if (t === 'shop') col = '#c94132';
         else if (t === 'barn') col = '#a12a22';
         else if (t === 'mine') col = '#615d5a';
@@ -1903,6 +2534,18 @@
     document.getElementById('mapModal').classList.remove('hidden');
   }
 
+  // --- Pixel-Art UI Icon Hydrator ---
+  function hydratePixelIcons() {
+    if (!Sprites || !Sprites.uiIconUrl) return;
+    document.querySelectorAll('[data-px-icon]').forEach(el => {
+      const id = el.dataset.pxIcon;
+      const url = Sprites.uiIconUrl(id);
+      if (url) {
+        el.innerHTML = `<img class="px-ui-img" src="${url}" alt="" />`;
+      }
+    });
+  }
+
   // --- HUD Update ---
   function formatClock(mins) {
     const h = Math.floor(mins / 60) % 24;
@@ -1916,6 +2559,11 @@
     elWeather.textContent = D.WEATHERS[state.weather].icon;
     elDev.textContent = `${getDevPercent()}%`;
     if (elAchDot) elAchDot.classList.toggle('hidden', !hasUnclaimedAchievement());
+    const elCraftDot = document.getElementById('craftDot');
+    if (elCraftDot) {
+      const hasSp = ((state.sprinklerBag && state.sprinklerBag.sprinkler) || 0) + ((state.sprinklerBag && state.sprinklerBag.quality_sprinkler) || 0) > 0;
+      elCraftDot.classList.toggle('hidden', !(hasReadyMachineJob() || hasSp));
+    }
     elGold.textContent = state.gold.toLocaleString();
     elStaminaFill.style.width = `${(state.stamina / MAX_STAMINA) * 100}%`;
     elStaminaText.textContent = Math.round(state.stamina);
@@ -1964,6 +2612,8 @@
 
     document.getElementById('devHudBtn').addEventListener('click', () => { SoundFX.click(); openDevModal(); });
     document.getElementById('shopHudBtn').addEventListener('click', () => { SoundFX.click(); openShopModal('seeds'); });
+    const craftBtn = document.getElementById('craftDockBtn');
+    if (craftBtn) craftBtn.addEventListener('click', () => { SoundFX.click(); openCraftModal(hasReadyMachineJob() ? 'artisan' : 'craft'); });
     document.getElementById('cookDockBtn').addEventListener('click', () => { SoundFX.click(); openCookModal(); });
     document.getElementById('bookDockBtn').addEventListener('click', () => { SoundFX.click(); openBookModal('achievements'); });
     document.getElementById('mapDockBtn').addEventListener('click', () => { SoundFX.click(); openMapModal(); });
@@ -1981,11 +2631,19 @@
         renderBookContent();
       });
     });
-    document.querySelectorAll('.shop-tab').forEach(btn => {
+    document.querySelectorAll('[data-craft-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        currentCraftTab = btn.dataset.craftTab;
+        document.querySelectorAll('[data-craft-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        renderCraftContent();
+      });
+    });
+    document.querySelectorAll('[data-shop-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         SoundFX.click();
         currentShopTab = btn.dataset.shopTab;
-        document.querySelectorAll('.shop-tab').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('[data-shop-tab]').forEach(b => b.classList.toggle('active', b === btn));
         renderShopContent();
       });
     });
@@ -2120,6 +2778,7 @@
   function update(dt) {
     animTime += dt;
     if (actionSwing > 0) actionSwing = Math.max(0, actionSwing - dt);
+    if (binOpenTimer > 0) binOpenTimer = Math.max(0, binOpenTimer - dt);
 
     // Gentle animal & pet dog roaming
     state.animals.forEach((a, idx) => {
@@ -2350,6 +3009,29 @@
         const plot = state.plots[`${x},${y}`];
         if (plot && plot.tilled) {
           ctx.drawImage(plot.watered ? Sprites.soilWet : Sprites.soilDry, px, py);
+          // Stardew-style autotile connection between adjacent tilled plots
+          const fillCol = plot.watered ? '#5b341d' : '#a86e3b';
+          const furCol = plot.watered ? '#452514' : '#89562b';
+          const pN = state.plots[`${x},${y - 1}`];
+          const pS = state.plots[`${x},${y + 1}`];
+          const pW = state.plots[`${x - 1},${y}`];
+          const pE = state.plots[`${x + 1},${y}`];
+          if (pN && pN.tilled) { ctx.fillStyle = fillCol; ctx.fillRect(px + 2, py, 12, 2); }
+          if (pS && pS.tilled) { ctx.fillStyle = fillCol; ctx.fillRect(px + 2, py + 14, 12, 2); }
+          if (pW && pW.tilled) {
+            ctx.fillStyle = fillCol; ctx.fillRect(px, py + 2, 2, 12);
+            ctx.fillStyle = furCol; ctx.fillRect(px, py + 4, 2, 1); ctx.fillRect(px, py + 7, 2, 1); ctx.fillRect(px, py + 10, 2, 1);
+          }
+          if (pE && pE.tilled) {
+            ctx.fillStyle = fillCol; ctx.fillRect(px + 14, py + 2, 2, 12);
+            ctx.fillStyle = furCol; ctx.fillRect(px + 14, py + 4, 2, 1); ctx.fillRect(px + 14, py + 7, 2, 1); ctx.fillRect(px + 14, py + 10, 2, 1);
+          }
+          // Fill inner 2x2 corners for seamless farm blocks
+          ctx.fillStyle = fillCol;
+          if (pN && pN.tilled && pW && pW.tilled && state.plots[`${x - 1},${y - 1}`] && state.plots[`${x - 1},${y - 1}`].tilled) ctx.fillRect(px, py, 2, 2);
+          if (pN && pN.tilled && pE && pE.tilled && state.plots[`${x + 1},${y - 1}`] && state.plots[`${x + 1},${y - 1}`].tilled) ctx.fillRect(px + 14, py, 2, 2);
+          if (pS && pS.tilled && pW && pW.tilled && state.plots[`${x - 1},${y + 1}`] && state.plots[`${x - 1},${y + 1}`].tilled) ctx.fillRect(px, py + 14, 2, 2);
+          if (pS && pS.tilled && pE && pE.tilled && state.plots[`${x + 1},${y + 1}`] && state.plots[`${x + 1},${y + 1}`].tilled) ctx.fillRect(px + 14, py + 14, 2, 2);
           if (plot.fertilized) {
             ctx.fillStyle = '#f5cf5b';
             ctx.fillRect(px + 3, py + 4, 1, 1); ctx.fillRect(px + 11, py + 11, 1, 1);
@@ -2360,14 +3042,30 @@
         }
         if (t === 'fence') ctx.drawImage(Sprites.fence, px, py);
         if (t === 'rock') ctx.drawImage(Sprites.rock, px, py);
-        if (t === 'bin') ctx.drawImage(Sprites.shippingBin, px, py);
+        if (t === 'bin') ctx.drawImage(binOpenTimer > 0 ? Sprites.shippingBinOpen : Sprites.shippingBin, px, py);
       }
     }
 
-    // 2. Wild Herbs
+    // 1b. Swaying Meadow Tall Grass Tufts
+    const grassSway = Math.abs(Math.floor(animTime * 1.4)) % 2;
+    const tallGrassSet = Sprites.tallGrassBySeason && Sprites.tallGrassBySeason[state.seasonIndex];
+    if (tallGrassSet) {
+      TALL_GRASS_SPOTS.forEach(([gx, gy]) => {
+        if (staticMap[gy] && staticMap[gy][gx] === 'grass' && !state.plots[`${gx},${gy}`] && !findHerbAt(gx, gy)) {
+          ctx.drawImage(tallGrassSet[(grassSway + gx + gy) % 2], gx * TILE, gy * TILE);
+        }
+      });
+    }
+
+    // 2. Wild Herbs & Placed Sprinklers
     state.herbs.forEach(h => {
       const spr = Sprites.herbs[h.id];
       if (spr) ctx.drawImage(spr, h.tx * TILE, h.ty * TILE);
+    });
+    Object.entries(state.sprinklers || {}).forEach(([k, kind]) => {
+      const [sx, sy] = k.split(',').map(Number);
+      const spr = kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
+      if (spr) ctx.drawImage(spr, sx * TILE, sy * TILE);
     });
 
     // 3. Stardew-style Tile Target Highlight (high-contrast corner brackets)
@@ -2415,12 +3113,64 @@
       }
     }
 
-    // 5. Y-Sorted Structures, Trees, Well, Villagers, Animals, Player
+    // 5. Y-Sorted Structures, Trees, Board, Shrine, Lamps, Artisan Machines, Villagers, Animals, Player
+    const mins = state.timeMinutes || 360;
+    const lampsLit = mins >= 1050;
+    const shrineFrame = Math.abs(Math.floor(animTime * 2.2)) % 2;
     const drawables = [];
     drawables.push({ sortY: 4 * TILE, draw: () => ctx.drawImage(Sprites.house, 2 * TILE, 1 * TILE - 4) });
     drawables.push({ sortY: 3 * TILE, draw: () => ctx.drawImage(Sprites.shopStall, 9 * TILE, 1.5 * TILE - 2) });
     drawables.push({ sortY: 4 * TILE, draw: () => ctx.drawImage(Sprites.mine, 19 * TILE - 2, 2 * TILE - 4) });
     drawables.push({ sortY: 8 * TILE, draw: () => ctx.drawImage(Sprites.well, 14 * TILE, 7 * TILE - 4) });
+    // Bulletin Board with bouncing "!" badge if today's quest is unclaimed
+    drawables.push({
+      sortY: 3 * TILE,
+      draw: () => {
+        ctx.drawImage(Sprites.board, 8 * TILE, 2 * TILE - 6);
+        if (state.dailyQuest && !state.dailyQuest.completed) {
+          const bounce = Math.round(Math.sin(animTime * 6) * 1.5);
+          ctx.fillStyle = '#3b2110'; ctx.fillRect(8 * TILE + 5, 2 * TILE - 13 + bounce, 6, 7);
+          ctx.fillStyle = '#ffe066'; ctx.fillRect(8 * TILE + 6, 2 * TILE - 12 + bounce, 4, 5);
+          ctx.fillStyle = '#c92a1d'; ctx.fillRect(8 * TILE + 7, 2 * TILE - 11 + bounce, 2, 2); ctx.fillRect(8 * TILE + 7, 2 * TILE - 8 + bounce, 2, 1);
+        }
+      }
+    });
+    // Mystical Forest Spirit Shrine (x=1, y=7..8)
+    drawables.push({
+      sortY: 9 * TILE,
+      draw: () => {
+        ctx.drawImage(Sprites.shrine[shrineFrame], 0.5 * TILE, 7 * TILE);
+      }
+    });
+    // Wooden Lampposts
+    LAMP_SPOTS.forEach(([lx, ly]) => {
+      drawables.push({
+        sortY: (ly + 1) * TILE,
+        draw: () => ctx.drawImage(lampsLit ? Sprites.lampLit : Sprites.lampDay, lx * TILE, ly * TILE - 10)
+      });
+    });
+    // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
+    const ownedMachineTypes = ['mayo', 'cheese', 'jar'].filter(m => (state.machines && state.machines[m] > 0));
+    ownedMachineTypes.forEach((mType, idx) => {
+      const mx = 5 * TILE + idx * 10 - 4;
+      const my = 2 * TILE - 2;
+      const jobsForType = (state.machineJobs || []).filter(j => j.machine === mType);
+      const isWorking = jobsForType.length > 0;
+      const isReady = jobsForType.some(j => mins >= j.readyAtMin);
+      const mFrame = isWorking ? (Math.abs(Math.floor(animTime * 6)) % 2) : 0;
+      drawables.push({
+        sortY: 3 * TILE - 2,
+        draw: () => {
+          ctx.drawImage(Sprites.machines[mType][mFrame], mx, my);
+          if (isReady) {
+            const b = Math.round(Math.sin(animTime * 7) * 1.5);
+            ctx.fillStyle = '#3b2110'; ctx.fillRect(mx + 5, my - 7 + b, 6, 6);
+            ctx.fillStyle = '#86efac'; ctx.fillRect(mx + 6, my - 6 + b, 4, 4);
+          }
+        }
+      });
+    });
+
     if (state.projects.barn) {
       drawables.push({ sortY: 3 * TILE, draw: () => ctx.drawImage(Sprites.barn, 12 * TILE, 0.75 * TILE - 4) });
     }
@@ -2448,7 +3198,7 @@
     });
 
     // Animals
-    const aFrame = Math.floor(animTime * 2.5) % 2;
+    const aFrame = Math.abs(Math.floor(animTime * 2.5)) % 2;
     state.animals.forEach(a => {
       drawables.push({
         sortY: a.y + 4,
@@ -2476,13 +3226,21 @@
       });
     }
 
-    // Player
+    // Player + Tool Swing Animation!
     drawables.push({
       sortY: state.player.y + 4,
       draw: () => {
         const spr = Sprites.player[state.player.dir][walkFrame];
         const swingOffset = actionSwing > 0 ? -1.5 : 0;
         ctx.drawImage(spr, Math.round(state.player.x - spr.width / 2), Math.round(state.player.y - (spr.height - 6) + swingOffset));
+        if (actionSwing > 0 && (actionSwingTool === 'hoe' || actionSwingTool === 'water')) {
+          const tSpr = Sprites.toolSwing[actionSwingTool];
+          if (tSpr) {
+            const ox = state.player.dir === 'left' ? -11 : state.player.dir === 'right' ? 9 : 0;
+            const oy = state.player.dir === 'up' ? -12 : state.player.dir === 'down' ? 6 : -2;
+            ctx.drawImage(tSpr, Math.round(state.player.x + ox - 8), Math.round(state.player.y + oy - 8));
+          }
+        }
       }
     });
 
@@ -2498,13 +3256,23 @@
       ctx.fill();
     });
 
+    // Soft Drifting Cloud Shadows across the Island (Stardew sunlit meadow ambience!)
+    if ((state.weather === 'sunny' || state.weather === 'cloudy') && mins < 1140) {
+      const span = MAP_W * TILE + 180;
+      const c1x = ((animTime * 7) % span) - 90;
+      const c2x = ((animTime * 5 + 210) % span) - 90;
+      ctx.fillStyle = state.weather === 'cloudy' ? 'rgba(22, 42, 34, 0.11)' : 'rgba(20, 46, 26, 0.065)';
+      ctx.beginPath();
+      ctx.ellipse(c1x, 110, 56, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(c2x, 215, 72, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Seasonal Ambient Particles (Sakura petals, Summer pollen/fireflies, Autumn leaves, Winter snow)
-    const mins = state.timeMinutes || 360;
     const isSummerNight = state.seasonIndex === 1 && mins >= 1080;
     if (state.weather !== 'storm') {
       ambientParticles.forEach((ap, idx) => {
         if (state.seasonIndex === 0) {
-          // Spring cherry blossom petals
           const pxp = Math.round(ap.x), pyp = Math.round(ap.y);
           ctx.fillStyle = idx % 3 === 0 ? 'rgba(255, 236, 242, 0.92)' : 'rgba(255, 176, 198, 0.92)';
           ctx.fillRect(pxp, pyp, 2, 2);
@@ -2512,21 +3280,17 @@
           ctx.fillRect(pxp, pyp, 1, 1);
         } else if (state.seasonIndex === 1) {
           if (isSummerNight) {
-            // Glowing summer fireflies
             const glow = 0.35 + Math.max(0, Math.sin(ap.phase * 2)) * 0.65;
             ctx.fillStyle = `rgba(220, 255, 110, ${glow})`;
             ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 2, 2);
           } else {
-            // Soft sunlit pollen / dandelion fluff
             ctx.fillStyle = 'rgba(255, 250, 210, 0.55)';
             ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 1, 1);
           }
         } else if (state.seasonIndex === 2) {
-          // Autumn swirling maple leaves
           ctx.fillStyle = idx % 3 === 0 ? '#e8682c' : idx % 3 === 1 ? '#f5b83d' : '#b83524';
           ctx.fillRect(Math.round(ap.x), Math.round(ap.y), 2, 2);
         } else {
-          // Winter gentle snowfall
           ctx.fillStyle = 'rgba(245, 252, 255, 0.85)';
           ctx.fillRect(Math.round(ap.x), Math.round(ap.y), ap.size > 1.7 ? 2 : 1, ap.size > 1.7 ? 2 : 1);
         }
@@ -2587,29 +3351,25 @@
 
     // Smooth Stardew-style Time-of-Day Lighting (Morning warmth -> Golden Sunset -> Deep Twilight + Warm Lantern Glows)
     if (mins < 480) {
-      // Soft fresh morning sunlight (06:00 - 08:00)
       const t = 1 - Math.max(0, (mins - 360) / 120);
       ctx.fillStyle = `rgba(255, 224, 150, ${0.09 * t})`;
       ctx.fillRect(0, 0, viewW, viewH);
     } else if (mins >= 960 && mins < 1140) {
-      // Progressive golden-hour sunset (16:00 - 18:59)
       const p = (mins - 960) / 180;
       ctx.fillStyle = `rgba(${Math.round(235 - 55 * p)}, ${Math.round(115 - 50 * p)}, ${Math.round(35 + 45 * p)}, ${0.10 + p * 0.16})`;
       ctx.fillRect(0, 0, viewW, viewH);
     } else if (mins >= 1140) {
-      // Cozy deep blue Stardew night (19:00+)
       const nightDepth = Math.min(1, (mins - 1140) / 120);
       ctx.fillStyle = `rgba(14, 22, 58, ${0.30 + nightDepth * 0.16})`;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // Warm glowing cottage windows, porch lantern, mine lantern & gentle player light
       ctx.save();
       ctx.scale(scale, scale);
       ctx.translate(-Math.floor(camX), -Math.floor(camY));
 
-      const drawGlow = (gx, gy, radius, alpha) => {
+      const drawGlow = (gx, gy, radius, alpha, inner = 'rgba(255, 226, 128, ') => {
         const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, radius);
-        grad.addColorStop(0, `rgba(255, 226, 128, ${alpha})`);
+        grad.addColorStop(0, `${inner}${alpha})`);
         grad.addColorStop(0.5, `rgba(255, 176, 68, ${alpha * 0.42})`);
         grad.addColorStop(1, 'rgba(255, 150, 40, 0)');
         ctx.fillStyle = grad;
@@ -2623,12 +3383,14 @@
       ctx.fillRect(2 * TILE + 11, 1 * TILE + 26, 6, 6);
       ctx.fillRect(2 * TILE + 31, 1 * TILE + 26, 6, 6);
 
-      // Warm radial halos
+      // Warm radial halos for house, mine, lampposts, Spirit Shrine & player
       drawGlow(2 * TILE + 14, 1 * TILE + 29, 18, 0.48);
       drawGlow(2 * TILE + 34, 1 * TILE + 29, 18, 0.48);
-      drawGlow(2 * TILE + 17, 1 * TILE + 30, 14, 0.42); // Porch lantern
-      drawGlow(19 * TILE + 16, 2 * TILE + 12, 16, 0.45); // Mine lantern
-      drawGlow(state.player.x, state.player.y - 4, 22, 0.24); // Subtle player visibility aura
+      drawGlow(2 * TILE + 17, 1 * TILE + 30, 14, 0.42);
+      drawGlow(19 * TILE + 16, 2 * TILE + 12, 16, 0.45);
+      LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.52));
+      drawGlow(1.5 * TILE, 8 * TILE, 20, 0.40, 'rgba(155, 255, 150, ');
+      drawGlow(state.player.x, state.player.y - 4, 22, 0.24);
       ctx.restore();
     }
   }
@@ -2647,6 +3409,7 @@
 
   // --- Boot ---
   loadState();
+  hydratePixelIcons();
   SoundFX.setSeason(state.seasonIndex);
   setupControls();
   handleResize();
