@@ -2385,15 +2385,66 @@ window.Sprites = (function () {
     return c;
   }
 
-  const playerStyle = {
-    shirt: '#d44b38', shirtSh: '#962b1d', collar: '#fff6e4',
-    pants: '#426ea8', pantsSh: '#284875',
-    outfit: 'overalls', overalls: true,
-    hair: '#693d20', hairHi: '#9c6238', hairSh: '#472612',
-    eyeColor: '#36608f',
-    hat: '#e6bc58', hatHi: '#fae48c', hatSh: '#b58430',
-    hatStyle: 'straw', ribbon: '#c94032'
+  // キャラメイク用カラー＆スタイルプリセット
+  const APPEARANCE_PRESETS = {
+    hair: [
+      { id: 'chestnut', label: 'くりいろ', hair: '#693d20', hairHi: '#9c6238', hairSh: '#472612' },
+      { id: 'dark',     label: 'くろかみ', hair: '#2c303b', hairHi: '#555d70', hairSh: '#1a1d24' },
+      { id: 'blonde',   label: 'きんぱつ', hair: '#d9a42e', hairHi: '#fae278', hairSh: '#9e7014' },
+      { id: 'auburn',   label: 'あかげ',   hair: '#a84428', hairHi: '#db6e48', hairSh: '#732915' },
+      { id: 'sakura',   label: 'さくら',   hair: '#d97396', hairHi: '#f7a8c2', hairSh: '#9e4362' },
+      { id: 'silver',   label: 'ぎんぱつ', hair: '#8d99ae', hairHi: '#cbd5e1', hairSh: '#5c677d' }
+    ],
+    shirt: [
+      { id: 'red',    label: 'あか',       shirt: '#d44b38', shirtSh: '#962b1d', ribbon: '#c94032' },
+      { id: 'green',  label: 'みどり',     shirt: '#378c4b', shirtSh: '#225e30', ribbon: '#2d7a40' },
+      { id: 'blue',   label: 'あお',       shirt: '#3278b8', shirtSh: '#1e4f80', ribbon: '#2665a3' },
+      { id: 'yellow', label: 'きいろ',     shirt: '#dea22a', shirtSh: '#a16f14', ribbon: '#c9881c' },
+      { id: 'purple', label: 'ラベンダー', shirt: '#8558b5', shirtSh: '#593680', ribbon: '#7448a3' },
+      { id: 'orange', label: 'オレンジ',   shirt: '#de782a', shirtSh: '#9e4e15', ribbon: '#cc6418' }
+    ],
+    eye: [
+      { id: 'blue',   label: 'ブルー',   eyeColor: '#36608f' },
+      { id: 'brown',  label: 'ブラウン', eyeColor: '#5c3820' },
+      { id: 'green',  label: 'グリーン', eyeColor: '#2d734b' },
+      { id: 'amber',  label: 'アンバー', eyeColor: '#a66924' },
+      { id: 'violet', label: 'パープル', eyeColor: '#6b4899' }
+    ],
+    hat: [
+      { id: 'straw', label: '麦わら帽', hatStyle: 'straw', hat: '#e6bc58', hatHi: '#fae48c', hatSh: '#b58430' },
+      { id: 'cap',   label: 'キャップ', hatStyle: 'cap',   hat: '#4f7a42', hatHi: '#78ab63', hatSh: '#335229' },
+      { id: 'none',  label: 'なし',     hatStyle: null,    hat: null,      hatHi: null,      hatSh: null }
+    ]
   };
+
+  function resolvePlayerStyle(appearance) {
+    const ap = appearance || {};
+    const h = APPEARANCE_PRESETS.hair.find(x => x.id === ap.hair) || APPEARANCE_PRESETS.hair[0];
+    const s = APPEARANCE_PRESETS.shirt.find(x => x.id === ap.shirt) || APPEARANCE_PRESETS.shirt[0];
+    const e = APPEARANCE_PRESETS.eye.find(x => x.id === ap.eye) || APPEARANCE_PRESETS.eye[0];
+    const ht = APPEARANCE_PRESETS.hat.find(x => x.id === ap.hat) || APPEARANCE_PRESETS.hat[0];
+    return {
+      shirt: s.shirt, shirtSh: s.shirtSh, collar: '#fff6e4',
+      pants: '#426ea8', pantsSh: '#284875',
+      outfit: 'overalls', overalls: true,
+      hair: h.hair, hairHi: h.hairHi, hairSh: h.hairSh,
+      eyeColor: e.eyeColor,
+      hat: ht.hat, hatHi: ht.hatHi, hatSh: ht.hatSh,
+      hatStyle: ht.hatStyle, ribbon: s.ribbon
+    };
+  }
+
+  function buildPlayerSet(appearance) {
+    const st = resolvePlayerStyle(appearance);
+    return {
+      down:  [createPerson(st, 'down', 0),  createPerson(st, 'down', 1)],
+      up:    [createPerson(st, 'up', 0),    createPerson(st, 'up', 1)],
+      left:  [createPerson(st, 'left', 0),  createPerson(st, 'left', 1)],
+      right: [createPerson(st, 'right', 0), createPerson(st, 'right', 1)]
+    };
+  }
+
+  const playerStyle = resolvePlayerStyle();
 
   const uiIconIds = ['hoe', 'water', 'seed', 'fertilizer', 'bag', 'coin', 'heart', 'food', 'craft', 'dev', 'shop', 'cook', 'book', 'map', 'bgm', 'board', 'shrine', 'tv', 'pickaxe'];
   const uiIcons = {};
@@ -2410,6 +2461,7 @@ window.Sprites = (function () {
 
   const lib = {
     PIXEL_RATIO,
+    APPEARANCE_PRESETS,
     palettes: SEASON_PALETTES,
     grassBySeason: [0, 1, 2, 3].map(s => [createGrass(s, 0), createGrass(s, 1), createGrass(s, 0), createGrass(s, 1), createGrass(s, 2)]),
     tallGrassBySeason: [0, 1, 2, 3].map(s => [createTallGrass(s, 0), createTallGrass(s, 1)]),
@@ -2483,11 +2535,13 @@ window.Sprites = (function () {
     uiIcons,
     uiIconUrl(id) { return uiIconUrls[id] || ''; },
     portraitUrl(id) { return portraitUrls[id] || ''; },
-    player: {
-      down:  [createPerson(playerStyle, 'down', 0),  createPerson(playerStyle, 'down', 1)],
-      up:    [createPerson(playerStyle, 'up', 0),    createPerson(playerStyle, 'up', 1)],
-      left:  [createPerson(playerStyle, 'left', 0),  createPerson(playerStyle, 'left', 1)],
-      right: [createPerson(playerStyle, 'right', 0), createPerson(playerStyle, 'right', 1)]
+    player: buildPlayerSet(),
+    applyPlayerAppearance(appearance) {
+      lib.player = buildPlayerSet(appearance);
+      return lib.player;
+    },
+    playerPreviewUrl(appearance) {
+      return createPerson(resolvePlayerStyle(appearance), 'down', 0).toDataURL();
     }
   };
 

@@ -5,10 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="そよかぜ島" />
+  <meta name="description" content="スマホ縦画面でゆったり遊べる、ドット絵の牧場＆無人島開拓スローライフゲーム『そよかぜ島』。" />
   <meta name="theme-color" content="#6e3616" />
+  <meta property="og:title" content="そよかぜ島 - スマホ牧場物語" />
+  <meta property="og:description" content="農業・釣り・鉱山・クラフト・料理・開拓・結婚まで楽しめる、ドット絵スローライフ牧場ゲーム！" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/ogp.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="そよかぜ島 - スマホ牧場物語" />
+  <meta name="twitter:description" content="スマホ縦画面でゆったり遊べるドット絵の牧場＆無人島開拓スローライフゲーム！" />
+  <meta name="twitter:image" content="assets/ogp.png" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png" />
   <title>そよかぜ島 - スマホ牧場物語</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -50,14 +61,27 @@
         </div>
         <button id="devHudBtn" class="icon-btn dev-hud-btn" type="button" aria-label="島を開拓する" title="島の開拓"><span class="px-icon-slot md" data-px-icon="dev">🔨</span></button>
         <button id="shopHudBtn" class="icon-btn shop-hud-btn" type="button" aria-label="ショップを開く" title="ショップ"><span class="px-icon-slot md" data-px-icon="shop">🏪</span></button>
-        <button id="muteBtn" class="icon-btn" type="button" aria-label="音のオンオフ">🔊</button>
-        <button id="helpBtn" class="icon-btn" type="button" aria-label="あそびかた">❓</button>
+        <button id="muteBtn" class="icon-btn" type="button" aria-label="音のオンオフ" title="ミュート切替">🔊</button>
+        <button id="settingsBtn" class="icon-btn" type="button" aria-label="設定とセーブ管理" title="設定・セーブ管理">⚙️</button>
       </div>
     </header>
 
     <!-- Main Game Canvas -->
     <main id="stage">
       <canvas id="gameCanvas"></canvas>
+
+      <!-- PWA Update Available Banner -->
+      <div id="updateBanner" class="update-banner hidden" role="status">
+        <span>✨ 新しいバージョンがあります</span>
+        <button id="applyUpdateBtn" class="update-btn" type="button">更新する</button>
+      </div>
+
+      <!-- Beginner 3-Step Onboarding Guide -->
+      <div id="tutorialBanner" class="tutorial-banner hidden" role="status">
+        <span id="tutorialStepBadge" class="tutorial-badge">1/3</span>
+        <span id="tutorialText" class="tutorial-text"></span>
+        <button id="dismissTutorialBtn" class="tutorial-close" type="button" aria-label="ガイドを閉じる">✕</button>
+      </div>
 
       <!-- Context Prompt Pill -->
       <div id="contextPrompt" class="context-prompt hidden"></div>
@@ -403,9 +427,107 @@
           <li><strong>🏝️ 島を開拓＆💬 住人：</strong>開拓で住人が増え、会話・プレゼント・15日の作物祭り・結婚まで楽しめます。</li>
         </ul>
         <div class="danger-zone">
-          <button id="resetSaveBtn" class="danger-btn" type="button">セーブデータを初期化</button>
+          <button id="resetSaveBtn" class="danger-btn" type="button">現在のスロットを初期化</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <div id="titleScreen" class="title-screen" role="dialog" aria-modal="true" aria-label="タイトル画面">
+    <div class="title-sky-decor" aria-hidden="true">
+      <div class="title-sun"></div>
+      <div class="title-cloud c1"></div>
+      <div class="title-cloud c2"></div>
+      <div class="title-hills"></div>
+    </div>
+    <div class="title-content">
+      <div class="title-plaque">
+        <div class="title-sub-tag">🌿 ドット絵スローライフ牧場 🌿</div>
+        <h1 class="title-logo">そよかぜ島</h1>
+        <div class="title-tagline">たがやして、釣って、島をひらく毎日。</div>
+      </div>
+
+      <div class="title-hero-card">
+        <div class="title-hero-frame">
+          <img id="titlePreviewImg" class="title-hero-img" alt="主人公プレビュー" />
+        </div>
+        <div id="titleSaveSummary" class="title-save-summary"></div>
+      </div>
+
+      <div class="title-actions">
+        <button id="titleContinueBtn" class="primary-btn title-main-btn hidden" type="button">▶ つづきから</button>
+        <button id="titleNewBtn" class="primary-btn title-sub-btn" type="button">🌱 はじめから（キャラメイク）</button>
+        <div class="title-mini-row">
+          <button id="titleSlotsBtn" class="mini-btn title-aux-btn" type="button">💾 セーブ・引き継ぎ</button>
+          <button id="titleHelpBtn" class="mini-btn title-aux-btn" type="button">📖 あそびかた</button>
+        </div>
+      </div>
+
+      <div class="title-footer">v1.0.0 ・ オフライン対応 ・ データは端末内のみに保存</div>
+    </div>
+  </div>
+
+  <!-- Character & Farm Creator Modal -->
+  <div id="charCreateModal" class="modal modal-high hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="ccModalTitle">🌱 キャラクター作成</h2>
+        <button class="close-btn" data-close="charCreateModal" type="button">✕</button>
+      </div>
+      <div class="modal-body list-stack">
+        <div class="cc-preview-box">
+          <div class="cc-sprite-stage">
+            <img id="ccPreviewImg" class="cc-preview-img" alt="キャラプレビュー" />
+          </div>
+          <div class="cc-inputs">
+            <label class="cc-field">
+              <span>あなたの名前</span>
+              <input id="ccNameInput" type="text" maxlength="10" placeholder="そら" />
+            </label>
+            <label class="cc-field">
+              <span>牧場の名前</span>
+              <input id="ccFarmInput" type="text" maxlength="12" placeholder="そよかぜ牧場" />
+            </label>
+          </div>
+        </div>
+
+        <div class="cc-group">
+          <div class="cc-label">髪の色</div>
+          <div id="ccHairRow" class="swatch-row"></div>
+        </div>
+        <div class="cc-group">
+          <div class="cc-label">服の色</div>
+          <div id="ccShirtRow" class="swatch-row"></div>
+        </div>
+        <div class="cc-group">
+          <div class="cc-label">瞳の色</div>
+          <div id="ccEyeRow" class="swatch-row"></div>
+        </div>
+        <div class="cc-group">
+          <div class="cc-label">帽子スタイル</div>
+          <div id="ccHatRow" class="hat-pill-row"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="ccConfirmBtn" class="primary-btn" type="button">🌱 この姿でスタート！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings, Save Slots & Backup Modal -->
+  <div id="settingsModal" class="modal modal-high hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙️ 設定・セーブ管理</h2>
+        <button class="close-btn" data-close="settingsModal" type="button">✕</button>
+      </div>
+      <div class="shop-tabs" style="grid-template-columns:repeat(3,1fr);">
+        <button class="shop-tab active" data-settings-tab="general" type="button">🎛️ 設定</button>
+        <button class="shop-tab" data-settings-tab="save" type="button">💾 セーブ</button>
+        <button class="shop-tab" data-settings-tab="about" type="button">ℹ️ 情報</button>
+      </div>
+      <div id="settingsBody" class="modal-body list-stack"></div>
     </div>
   </div>
 

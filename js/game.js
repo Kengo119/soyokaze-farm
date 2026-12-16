@@ -2,8 +2,12 @@
   'use strict';
 
   const D = window.GameData;
+  const APP_VERSION = 'v1.0.0';
   const SAVE_KEY = 'soyokaze_island_v2';
   const OLD_SAVE_KEY = 'soyokaze_farm_v1';
+  const SLOT_KEYS = [SAVE_KEY, 'soyokaze_island_slot2', 'soyokaze_island_slot3'];
+  const ACTIVE_SLOT_KEY = 'soyokaze_active_slot';
+  const SETTINGS_KEY = 'soyokaze_settings_v1';
   const TILE = 16;
   const MAP_W = 24;
   const MAP_H = 18;
@@ -279,6 +283,18 @@
       giftedToday: {},
       festivalDoneSeason: -1,
       location: 'farm',
+      profile: {
+        name: 'そら',
+        farmName: 'そよかぜ牧場',
+        appearance: { hair: 'chestnut', shirt: 'red', eye: 'blue', hat: 'straw' }
+      },
+      tutorial: {
+        step1: false,
+        step2: false,
+        step3: false,
+        rewarded: false,
+        dismissed: false
+      },
       player: {
         x: 6 * TILE + TILE / 2,
         y: 6 * TILE + TILE / 2,
@@ -289,7 +305,52 @@
     return init;
   }
 
+  let activeSlot = 0;
+  try {
+    const savedSlot = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+    if (savedSlot >= 0 && savedSlot < SLOT_KEYS.length) activeSlot = savedSlot;
+  } catch (e) {}
+
+  let appSettings = {
+    bgmVolume: 0.7,
+    sfxVolume: 0.85,
+    muted: false,
+    leftyMode: false,
+    tapToWalk: true
+  };
+
   let state = createInitialState();
+
+  function loadAppSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (typeof p.bgmVolume === 'number') appSettings.bgmVolume = Math.max(0, Math.min(1, p.bgmVolume));
+        if (typeof p.sfxVolume === 'number') appSettings.sfxVolume = Math.max(0, Math.min(1, p.sfxVolume));
+        if (typeof p.muted === 'boolean') appSettings.muted = p.muted;
+        if (typeof p.leftyMode === 'boolean') appSettings.leftyMode = p.leftyMode;
+        if (typeof p.tapToWalk === 'boolean') appSettings.tapToWalk = p.tapToWalk;
+      }
+    } catch (e) {}
+    applyAppSettings();
+  }
+
+  function saveAppSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings)); } catch (e) {}
+  }
+
+  function applyAppSettings() {
+    if (SoundFX.setBgmVolume) SoundFX.setBgmVolume(appSettings.bgmVolume);
+    if (SoundFX.setSfxVolume) SoundFX.setSfxVolume(appSettings.sfxVolume);
+    if (SoundFX.setMuted) SoundFX.setMuted(appSettings.muted);
+    const muteBtn = document.getElementById('muteBtn');
+    if (muteBtn) muteBtn.textContent = appSettings.muted ? '🔇' : '🔊';
+    const bgmBtn = document.getElementById('bgmDockBtn');
+    if (bgmBtn) bgmBtn.classList.toggle('off', appSettings.bgmVolume <= 0 || !SoundFX.isBgmEnabled());
+    const touchLayer = document.getElementById('touchLayer');
+    if (touchLayer) touchLayer.classList.toggle('lefty-mode', !!appSettings.leftyMode);
+  }
 
   function getMaxWater() {
     return state.wonderfuls.blue ? 30 : state.wonderfuls.red ? 20 : 12;
@@ -356,58 +417,153 @@
     }
   }
 
-  function loadState() {
+  // セーブデータ破損時の安全補完・後方互換マージ
+  function sanitizeState(parsed) {
+    const init = createInitialState();
+    if (!parsed || typeof parsed !== 'object' || !parsed.plots || !parsed.player) {
+      return init;
+    }
+    const merged = Object.assign(init, parsed);
+    merged.wonderfuls = Object.assign(init.wonderfuls, parsed.wonderfuls || {});
+    merged.projects = Object.assign(init.projects, parsed.projects || {});
+    merged.seeds = Object.assign(init.seeds, parsed.seeds || {});
+    merged.hearts = Object.assign(init.hearts, parsed.hearts || {});
+    merged.stats = Object.assign(init.stats, parsed.stats || {});
+    merged.discovered = Object.assign({}, parsed.discovered || {});
+    merged.claimedAchievements = Object.assign({}, parsed.claimedAchievements || {});
+    merged.sprinklers = Object.assign({}, parsed.sprinklers || {});
+    merged.sprinklerBag = Object.assign(init.sprinklerBag, parsed.sprinklerBag || {});
+    merged.machines = Object.assign(init.machines, parsed.machines || {});
+    merged.machineJobs = Array.isArray(parsed.machineJobs) ? parsed.machineJobs : [];
+    merged.bundles = Object.assign({}, parsed.bundles || {});
+    merged.bundleCompleted = Object.assign({}, parsed.bundleCompleted || {});
+    merged.profile = {
+      name: String((parsed.profile && parsed.profile.name) || init.profile.name).slice(0, 10) || 'そら',
+      farmName: String((parsed.profile && parsed.profile.farmName) || init.profile.farmName).slice(0, 12) || 'そよかぜ牧場',
+      appearance: Object.assign({}, init.profile.appearance, (parsed.profile && parsed.profile.appearance) || {})
+    };
+    merged.tutorial = Object.assign({}, init.tutorial, parsed.tutorial || {});
+    if (merged.day >= 2 || merged.seasonIndex > 0 || merged.year > 1) {
+      merged.tutorial.step3 = true;
+    }
+    if (!merged.tomorrowWeather || !D.WEATHERS[merged.tomorrowWeather]) merged.tomorrowWeather = rollWeatherId();
+    if (!merged.weather || !D.WEATHERS[merged.weather]) merged.weather = 'sunny';
+    if (typeof merged.dailyLuck !== 'number') merged.dailyLuck = 1;
+    if (typeof merged.mineMaxFloor !== 'number') merged.mineMaxFloor = 1;
+    if (!merged.dailyQuest) merged.dailyQuest = generateDailyQuest(merged);
+    if (!merged.dog) merged.dog = init.dog;
+    if (typeof merged.timeMinutes !== 'number' || Number.isNaN(merged.timeMinutes)) merged.timeMinutes = 360;
+    if (!Array.isArray(merged.herbs)) merged.herbs = [];
+    if (!Array.isArray(merged.animals)) merged.animals = [];
+    if (typeof merged.fullness !== 'number' || Number.isNaN(merged.fullness)) merged.fullness = MAX_FULLNESS;
+    if (typeof merged.stamina !== 'number' || Number.isNaN(merged.stamina)) merged.stamina = MAX_STAMINA;
+    if (typeof merged.gold !== 'number' || Number.isNaN(merged.gold)) merged.gold = 300;
+    if (typeof merged.feed !== 'number') merged.feed = 5;
+    if (merged.location !== 'house') merged.location = 'farm';
+    if (typeof merged.player.x !== 'number' || typeof merged.player.y !== 'number') {
+      merged.player = init.player;
+    }
+    if (merged.location === 'house') {
+      merged.player.x = Math.max(1.5 * TILE, Math.min((HOUSE_W - 1.5) * TILE, merged.player.x));
+      merged.player.y = Math.max(2.5 * TILE, Math.min((HOUSE_H - 1.2) * TILE, merged.player.y));
+    } else {
+      merged.player.x = Math.max(1.2 * TILE, Math.min((MAP_W - 1.5) * TILE, merged.player.x));
+      merged.player.y = Math.max(1.2 * TILE, Math.min((MAP_H - 1.5) * TILE, merged.player.y));
+    }
+    if (!['down', 'up', 'left', 'right'].includes(merged.player.dir)) merged.player.dir = 'down';
+    return merged;
+  }
+
+  function getSlotRaw(slotIdx) {
     try {
-      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY);
+      const key = SLOT_KEYS[slotIdx] || SAVE_KEY;
+      const raw = localStorage.getItem(key);
+      if (raw) return raw;
+      if (slotIdx === 0) return localStorage.getItem(OLD_SAVE_KEY);
+    } catch (e) {}
+    return null;
+  }
+
+  function readSlotSummary(slotIdx) {
+    const raw = getSlotRaw(slotIdx);
+    if (!raw) return null;
+    try {
+      const p = JSON.parse(raw);
+      if (!p || !p.plots || !p.player) return null;
+      const proj = p.projects || {};
+      const dev = (proj.bridge ? 25 : 0) + (proj.barn ? 25 : 0) + (proj.field ? 25 : 0) + (proj.plaza ? 25 : 0);
+      return {
+        slotIdx,
+        name: (p.profile && p.profile.name) || 'そら',
+        farmName: (p.profile && p.profile.farmName) || 'そよかぜ牧場',
+        appearance: (p.profile && p.profile.appearance) || { hair: 'chestnut', shirt: 'red', eye: 'blue', hat: 'straw' },
+        year: p.year || 1,
+        season: D.SEASONS[p.seasonIndex || 0] || 'はる',
+        day: p.day || 1,
+        gold: p.gold || 0,
+        dev
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setActiveSlot(slotIdx) {
+    activeSlot = Math.max(0, Math.min(SLOT_KEYS.length - 1, slotIdx));
+    try { localStorage.setItem(ACTIVE_SLOT_KEY, String(activeSlot)); } catch (e) {}
+  }
+
+  function loadState(slotIdx = activeSlot) {
+    setActiveSlot(slotIdx);
+    try {
+      const raw = getSlotRaw(activeSlot);
       if (!raw) {
+        state = createInitialState();
         rebuildMap(state.projects);
         spawnDailyHerbs();
-        return;
+        if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+        return false;
       }
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.plots && parsed.player) {
-        const init = createInitialState();
-        state = Object.assign(init, parsed);
-        state.wonderfuls = Object.assign(init.wonderfuls, parsed.wonderfuls || {});
-        state.projects = Object.assign(init.projects, parsed.projects || {});
-        state.seeds = Object.assign(init.seeds, parsed.seeds || {});
-        state.hearts = Object.assign(init.hearts, parsed.hearts || {});
-        state.stats = Object.assign(init.stats, parsed.stats || {});
-        state.discovered = Object.assign({}, parsed.discovered || {});
-        state.claimedAchievements = Object.assign({}, parsed.claimedAchievements || {});
-        state.sprinklers = Object.assign({}, parsed.sprinklers || {});
-        state.sprinklerBag = Object.assign(init.sprinklerBag, parsed.sprinklerBag || {});
-        state.machines = Object.assign(init.machines, parsed.machines || {});
-        state.machineJobs = Array.isArray(parsed.machineJobs) ? parsed.machineJobs : [];
-        state.bundles = Object.assign({}, parsed.bundles || {});
-        state.bundleCompleted = Object.assign({}, parsed.bundleCompleted || {});
-        if (!state.tomorrowWeather || !D.WEATHERS[state.tomorrowWeather]) state.tomorrowWeather = rollWeatherId();
-        if (typeof state.dailyLuck !== 'number') state.dailyLuck = 1;
-        if (typeof state.mineMaxFloor !== 'number') state.mineMaxFloor = 1;
-        if (!state.dailyQuest) state.dailyQuest = generateDailyQuest(state);
-        if (!state.dog) state.dog = init.dog;
-        if (typeof state.timeMinutes !== 'number') state.timeMinutes = 360;
-        if (!Array.isArray(state.herbs)) state.herbs = [];
-        if (!Array.isArray(state.animals)) state.animals = [];
-        if (typeof state.fullness !== 'number') state.fullness = MAX_FULLNESS;
-        if (typeof state.feed !== 'number') state.feed = 5;
-        if (state.location !== 'house') state.location = 'farm';
-        if (state.location === 'house') {
-          state.player.x = Math.max(1.5 * TILE, Math.min((HOUSE_W - 1.5) * TILE, state.player.x));
-          state.player.y = Math.max(2.5 * TILE, Math.min((HOUSE_H - 1.2) * TILE, state.player.y));
-        }
-      }
+      state = sanitizeState(parsed);
     } catch (e) {
-      console.warn('Load failed:', e);
+      console.warn('Load failed, falling back safely:', e);
+      state = createInitialState();
     }
     rebuildMap(state.projects);
     if (state.herbs.length === 0) spawnDailyHerbs();
+    if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+    return true;
   }
 
   function saveState() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      const key = SLOT_KEYS[activeSlot] || SAVE_KEY;
+      localStorage.setItem(key, JSON.stringify(state));
     } catch (e) {}
+  }
+
+  // セーブ引き継ぎコードのエンコード／デコード（UTF-8安全Base64）
+  function encodeSaveCode(st) {
+    const json = JSON.stringify(st);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return 'SOYOKAZE2:' + btoa(bin);
+  }
+
+  function decodeSaveCode(code) {
+    const trimmed = String(code || '').trim();
+    const payload = trimmed.startsWith('SOYOKAZE2:') ? trimmed.slice('SOYOKAZE2:'.length) : trimmed;
+    const bin = atob(payload);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object' || !parsed.plots || !parsed.player) {
+      throw new Error('invalid save schema');
+    }
+    return sanitizeState(parsed);
   }
 
   // --- Runtime State ---
@@ -421,9 +577,15 @@
   let modalOpen = false;
   let isSleeping = false;
   let isTransitioning = false;
+  let onTitleScreen = true;
   let currentShopTab = 'seeds';
   let currentBookTab = 'achievements';
   let currentCraftTab = 'craft';
+  let currentSettingsTab = 'general';
+  let charCreateMode = 'new';
+  let charCreateSlot = 0;
+  let charDraft = { name: 'そら', farmName: 'そよかぜ牧場', appearance: { hair: 'chestnut', shirt: 'red', eye: 'blue', hat: 'straw' } };
+  let pendingSwWorker = null;
   let clockAccum = 0;
   let dialogueTimer = null;
   let mineSession = null; // { floor, rocks: [{ type, broken, isLadder }], log }
@@ -1066,6 +1228,7 @@
         state.plots[`${t.tx},${t.ty}`].watered = true;
         spawnParticles(t.tx * TILE + 8, t.ty * TILE + 8, '#60a5fa', 7);
       });
+      if (state.tutorial) state.tutorial.step2 = true;
       SoundFX.water();
       updateHUD();
       saveState();
@@ -1092,6 +1255,7 @@
       if (state.sprinklers && state.sprinklers[`${tx},${ty}`]) { showToast('スプリンクラーの上にはまけないよ'); return; }
       state.seeds[seedId]--;
       plot.crop = { id: seedId, age: 0, sunPoints: 0, waterPoints: 0 };
+      if (state.tutorial) state.tutorial.step2 = true;
       SoundFX.seed();
       spawnParticles(wx, wy, '#86efac', 8);
       spawnFloatText(wx, wy - 6, `${def.name}の種`, '#bbf7d0');
@@ -1347,7 +1511,7 @@
       'seedPickerModal', 'devModal', 'shopModal', 'bagModal', 'villagerModal',
       'houseModal', 'craftModal', 'boardModal', 'shrineModal', 'mineModal',
       'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal',
-      'summaryModal', 'helpModal'
+      'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal'
     ].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
@@ -2693,6 +2857,441 @@
     });
   }
 
+  // --- 初回3ステップ初心者ガイド ---
+  function updateTutorialGuide() {
+    const elBanner = document.getElementById('tutorialBanner');
+    const elBadge = document.getElementById('tutorialStepBadge');
+    const elText = document.getElementById('tutorialText');
+    if (!elBanner || !state.tutorial) return;
+    if (onTitleScreen || state.tutorial.dismissed || state.tutorial.rewarded) {
+      elBanner.classList.add('hidden');
+      return;
+    }
+    if ((state.stats.harvests || 0) > 0 && (getPendingShipGold() > 0 || state.day >= 2 || (state.stats.totalEarned || 0) > 0)) {
+      state.tutorial.step1 = true;
+    }
+    if (state.day >= 2 || state.seasonIndex > 0 || state.year > 1) {
+      state.tutorial.step3 = true;
+    }
+    if (state.tutorial.step1 && state.tutorial.step2 && state.tutorial.step3) {
+      state.tutorial.rewarded = true;
+      state.gold += 100;
+      elBanner.classList.add('hidden');
+      SoundFX.fanfare();
+      pulseGold();
+      showToast('🎉 牧場ガイド完了！お祝い 100G を受け取ったよ！');
+      saveState();
+      elGold.textContent = state.gold.toLocaleString();
+      return;
+    }
+    elBanner.classList.remove('hidden');
+    if (!state.tutorial.step1) {
+      elBadge.textContent = '1/3';
+      elText.textContent = '🌾 育ったカブを収穫して、家の右の出荷箱に入れよう';
+    } else if (!state.tutorial.step2) {
+      elBadge.textContent = '2/3';
+      elText.textContent = '🌱 畑に種をまいて、じょうろで水やりしよう';
+    } else {
+      elBadge.textContent = '3/3';
+      elText.textContent = '🏠 自宅のドアから中に入り、ベッドで休もう';
+    }
+  }
+
+  // --- タイトル画面 ---
+  function openTitleScreen() {
+    closeAllModals();
+    onTitleScreen = true;
+    tapTarget = null;
+    endFishing();
+
+    const screen = document.getElementById('titleScreen');
+    const summaryEl = document.getElementById('titleSaveSummary');
+    const contBtn = document.getElementById('titleContinueBtn');
+    const previewImg = document.getElementById('titlePreviewImg');
+
+    // アクティブスロットが空なら他スロットを探す
+    let summary = readSlotSummary(activeSlot);
+    if (!summary) {
+      for (let i = 0; i < SLOT_KEYS.length; i++) {
+        const s = readSlotSummary(i);
+        if (s) {
+          setActiveSlot(i);
+          loadState(i);
+          summary = s;
+          break;
+        }
+      }
+    }
+
+    if (summary) {
+      if (previewImg && Sprites.playerPreviewUrl) previewImg.src = Sprites.playerPreviewUrl(summary.appearance);
+      summaryEl.innerHTML = `<strong>🏡 ${summary.farmName}（${summary.name}）</strong>スロット${summary.slotIdx + 1}：${summary.year}年目 ${summary.season} ${summary.day}日<br>🪙 ${summary.gold.toLocaleString()}G ・ 🏝️ 発展度 ${summary.dev}%`;
+      contBtn.classList.remove('hidden');
+    } else {
+      if (previewImg && Sprites.playerPreviewUrl) previewImg.src = Sprites.playerPreviewUrl(state.profile.appearance);
+      summaryEl.innerHTML = `<strong>🌿 ようこそ、そよかぜ島へ！</strong>あなただけの主人公と牧場を作って、<br>のんびり無人島ライフをはじめよう♪`;
+      contBtn.classList.add('hidden');
+    }
+    if (screen) screen.classList.remove('hidden');
+    updateTutorialGuide();
+  }
+
+  function enterGameFromTitle() {
+    onTitleScreen = false;
+    const screen = document.getElementById('titleScreen');
+    if (screen) screen.classList.add('hidden');
+    if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+    SoundFX.setSeason(state.seasonIndex);
+    updateHUD();
+    SoundFX.morning();
+  }
+
+  // --- キャラクター＆牧場メイクモーダル ---
+  function renderCharCreatorUI() {
+    const presets = Sprites.APPEARANCE_PRESETS;
+    const preview = document.getElementById('ccPreviewImg');
+    if (preview && Sprites.playerPreviewUrl) {
+      preview.src = Sprites.playerPreviewUrl(charDraft.appearance);
+    }
+
+    const renderSwatches = (containerId, list, key, colorProp) => {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = '';
+      list.forEach(item => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'color-swatch' + (charDraft.appearance[key] === item.id ? ' active' : '');
+        b.style.background = item[colorProp];
+        b.title = item.label;
+        b.setAttribute('aria-label', item.label);
+        b.addEventListener('click', () => {
+          SoundFX.click();
+          charDraft.appearance[key] = item.id;
+          renderCharCreatorUI();
+        });
+        el.appendChild(b);
+      });
+    };
+
+    renderSwatches('ccHairRow', presets.hair, 'hair', 'hair');
+    renderSwatches('ccShirtRow', presets.shirt, 'shirt', 'shirt');
+    renderSwatches('ccEyeRow', presets.eye, 'eye', 'eyeColor');
+
+    const hatRow = document.getElementById('ccHatRow');
+    if (hatRow) {
+      hatRow.innerHTML = '';
+      presets.hat.forEach(ht => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'hat-pill' + (charDraft.appearance.hat === ht.id ? ' active' : '');
+        b.textContent = ht.label;
+        b.addEventListener('click', () => {
+          SoundFX.click();
+          charDraft.appearance.hat = ht.id;
+          renderCharCreatorUI();
+        });
+        hatRow.appendChild(b);
+      });
+    }
+  }
+
+  function openCharCreateModal(mode = 'new', targetSlot = activeSlot) {
+    modalOpen = true;
+    charCreateMode = mode;
+    charCreateSlot = targetSlot;
+    const baseProfile = mode === 'edit' && state.profile
+      ? state.profile
+      : { name: 'そら', farmName: 'そよかぜ牧場', appearance: { hair: 'chestnut', shirt: 'red', eye: 'blue', hat: 'straw' } };
+    charDraft = {
+      name: baseProfile.name,
+      farmName: baseProfile.farmName,
+      appearance: Object.assign({}, baseProfile.appearance)
+    };
+    document.getElementById('ccModalTitle').textContent = mode === 'edit' ? '🎨 主人公の見た目変更' : `🌱 キャラクター作成（スロット${targetSlot + 1}）`;
+    document.getElementById('ccConfirmBtn').textContent = mode === 'edit' ? '✨ 見た目を保存する' : '🌱 この姿でスタート！';
+    document.getElementById('ccNameInput').value = charDraft.name;
+    document.getElementById('ccFarmInput').value = charDraft.farmName;
+    renderCharCreatorUI();
+    document.getElementById('charCreateModal').classList.remove('hidden');
+  }
+
+  // --- 牧場の記念撮影（HUDなしスナップショット保存＆シェア） ---
+  function takeFarmSnapshot() {
+    try {
+      const snap = document.createElement('canvas');
+      snap.width = canvas.width;
+      snap.height = canvas.height;
+      const sctx = snap.getContext('2d');
+      sctx.drawImage(canvas, 0, 0);
+      // 左下に可愛い木目ウォーターマーク帯
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const pad = Math.round(10 * dpr);
+      const barH = Math.round(28 * dpr);
+      const barW = Math.min(snap.width - pad * 2, Math.round(260 * dpr));
+      const bx = pad, by = snap.height - barH - pad;
+      sctx.fillStyle = 'rgba(58, 28, 12, 0.85)';
+      sctx.fillRect(bx, by, barW, barH);
+      sctx.strokeStyle = '#f5d28b';
+      sctx.lineWidth = Math.max(2, Math.round(2 * dpr));
+      sctx.strokeRect(bx, by, barW, barH);
+      sctx.fillStyle = '#fff8dc';
+      sctx.font = `bold ${Math.round(12 * dpr)}px sans-serif`;
+      sctx.textAlign = 'left';
+      sctx.textBaseline = 'middle';
+      const label = `🌿 ${state.profile.farmName} ・ ${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日`;
+      sctx.fillText(label, bx + Math.round(10 * dpr), by + barH / 2);
+
+      const fileName = `soyokaze-farm-y${state.year}d${state.day}.png`;
+      if (snap.toBlob) {
+        snap.toBlob(blob => {
+          if (!blob) return;
+          const file = typeof File !== 'undefined' ? new File([blob], fileName, { type: 'image/png' }) : null;
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: 'そよかぜ島', text: `${state.profile.farmName}の思い出！` }).catch(() => {});
+          } else {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+          }
+          showToast('📸 牧場の記念写真を保存したよ！');
+        }, 'image/png');
+      }
+    } catch (e) {
+      showToast('写真の保存に失敗しました');
+    }
+  }
+
+  // --- 設定・3スロットセーブ管理・引き継ぎモーダル ---
+  function openSettingsModal(tab = 'general') {
+    modalOpen = true;
+    currentSettingsTab = tab;
+    document.querySelectorAll('[data-settings-tab]').forEach(b => b.classList.toggle('active', b.dataset.settingsTab === tab));
+    renderSettingsContent();
+    document.getElementById('settingsModal').classList.remove('hidden');
+  }
+
+  function renderSettingsContent() {
+    const body = document.getElementById('settingsBody');
+    if (!body) return;
+    body.innerHTML = '';
+
+    if (currentSettingsTab === 'general') {
+      const bgmPct = Math.round(appSettings.bgmVolume * 100);
+      const sfxPct = Math.round(appSettings.sfxVolume * 100);
+      body.innerHTML = `
+        <div class="setting-card">
+          <div class="setting-row">
+            <span>🎵 BGM音量 (<span id="bgmValText">${bgmPct}%</span>)</span>
+            <input id="bgmVolSlider" class="setting-slider" type="range" min="0" max="100" step="5" value="${bgmPct}" />
+          </div>
+          <div class="setting-row">
+            <span>🔊 効果音音量 (<span id="sfxValText">${sfxPct}%</span>)</span>
+            <input id="sfxVolSlider" class="setting-slider" type="range" min="0" max="100" step="5" value="${sfxPct}" />
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-row">
+            <span>🕹️ 操作パッド位置</span>
+            <button id="toggleLeftyBtn" class="toggle-btn ${appSettings.leftyMode ? 'on' : ''}" type="button">${appSettings.leftyMode ? '左手モード' : '右手モード'}</button>
+          </div>
+          <div class="setting-row">
+            <span>👆 地面タップで移動</span>
+            <button id="toggleTapWalkBtn" class="toggle-btn ${appSettings.tapToWalk ? 'on' : ''}" type="button">${appSettings.tapToWalk ? 'ON' : 'OFF'}</button>
+          </div>
+        </div>
+        <div class="settings-btn-grid">
+          <button id="openEditLookBtn" class="mini-btn" type="button" style="padding:10px 6px;">🎨 見た目変更</button>
+          <button id="snapFarmBtn" class="mini-btn sell-btn" type="button" style="padding:10px 6px;">📸 記念撮影</button>
+          <button id="openHelpFromSettingsBtn" class="mini-btn" type="button" style="padding:10px 6px;">📖 あそびかた</button>
+          <button id="returnTitleBtn" class="mini-btn" type="button" style="padding:10px 6px;">🏠 タイトルへ</button>
+        </div>
+      `;
+      body.querySelector('#bgmVolSlider').addEventListener('input', e => {
+        appSettings.bgmVolume = Number(e.target.value) / 100;
+        body.querySelector('#bgmValText').textContent = `${e.target.value}%`;
+        applyAppSettings();
+        saveAppSettings();
+      });
+      body.querySelector('#sfxVolSlider').addEventListener('input', e => {
+        appSettings.sfxVolume = Number(e.target.value) / 100;
+        body.querySelector('#sfxValText').textContent = `${e.target.value}%`;
+        applyAppSettings();
+        saveAppSettings();
+        SoundFX.click();
+      });
+      body.querySelector('#toggleLeftyBtn').addEventListener('click', () => {
+        appSettings.leftyMode = !appSettings.leftyMode;
+        applyAppSettings();
+        saveAppSettings();
+        SoundFX.click();
+        renderSettingsContent();
+      });
+      body.querySelector('#toggleTapWalkBtn').addEventListener('click', () => {
+        appSettings.tapToWalk = !appSettings.tapToWalk;
+        saveAppSettings();
+        SoundFX.click();
+        renderSettingsContent();
+      });
+      body.querySelector('#openEditLookBtn').addEventListener('click', () => {
+        SoundFX.click();
+        closeAllModals();
+        openCharCreateModal('edit', activeSlot);
+      });
+      body.querySelector('#snapFarmBtn').addEventListener('click', () => {
+        SoundFX.click();
+        closeAllModals();
+        setTimeout(() => takeFarmSnapshot(), 80);
+      });
+      body.querySelector('#openHelpFromSettingsBtn').addEventListener('click', () => {
+        SoundFX.click();
+        closeAllModals();
+        modalOpen = true;
+        document.getElementById('helpModal').classList.remove('hidden');
+      });
+      body.querySelector('#returnTitleBtn').addEventListener('click', () => {
+        SoundFX.click();
+        saveState();
+        openTitleScreen();
+      });
+      return;
+    }
+
+    if (currentSettingsTab === 'save') {
+      // 3セーブスロット一覧
+      for (let i = 0; i < SLOT_KEYS.length; i++) {
+        const s = readSlotSummary(i);
+        const isCurrent = i === activeSlot;
+        const card = document.createElement('div');
+        card.className = 'slot-card' + (isCurrent ? ' active-slot' : '');
+        card.innerHTML = `
+          <div class="slot-meta">
+            <strong>スロット ${i + 1}${isCurrent ? '（選択中）' : ''}</strong>
+            ${s ? `🏡 ${s.farmName}（${s.name}）<br>${s.year}年目 ${s.season} ${s.day}日 ・ 🪙 ${s.gold.toLocaleString()}G` : '（あきスロット）'}
+          </div>
+          <div style="display:flex;gap:5px;">
+            ${s ? `<button class="mini-btn loadSlotBtn" type="button">${isCurrent && !onTitleScreen ? '保存' : 'あそぶ'}</button>` : ''}
+            <button class="mini-btn sell-btn newSlotBtn" type="button">新規</button>
+          </div>
+        `;
+        const loadBtn = card.querySelector('.loadSlotBtn');
+        if (loadBtn) {
+          loadBtn.addEventListener('click', () => {
+            SoundFX.click();
+            if (isCurrent && !onTitleScreen) {
+              saveState();
+              showToast(`💾 スロット${i + 1}にセーブしたよ！`);
+              renderSettingsContent();
+            } else {
+              loadState(i);
+              closeAllModals();
+              enterGameFromTitle();
+              showToast(`📂 スロット${i + 1}を読み込んだよ！`);
+            }
+          });
+        }
+        card.querySelector('.newSlotBtn').addEventListener('click', () => {
+          SoundFX.click();
+          if (s && !confirm(`スロット${i + 1}（${s.farmName}）を上書きして新しく始めますか？`)) return;
+          closeAllModals();
+          openCharCreateModal('new', i);
+        });
+        body.appendChild(card);
+      }
+
+      // セーブデータ引き継ぎ（エクスポート／インポート）
+      const backupCard = document.createElement('div');
+      backupCard.className = 'setting-card';
+      backupCard.innerHTML = `
+        <div class="cc-label">📤 機種変更・バックアップ用 引き継ぎコード</div>
+        <div style="font-size:11px;color:#6b4e35;line-height:1.4;">現在のスロット（スロット${activeSlot + 1}）のデータを文字コードで書き出したり、別の端末から復元できます。</div>
+        <button id="exportCodeBtn" class="mini-btn" type="button" style="padding:9px;">📋 引き継ぎコードをコピー＆表示</button>
+        <textarea id="backupCodeBox" class="backup-textarea" placeholder="ここに引き継ぎコード（SOYOKAZE2:...）が表示されます／復元時は貼り付けてください"></textarea>
+        <button id="importCodeBtn" class="mini-btn sell-btn" type="button" style="padding:9px;">📥 貼り付けたコードから復元</button>
+      `;
+      backupCard.querySelector('#exportCodeBtn').addEventListener('click', () => {
+        saveState();
+        const code = encodeSaveCode(state);
+        const box = backupCard.querySelector('#backupCodeBox');
+        box.value = code;
+        box.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => showToast('📋 引き継ぎコードをコピーしたよ！')).catch(() => showToast('📋 下の欄からコードをコピーしてね！'));
+        } else {
+          showToast('📋 下の欄からコードをコピーしてね！');
+        }
+        SoundFX.coin();
+      });
+      backupCard.querySelector('#importCodeBtn').addEventListener('click', () => {
+        const rawCode = backupCard.querySelector('#backupCodeBox').value;
+        if (!rawCode.trim()) {
+          SoundFX.error();
+          showToast('復元する引き継ぎコードを貼り付けてね');
+          return;
+        }
+        try {
+          const restored = decodeSaveCode(rawCode);
+          if (!confirm(`「${restored.profile.farmName}（${restored.year}年目 ${D.SEASONS[restored.seasonIndex]} ${restored.day}日）」をスロット${activeSlot + 1}へ復元しますか？`)) return;
+          state = restored;
+          rebuildMap(state.projects);
+          if (state.herbs.length === 0) spawnDailyHerbs();
+          if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+          saveState();
+          SoundFX.fanfare();
+          closeAllModals();
+          enterGameFromTitle();
+          showToast('📥 引き継ぎデータから復元したよ！');
+        } catch (err) {
+          SoundFX.error();
+          showToast('引き継ぎコードの形式が正しくありません');
+        }
+      });
+      body.appendChild(backupCard);
+
+      const danger = document.createElement('div');
+      danger.className = 'danger-zone';
+      danger.innerHTML = `<button id="settingsResetBtn" class="danger-btn" type="button">🗑️ スロット${activeSlot + 1}を初期化</button>`;
+      danger.querySelector('#settingsResetBtn').addEventListener('click', () => {
+        if (!confirm(`スロット${activeSlot + 1}のセーブデータを消去して最初から遊びますか？`)) return;
+        localStorage.removeItem(SLOT_KEYS[activeSlot]);
+        if (activeSlot === 0) localStorage.removeItem(OLD_SAVE_KEY);
+        state = createInitialState();
+        rebuildMap(state.projects);
+        spawnDailyHerbs();
+        if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+        updateHUD();
+        closeAllModals();
+        openTitleScreen();
+        showToast('データを初期化しました');
+      });
+      body.appendChild(danger);
+      return;
+    }
+
+    // ℹ️ 情報タブ（バージョン・プライバシー・操作説明）
+    body.innerHTML = `
+      <div class="setting-card">
+        <div class="setting-row"><span>🌿 ゲーム名</span><strong>そよかぜ島</strong></div>
+        <div class="setting-row"><span>🏷️ バージョン</span><strong>${APP_VERSION}</strong></div>
+        <div class="setting-row"><span>🏡 現在の牧場</span><strong>${state.profile.farmName}（${state.profile.name}）</strong></div>
+      </div>
+      <div class="setting-card" style="font-size:12px;line-height:1.55;color:#4a2b14;">
+        <strong>🔒 プライバシー＆オフライン動作</strong>
+        <p>・セーブデータや設定はお使いの端末内（localStorage）のみに保存され、外部サーバーへの送信・収集は一切行いません。</p>
+        <p>・ホーム画面に追加（PWA）することで、オフライン環境でもアプリのように快適に遊べます。</p>
+      </div>
+      <div class="setting-card" style="font-size:12px;line-height:1.55;color:#4a2b14;">
+        <strong>⌨️ PCキーボード操作</strong>
+        <p>・移動：WASD / 矢印キー<br>・アクション：Space / Enter / Z<br>・道具切替：1〜4キー / 閉じる：Esc</p>
+      </div>
+    `;
+  }
+
   // --- HUD Update ---
   function formatClock(mins) {
     const h = Math.floor(mins / 60) % 24;
@@ -2741,6 +3340,7 @@
       btn.classList.toggle('active', btn.dataset.tool === state.tool);
     });
     updateContextUI();
+    updateTutorialGuide();
   }
 
   // --- Controls ---
@@ -2766,8 +3366,9 @@
     document.getElementById('mapDockBtn').addEventListener('click', () => { SoundFX.click(); openMapModal(); });
     document.getElementById('bgmDockBtn').addEventListener('click', () => {
       const on = SoundFX.toggleBgm();
-      const btn = document.getElementById('bgmDockBtn');
-      btn.classList.toggle('off', !on);
+      appSettings.bgmVolume = on ? Math.max(0.5, appSettings.bgmVolume || 0.7) : 0;
+      applyAppSettings();
+      saveAppSettings();
       showToast(on ? '🎵 BGMオン' : '🎵 BGMオフ');
     });
     document.querySelectorAll('[data-book-tab]').forEach(btn => {
@@ -2793,6 +3394,79 @@
         document.querySelectorAll('[data-shop-tab]').forEach(b => b.classList.toggle('active', b === btn));
         renderShopContent();
       });
+    });
+    document.querySelectorAll('[data-settings-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        currentSettingsTab = btn.dataset.settingsTab;
+        document.querySelectorAll('[data-settings-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        renderSettingsContent();
+      });
+    });
+
+    // Title Screen & Character Creator Controls
+    document.getElementById('titleContinueBtn').addEventListener('click', () => {
+      SoundFX.click();
+      loadState(activeSlot);
+      enterGameFromTitle();
+    });
+    document.getElementById('titleNewBtn').addEventListener('click', () => {
+      SoundFX.click();
+      // 空きスロットがあればそこを優先提案、なければ現在のスロット
+      let target = activeSlot;
+      if (readSlotSummary(activeSlot)) {
+        const emptyIdx = SLOT_KEYS.findIndex((_, i) => !readSlotSummary(i));
+        if (emptyIdx !== -1) target = emptyIdx;
+      }
+      openCharCreateModal('new', target);
+    });
+    document.getElementById('titleSlotsBtn').addEventListener('click', () => {
+      SoundFX.click();
+      openSettingsModal('save');
+    });
+    document.getElementById('titleHelpBtn').addEventListener('click', () => {
+      SoundFX.click();
+      modalOpen = true;
+      document.getElementById('helpModal').classList.remove('hidden');
+    });
+    document.getElementById('ccConfirmBtn').addEventListener('click', () => {
+      const nameVal = (document.getElementById('ccNameInput').value || '').trim().slice(0, 10) || 'そら';
+      const farmVal = (document.getElementById('ccFarmInput').value || '').trim().slice(0, 12) || 'そよかぜ牧場';
+      SoundFX.click();
+      if (charCreateMode === 'new') {
+        setActiveSlot(charCreateSlot);
+        state = createInitialState();
+        state.profile = { name: nameVal, farmName: farmVal, appearance: Object.assign({}, charDraft.appearance) };
+        rebuildMap(state.projects);
+        spawnDailyHerbs();
+        if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+        saveState();
+        closeAllModals();
+        enterGameFromTitle();
+        showToast(`🌿 ${farmVal}へようこそ、${nameVal}！`);
+      } else {
+        state.profile = { name: nameVal, farmName: farmVal, appearance: Object.assign({}, charDraft.appearance) };
+        if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
+        saveState();
+        closeAllModals();
+        updateHUD();
+        showToast('✨ 主人公の見た目を更新したよ！');
+      }
+    });
+
+    // Beginner Guide dismiss & PWA Update apply
+    document.getElementById('dismissTutorialBtn').addEventListener('click', () => {
+      SoundFX.click();
+      if (state.tutorial) state.tutorial.dismissed = true;
+      saveState();
+      updateTutorialGuide();
+    });
+    document.getElementById('applyUpdateBtn').addEventListener('click', () => {
+      if (pendingSwWorker) {
+        pendingSwWorker.postMessage({ type: 'SKIP_WAITING' });
+      } else {
+        location.reload();
+      }
     });
 
     elActionBtn.addEventListener('pointerdown', e => {
@@ -2839,8 +3513,9 @@
 
     // Tap-to-walk / Tap-to-act
     canvas.addEventListener('pointerdown', e => {
-      if (modalOpen || isSleeping || isTransitioning) return;
+      if (modalOpen || isSleeping || isTransitioning || onTitleScreen) return;
       if (fishing) { handleFishingTap(); return; }
+      if (!appSettings.tapToWalk) return;
       const rect = canvas.getBoundingClientRect();
       const wx = (e.clientX - rect.left) / scale + camX;
       const wy = (e.clientY - rect.top) / scale + camY;
@@ -2869,6 +3544,7 @@
 
     window.addEventListener('keydown', e => {
       if (modalOpen) { if (e.key === 'Escape') closeAllModals(); return; }
+      if (onTitleScreen) return;
       keys[e.key.toLowerCase()] = true;
       if (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'z') { e.preventDefault(); performAction(); }
       else if (e.key === '1') { state.tool = 'hoe'; updateHUD(); }
@@ -2879,11 +3555,13 @@
     window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
     document.getElementById('muteBtn').addEventListener('click', () => {
-      document.getElementById('muteBtn').textContent = SoundFX.toggleMute() ? '🔇' : '🔊';
+      appSettings.muted = SoundFX.toggleMute();
+      applyAppSettings();
+      saveAppSettings();
     });
-    document.getElementById('helpBtn').addEventListener('click', () => {
-      SoundFX.click(); modalOpen = true;
-      document.getElementById('helpModal').classList.remove('hidden');
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      SoundFX.click();
+      openSettingsModal('general');
     });
     document.querySelectorAll('[data-close]').forEach(btn => {
       btn.addEventListener('click', () => { SoundFX.click(); closeAllModals(); });
@@ -2898,15 +3576,16 @@
       isSleeping = false;
     });
     document.getElementById('resetSaveBtn').addEventListener('click', () => {
-      if (confirm('セーブデータを消して最初から遊びますか？')) {
-        localStorage.removeItem(SAVE_KEY);
-        localStorage.removeItem(OLD_SAVE_KEY);
+      if (confirm(`スロット${activeSlot + 1}のセーブデータを消して最初から遊びますか？`)) {
+        localStorage.removeItem(SLOT_KEYS[activeSlot]);
+        if (activeSlot === 0) localStorage.removeItem(OLD_SAVE_KEY);
         state = createInitialState();
         rebuildMap(state.projects);
         spawnDailyHerbs();
-        saveState();
+        if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
         updateHUD();
         closeAllModals();
+        openTitleScreen();
         showToast('データを初期化しました！');
       }
     });
@@ -2943,7 +3622,7 @@
     }
 
     // In-game clock progression (+10 mins every 4.5s while playing)
-    if (!modalOpen && !isSleeping) {
+    if (!modalOpen && !isSleeping && !onTitleScreen) {
       clockAccum += dt;
       if (clockAccum >= 4.5) {
         clockAccum = 0;
@@ -3034,7 +3713,7 @@
       if (sm.life <= 0) chimneySmoke.splice(i, 1);
     }
 
-    if (modalOpen || isSleeping || isTransitioning || fishing) return;
+    if (modalOpen || isSleeping || isTransitioning || fishing || onTitleScreen) return;
 
     let vx = 0, vy = 0;
     if (keys['arrowup'] || keys['w']) vy -= 1;
@@ -3732,17 +4411,42 @@
   }
 
   // --- Boot ---
+  loadAppSettings();
   loadState();
   hydratePixelIcons();
   SoundFX.setSeason(state.seasonIndex);
   setupControls();
   handleResize();
   updateHUD();
+  openTitleScreen();
   window.addEventListener('resize', handleResize);
 
-  // Register PWA Service Worker for offline mobile play
+  // Register PWA Service Worker with live update notification banner
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const showUpdateBanner = (worker) => {
+      pendingSwWorker = worker;
+      const banner = document.getElementById('updateBanner');
+      if (banner) banner.classList.remove('hidden');
+    };
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      if (reg.waiting) showUpdateBanner(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateBanner(nw);
+          }
+        });
+      });
+    }).catch(() => {});
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!refreshing) {
+        refreshing = true;
+        location.reload();
+      }
+    });
   }
 
   let lastTime = performance.now();

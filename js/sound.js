@@ -3,6 +3,8 @@ window.SoundFX = (function () {
   let ctx = null;
   let muted = false;
   let bgmEnabled = true;
+  let bgmVolume = 0.7;
+  let sfxVolume = 0.85;
   let bgmTimer = null;
   let bgmStep = 0;
   let currentSeason = 0;
@@ -32,7 +34,10 @@ window.SoundFX = (function () {
     return ctx;
   }
 
-  function playTone(freq, duration, type = 'square', vol = 0.08, delay = 0, slideTo = null) {
+  function playTone(freq, duration, type = 'square', vol = 0.08, delay = 0, slideTo = null, isBgm = false) {
+    const scale = isBgm ? bgmVolume : sfxVolume;
+    const finalVol = vol * scale;
+    if (finalVol <= 0.0005) return;
     const c = ensureCtx();
     if (!c) return;
     const now = c.currentTime + delay;
@@ -41,8 +46,8 @@ window.SoundFX = (function () {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.setValueAtTime(finalVol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + duration);
     osc.connect(gain);
     gain.connect(c.destination);
     osc.start(now);
@@ -50,16 +55,16 @@ window.SoundFX = (function () {
   }
 
   function tickBGM() {
-    if (muted || !bgmEnabled) return;
+    if (muted || !bgmEnabled || bgmVolume <= 0.01) return;
     if (!ctx || ctx.state !== 'running') return;
     const notes = MELODIES[currentSeason % MELODIES.length];
     const freq = notes[bgmStep % notes.length];
     bgmStep++;
     if (freq > 0) {
-      playTone(freq, 0.34, 'triangle', 0.025, 0);
+      playTone(freq, 0.34, 'triangle', 0.032, 0, null, true);
       // Soft bass every 4 beats
       if ((bgmStep - 1) % 4 === 0) {
-        playTone(freq / 2, 0.5, 'sine', 0.022, 0);
+        playTone(freq / 2, 0.5, 'sine', 0.028, 0, null, true);
       }
     }
   }
@@ -82,13 +87,30 @@ window.SoundFX = (function () {
   return {
     isMuted() { return muted; },
     isBgmEnabled() { return bgmEnabled; },
+    getBgmVolume() { return bgmVolume; },
+    getSfxVolume() { return sfxVolume; },
+    setBgmVolume(v) {
+      bgmVolume = Math.max(0, Math.min(1, Number(v) || 0));
+      bgmEnabled = bgmVolume > 0;
+      if (bgmEnabled && !muted) { ensureCtx(); startBGM(); }
+    },
+    setSfxVolume(v) {
+      sfxVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    },
+    setMuted(m) {
+      muted = !!m;
+      if (!muted && bgmEnabled) { ensureCtx(); startBGM(); }
+      return muted;
+    },
     setSeason(s) { currentSeason = s || 0; },
     toggleMute() {
       muted = !muted;
+      if (!muted && bgmEnabled) { ensureCtx(); startBGM(); }
       return muted;
     },
     toggleBgm() {
       bgmEnabled = !bgmEnabled;
+      if (bgmEnabled && bgmVolume <= 0) bgmVolume = 0.7;
       if (bgmEnabled && !muted) { ensureCtx(); startBGM(); }
       return bgmEnabled;
     },
