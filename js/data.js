@@ -70,6 +70,10 @@ window.GameData = (function () {
     grilled_fish:    { id: 'grilled_fish',    name: 'こんがり焼き魚',   category: 'dish', sellPrice: 240, eatStamina: 60, eatFull: 65, emoji: '🐟', desc: '香ばしく焼いた島のごちそう' },
     relax_tea:       { id: 'relax_tea',       name: 'リラックスティー', category: 'dish', sellPrice: 150, eatStamina: 65, eatFull: 45, emoji: '🍵', desc: '野草をブレンドした癒やしの香り' },
     pumpkin_pudding: { id: 'pumpkin_pudding', name: 'かぼちゃプリン',   category: 'dish', sellPrice: 680, eatStamina: 100, eatFull: 100, emoji: '🍮', desc: '体力＆おなか全回復！究極スイーツ' },
+    // Tree Tapper Saps (C1)
+    oak_resin:     { id: 'oak_resin',     name: 'オーク樹脂',       category: 'sap',    sellPrice: 140, eatStamina: 0,  eatFull: 0,  emoji: '🍯', desc: '樹液タップで採取できる香り高い天然樹脂' },
+    maple_syrup:   { id: 'maple_syrup',   name: 'メープルシロップ', category: 'sap',    sellPrice: 220, eatStamina: 35, eatFull: 30, emoji: '🍁', desc: '甘い黄金色の樹液！料理や贈り物にも大人気' },
+    secret_nectar: { id: 'secret_nectar', name: '秘密の蜜',         category: 'sap',    sellPrice: 380, eatStamina: 55, eatFull: 45, emoji: '✨', desc: '秘密の森の古木からのみ採れる希少な樹液！' },
     // Special Marriage Item
     blue_feather:    { id: 'blue_feather',    name: '青い羽根',         category: 'special', sellPrice: 0, eatStamina: 0, eatFull: 0, emoji: '🪶', desc: '♥5の住人に渡すとプロポーズできる伝説の羽根！' }
   };
@@ -85,7 +89,7 @@ window.GameData = (function () {
     { id: 'pumpkin_pudding', ingredients: [{ id: 'pumpkin', qty: 1 }, { id: 'egg', qty: 1 }, { id: 'milk', qty: 1 }] }
   ];
 
-  // Crafting Recipes (Sprinklers, Artisan Machines & Automate Chest)
+  // Crafting Recipes (Sprinklers, Artisan Machines, Automate Chest & Tree Tapper)
   const CRAFTS = {
     sprinkler: {
       id: 'sprinkler',
@@ -104,6 +108,15 @@ window.GameData = (function () {
       gold: 200,
       ingredients: [{ id: 'silver_ore', qty: 2 }, { id: 'gold_ore', qty: 1 }],
       desc: '畑に置くと毎朝、周囲8マスを自動水やり！'
+    },
+    tapper: {
+      id: 'tapper',
+      name: '樹液タップ',
+      kind: 'tapper',
+      emoji: '🍁',
+      gold: 100,
+      ingredients: [{ id: 'copper_ore', qty: 2 }],
+      desc: '島の木に取り付けると2日ごとにメープルシロップ等を自動採取！秘密の森の木なら希少な蜜！'
     },
     mayo: {
       id: 'mayo',
@@ -548,15 +561,30 @@ window.GameData = (function () {
     return pool[(state.day + hearts + Math.floor(mins / 180)) % pool.length];
   }
 
+  // C1: 博物館寄贈カタログ＆展示数マイルストーン報酬
+  const MUSEUM_ITEMS = [
+    'copper_ore', 'silver_ore', 'gold_ore', 'diamond',
+    'funa', 'tai', 'maguro',
+    'blue_herb', 'red_herb', 'heart_herb', 'forest_berry', 'truffle',
+    'maple_syrup', 'secret_nectar'
+  ];
+  const MUSEUM_REWARDS = [
+    { count: 3,  label: '寄贈3種達成！',   rewardGold: 300,  rewardItem: null,        rewardQty: 0, desc: 'お祝い金 300G' },
+    { count: 6,  label: '寄贈6種達成！',   rewardGold: 600,  rewardItem: 'sprinkler', rewardQty: 1, desc: '600G ＋ スプリンクラー×1' },
+    { count: 10, label: '寄贈10種達成！',  rewardGold: 1200, rewardItem: 'diamond',   rewardQty: 1, desc: '1,200G ＋ ダイヤ×1' },
+    { count: 14, label: '博物館コンプ！！', rewardGold: 2500, rewardItem: 'star_wine', rewardQty: 2, desc: '2,500G ＋ 島の果実酒×2' }
+  ];
+
   function getItemDef(id) {
     return CROPS[id] || ITEMS[id] || null;
   }
 
-  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false, professions = null) {
+  function getItemValue(id, quality = 1, isShippingBin = false, hasYellowWonderful = false, professions = null, isShiny = false) {
     const def = getItemDef(id);
     if (!def) return 10;
     const mult = (QUALITIES[quality] || QUALITIES[1]).mult;
     let val = Math.round(def.sellPrice * mult);
+    if (isShiny) val = Math.round(val * 2.0);
     if (hasYellowWonderful) val = Math.round(val * 1.15);
     if (professions) {
       if (CROPS[id] && professions.farming === 'tiller') val = Math.round(val * 1.10);
@@ -590,6 +618,8 @@ window.GameData = (function () {
     RECIPES,
     ACHIEVEMENTS,
     HOME_DECOR,
+    MUSEUM_ITEMS,
+    MUSEUM_REWARDS,
     BLUE_FEATHER_PRICE,
     FERTILIZER_PRICE: 30,
     FEED_PRICE: 15,
