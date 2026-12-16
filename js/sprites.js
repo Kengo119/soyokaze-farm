@@ -601,10 +601,58 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 96x104 Stardew Valley Signature Farmhouse! ---
-  function createHouse() {
+  // --- 96x104 Stardew Valley Signature Farmhouse (Customizable Roof!) ---
+  function createHouse(roofId = 'terracotta') {
     const c = makeCanvas(96, 104);
     const ctx = c.getContext('2d');
+
+    const ROOF_PALETTES = {
+      terracotta: {
+        outline: '#3b1810', ridgeHi: '#f5b084', canopy: '#b5492b',
+        tones: [
+          { base: '#cf613e', hi: '#eb8760', shadow: '#943a22', seam: '#752a17', spark: '#f5a57d' },
+          { base: '#c25434', hi: '#de7852', shadow: '#87331d', seam: '#6b2413', spark: '#eb946e' },
+          { base: '#b5492b', hi: '#d16a45', shadow: '#7a2b17', seam: '#611f10' },
+          { base: '#a63f24', hi: '#c25d3b', shadow: '#6e2412', seam: '#541a0d' },
+          { base: '#96361d', hi: '#b35132', shadow: '#611e0e', seam: '#4a1509' },
+          { base: '#872e18', hi: '#a3462a', shadow: '#52180b', seam: '#3d1107' }
+        ]
+      },
+      forest: {
+        outline: '#16301b', ridgeHi: '#9ee0a0', canopy: '#346e3c',
+        tones: [
+          { base: '#4c9455', hi: '#74bd7c', shadow: '#2f6636', seam: '#214a26', spark: '#96db9c' },
+          { base: '#43874b', hi: '#68b070', shadow: '#295c30', seam: '#1d4222', spark: '#86cf8c' },
+          { base: '#3b7a44', hi: '#5ea366', shadow: '#24522a', seam: '#193a1e' },
+          { base: '#346e3c', hi: '#54965c', shadow: '#1f4725', seam: '#15331a' },
+          { base: '#2c6134', hi: '#4b8a52', shadow: '#1a3d1f', seam: '#122b16' },
+          { base: '#25542c', hi: '#427d49', shadow: '#153319', seam: '#0e2411' }
+        ]
+      },
+      ocean: {
+        outline: '#152740', ridgeHi: '#9cd6f7', canopy: '#2d6299',
+        tones: [
+          { base: '#4786c4', hi: '#70ade6', shadow: '#2b5d8f', seam: '#1f446b', spark: '#99ccf5' },
+          { base: '#3f7ab5', hi: '#66a1db', shadow: '#265482', seam: '#1b3d61', spark: '#8cc2f0' },
+          { base: '#356ea8', hi: '#5a94cf', shadow: '#204a75', seam: '#173657' },
+          { base: '#2e6299', hi: '#5188c2', shadow: '#1c4269', seam: '#142f4d' },
+          { base: '#27568a', hi: '#477cb5', shadow: '#18395c', seam: '#102942' },
+          { base: '#214b7a', hi: '#3e70a6', shadow: '#143150', seam: '#0d2238' }
+        ]
+      },
+      lavender: {
+        outline: '#2b1840', ridgeHi: '#dec2f7', canopy: '#6e4991',
+        tones: [
+          { base: '#8c65b3', hi: '#b18cd6', shadow: '#614182', seam: '#492e63', spark: '#cdaef0' },
+          { base: '#815ba8', hi: '#a681cc', shadow: '#583a78', seam: '#412859', spark: '#c2a2e8' },
+          { base: '#75509c', hi: '#9a75c2', shadow: '#4f336e', seam: '#3a2252' },
+          { base: '#6a468f', hi: '#8e69b5', shadow: '#472d63', seam: '#331d47' },
+          { base: '#5e3c82', hi: '#825ea8', shadow: '#3e2659', seam: '#2c1840' },
+          { base: '#533475', hi: '#76539c', shadow: '#36204f', seam: '#251436' }
+        ]
+      }
+    };
+    const rp = ROOF_PALETTES[roofId] || ROOF_PALETTES.terracotta;
 
     // Soft broad foundation shadow
     pixelEllipse(ctx, 48, 97, 43, 6, 'rgba(18, 24, 12, 0.28)');
@@ -636,7 +684,7 @@ window.Sprites = (function () {
     px(ctx, 65, 3, 16, 3, '#b5aea6');
     px(ctx, 65, 3, 16, 1, '#dbd5ce');
 
-    // Warm Terracotta Shingled Roof (layered rows + gable overhang)
+    // Layered Shingled Roof (themed)
     const roofSpec = [
       [25, 4,  46, 7],
       [18, 10, 60, 8],
@@ -645,19 +693,11 @@ window.Sprites = (function () {
       [3,  31, 90, 8],
       [1,  38, 94, 8]
     ];
-    roofSpec.forEach(([x, y, w, h]) => px(ctx, x - 1, y - 1, w + 2, h + 2, '#3b1810'));
-    const roofTones = [
-      { base: '#cf613e', hi: '#eb8760', shadow: '#943a22', seam: '#752a17', spark: '#f5a57d' },
-      { base: '#c25434', hi: '#de7852', shadow: '#87331d', seam: '#6b2413', spark: '#eb946e' },
-      { base: '#b5492b', hi: '#d16a45', shadow: '#7a2b17', seam: '#611f10' },
-      { base: '#a63f24', hi: '#c25d3b', shadow: '#6e2412', seam: '#541a0d' },
-      { base: '#96361d', hi: '#b35132', shadow: '#611e0e', seam: '#4a1509' },
-      { base: '#872e18', hi: '#a3462a', shadow: '#52180b', seam: '#3d1107' }
-    ];
-    roofSpec.forEach(([x, y, w, h], idx) => drawShingleRow(ctx, x, y, w, h, roofTones[idx], idx));
+    roofSpec.forEach(([x, y, w, h]) => px(ctx, x - 1, y - 1, w + 2, h + 2, rp.outline));
+    roofSpec.forEach(([x, y, w, h], idx) => drawShingleRow(ctx, x, y, w, h, rp.tones[idx], idx));
     // Roof ridge beam & eave trim
-    px(ctx, 24, 3, 48, 3, '#3b1810');
-    px(ctx, 25, 4, 46, 1, '#f5b084');
+    px(ctx, 24, 3, 48, 3, rp.outline);
+    px(ctx, 25, 4, 46, 1, rp.ridgeHi);
     px(ctx, 2, 44, 92, 4, '#4a2612');
     px(ctx, 4, 45, 88, 2, '#a36535');
 
@@ -672,7 +712,7 @@ window.Sprites = (function () {
     px(ctx, 52, 74, 2, 2, '#f7cf54');
     // Small door canopy & porch steps
     px(ctx, 35, 56, 26, 4, '#3b2110');
-    px(ctx, 36, 57, 24, 2, '#b5492b');
+    px(ctx, 36, 57, 24, 2, rp.canopy);
     px(ctx, 34, 88, 28, 10, '#3b2110');
     px(ctx, 36, 89, 24, 3, '#d99e60'); px(ctx, 36, 89, 24, 1, '#f2c88f');
     px(ctx, 36, 93, 24, 3, '#bd8348'); px(ctx, 36, 93, 24, 1, '#dba469');
@@ -2037,77 +2077,100 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- わが家（室内）用 2x HD ドット絵スプライト ---
-  function createHouseFloor() {
+  // --- わが家（室内）用 2x HD ドット絵スプライト（模様替え対応！） ---
+  function createHouseFloor(floorId = 'oak') {
     const c = makeCanvas(32, 32);
     const ctx = c.getContext('2d');
-    px(ctx, 0, 0, 32, 32, '#c89158');
+    if (floorId === 'stone') {
+      px(ctx, 0, 0, 32, 32, '#b8b2a6');
+      for (let y = 0; y < 32; y += 16) {
+        const off = (y / 16) % 2 === 0 ? 0 : 8;
+        for (let x = -8; x < 32; x += 16) {
+          px(ctx, x + off, y, 16, 16, '#878177');
+          px(ctx, x + off + 1, y + 1, 14, 14, '#c4beb2');
+          px(ctx, x + off + 1, y + 1, 14, 2, '#ded9ce');
+        }
+      }
+      return c;
+    }
+    const fp = {
+      oak:    { base: '#c89158', hi: '#e0ab70', seam: '#996535', grain: '#b57b44', nail: '#7a4d24' },
+      walnut: { base: '#855736', hi: '#9e6c47', seam: '#59361e', grain: '#6e4527', nail: '#3d2210' },
+      birch:  { base: '#e3c496', hi: '#f5dcb5', seam: '#ba9765', grain: '#d4b17f', nail: '#8f6c3e' }
+    }[floorId] || { base: '#c89158', hi: '#e0ab70', seam: '#996535', grain: '#b57b44', nail: '#7a4d24' };
+    px(ctx, 0, 0, 32, 32, fp.base);
     for (let y = 0; y < 32; y += 8) {
-      px(ctx, 0, y, 32, 1, '#e0ab70');
-      px(ctx, 0, y + 7, 32, 1, '#996535');
+      px(ctx, 0, y, 32, 1, fp.hi);
+      px(ctx, 0, y + 7, 32, 1, fp.seam);
       const seamX = ((y / 8) % 2 === 0) ? 14 : 26;
-      px(ctx, seamX, y, 1, 8, '#996535');
-      px(ctx, seamX + 1, y + 1, 1, 6, '#db9f63');
-      // さりげない木目と釘
-      px(ctx, (seamX + 6) % 28, y + 3, 5, 1, '#b57b44');
-      px(ctx, seamX - 2, y + 2, 1, 1, '#7a4d24');
-      px(ctx, seamX - 2, y + 5, 1, 1, '#7a4d24');
+      px(ctx, seamX, y, 1, 8, fp.seam);
+      px(ctx, seamX + 1, y + 1, 1, 6, fp.hi);
+      px(ctx, (seamX + 6) % 28, y + 3, 5, 1, fp.grain);
+      px(ctx, seamX - 2, y + 2, 1, 1, fp.nail);
+      px(ctx, seamX - 2, y + 5, 1, 1, fp.nail);
     }
     return c;
   }
 
-  function createHouseRug() {
+  function createHouseRug(rugId = 'terracotta') {
     const c = makeCanvas(128, 128);
     const ctx = c.getContext('2d');
-    // 左右のフリンジ（房飾り）
+    const rp = {
+      terracotta: { edge: '#6e3422', main: '#c75a38', cream: '#f5e1b8', deep: '#b84a2d', mid: '#d97848', dith: '#c96738', center: '#e89d58', centerD: '#d98542' },
+      forest:     { edge: '#1f4a28', main: '#3f8a4c', cream: '#eef5d8', deep: '#2f6e3b', mid: '#58a662', dith: '#489452', center: '#82c778', centerD: '#6cb362' },
+      ocean:      { edge: '#1c3e5e', main: '#3b7fb5', cream: '#e8f4fc', deep: '#2b6494', mid: '#589cd1', dith: '#498bc2', center: '#7fc0eb', centerD: '#68add9' },
+      rose:       { edge: '#69243d', main: '#c9577c', cream: '#fce8ef', deep: '#a83d61', mid: '#de789a', dith: '#cf6789', center: '#f2a2bc', centerD: '#e38ca8' }
+    }[rugId] || { edge: '#6e3422', main: '#c75a38', cream: '#f5e1b8', deep: '#b84a2d', mid: '#d97848', dith: '#c96738', center: '#e89d58', centerD: '#d98542' };
+
     for (let y = 6; y < 122; y += 6) {
       px(ctx, 1, y, 5, 3, '#f5e2ba');
       px(ctx, 1, y + 2, 5, 1, '#c9ab78');
       px(ctx, 122, y, 5, 3, '#f5e2ba');
       px(ctx, 122, y + 2, 5, 1, '#c9ab78');
     }
-    // 外枠・二重ステッチ・温かいテラコッタ織地
-    px(ctx, 6, 4, 116, 120, '#6e3422');
-    px(ctx, 8, 6, 112, 116, '#c75a38');
-    px(ctx, 12, 10, 104, 108, '#f5e1b8');
-    px(ctx, 16, 14, 96, 100, '#b84a2d');
-    px(ctx, 20, 18, 88, 92, '#d97848');
-    ditherRect(ctx, 20, 18, 88, 92, '#c96738', 4, 0);
-    // 四隅の可愛い織り模様
+    px(ctx, 6, 4, 116, 120, rp.edge);
+    px(ctx, 8, 6, 112, 116, rp.main);
+    px(ctx, 12, 10, 104, 108, rp.cream);
+    px(ctx, 16, 14, 96, 100, rp.deep);
+    px(ctx, 20, 18, 88, 92, rp.mid);
+    ditherRect(ctx, 20, 18, 88, 92, rp.dith, 4, 0);
     [[24, 22], [92, 22], [24, 94], [92, 94]].forEach(([cx, cy]) => {
-      px(ctx, cx, cy, 12, 12, '#f5e1b8');
-      px(ctx, cx + 3, cy + 3, 6, 6, '#b84a2d');
+      px(ctx, cx, cy, 12, 12, rp.cream);
+      px(ctx, cx + 3, cy + 3, 6, 6, rp.deep);
     });
-    // 中央の温かみあるダイヤ織り模様
-    px(ctx, 42, 42, 44, 44, '#f5e1b8');
-    px(ctx, 46, 46, 36, 36, '#e89d58');
-    ditherRect(ctx, 46, 46, 36, 36, '#d98542', 3, 1);
-    px(ctx, 56, 56, 16, 16, '#f7e9c8');
-    px(ctx, 61, 61, 6, 6, '#c75a38');
+    px(ctx, 42, 42, 44, 44, rp.cream);
+    px(ctx, 46, 46, 36, 36, rp.center);
+    ditherRect(ctx, 46, 46, 36, 36, rp.centerD, 3, 1);
+    px(ctx, 56, 56, 16, 16, rp.cream);
+    px(ctx, 61, 61, 6, 6, rp.main);
     return c;
   }
 
-  function createHouseWall(lower = false) {
+  function createHouseWall(lower = false, wallId = 'cream') {
     const c = makeCanvas(32, 32);
     const ctx = c.getContext('2d');
+    const wp = {
+      cream:  { base: '#f5e3be', trim: '#e3ca98', dith: '#edd6a8', wainscot: '#a86e3b', wainHi: '#c4874d', wainSeam: '#7d4c24' },
+      sky:    { base: '#d9effc', trim: '#badcf2', dith: '#cae6f7', wainscot: '#8fa9bf', wainHi: '#abc4d9', wainSeam: '#688299' },
+      sakura: { base: '#fce6ee', trim: '#f0cbd8', dith: '#f7d7e2', wainscot: '#bd8a98', wainHi: '#d6a3b1', wainSeam: '#946270' },
+      mint:   { base: '#dff5e6', trim: '#bfe3cb', dith: '#cfedd9', wainscot: '#7fa88b', wainHi: '#9cc4a7', wainSeam: '#5a8266' }
+    }[wallId] || { base: '#f5e3be', trim: '#e3ca98', dith: '#edd6a8', wainscot: '#a86e3b', wainHi: '#c4874d', wainSeam: '#7d4c24' };
+
     if (!lower) {
-      // 上部：クリーム漆喰壁＋天井の木の梁
-      px(ctx, 0, 0, 32, 32, '#f5e3be');
+      px(ctx, 0, 0, 32, 32, wp.base);
       px(ctx, 0, 0, 32, 6, '#6e4022');
       px(ctx, 0, 5, 32, 2, '#4a2812');
       px(ctx, 0, 1, 32, 2, '#8f5732');
-      // 柱のアクセント
-      px(ctx, 0, 6, 2, 26, '#e3ca98');
-      px(ctx, 30, 6, 2, 26, '#e3ca98');
-      ditherRect(ctx, 2, 8, 28, 24, '#edd6a8', 4, 1);
+      px(ctx, 0, 6, 2, 26, wp.trim);
+      px(ctx, 30, 6, 2, 26, wp.trim);
+      ditherRect(ctx, 2, 8, 28, 24, wp.dith, 4, 1);
     } else {
-      // 下部：木の腰板パネル＋巾木
-      px(ctx, 0, 0, 32, 32, '#a86e3b');
+      px(ctx, 0, 0, 32, 32, wp.wainscot);
       px(ctx, 0, 0, 32, 3, '#6e4022');
-      px(ctx, 0, 3, 32, 2, '#d4995d');
+      px(ctx, 0, 3, 32, 2, wp.wainHi);
       for (let x = 0; x < 32; x += 8) {
-        px(ctx, x, 5, 1, 23, '#7d4c24');
-        px(ctx, x + 1, 5, 1, 23, '#c4874d');
+        px(ctx, x, 5, 1, 23, wp.wainSeam);
+        px(ctx, x + 1, 5, 1, 23, wp.wainHi);
       }
       px(ctx, 0, 28, 32, 4, '#593319');
       px(ctx, 0, 28, 32, 1, '#8a542d');
@@ -2542,6 +2605,19 @@ window.Sprites = (function () {
     },
     playerPreviewUrl(appearance) {
       return createPerson(resolvePlayerStyle(appearance), 'down', 0).toDataURL();
+    },
+    applyHomeDecor(decor) {
+      const d = decor || {};
+      lib.house = createHouse(d.roof || 'terracotta');
+      lib.houseInterior.floor = createHouseFloor(d.floor || 'oak');
+      lib.houseInterior.rug = createHouseRug(d.rug || 'terracotta');
+      lib.houseInterior.wallTop = createHouseWall(false, d.wall || 'cream');
+      lib.houseInterior.wallBot = createHouseWall(true, d.wall || 'cream');
+    },
+    portraitCanvas(id) {
+      if (!lib._portraitCache) lib._portraitCache = {};
+      if (!lib._portraitCache[id]) lib._portraitCache[id] = createPortrait(id);
+      return lib._portraitCache[id];
     }
   };
 
