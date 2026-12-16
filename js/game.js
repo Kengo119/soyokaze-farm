@@ -44,7 +44,7 @@
   const staticMap = [];
   const grassVariants = [];
 
-  function rebuildMap(projects) {
+  function rebuildMap(projects, autoChestUnlocked = false) {
     for (let y = 0; y < MAP_H; y++) {
       staticMap[y] = [];
       grassVariants[y] = [];
@@ -78,14 +78,16 @@
       staticMap[y][x] = 'tree';
     });
 
-    // House (x = 2..4, y = 1..3, door at 3,3)
+    // House (x = 2..4, y = 1..3, door at 3,3) + Mailbox (1,3) + Shipping Bin (5,3) + Auto-Chest (6,3)
     for (let y = 1; y <= 3; y++) {
       for (let x = 2; x <= 4; x++) staticMap[y][x] = 'house';
     }
     staticMap[3][3] = 'door';
-
-    // Shipping Bin
+    staticMap[3][1] = 'mailbox';
     staticMap[3][5] = 'bin';
+    if (autoChestUnlocked) {
+      staticMap[3][6] = 'auto_chest';
+    }
 
     // Shop Stall (x = 9..10, y = 2)
     staticMap[2][9] = 'shop';
@@ -119,9 +121,33 @@
       if (staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
     });
 
-    // East Island Mine Cave (x = 19..20, y = 2..3)
+    // East Island Mine Cave (x = 19..20, y = 2..3) & Hot Spring (x = 17..18, y = 2..3)
     for (let y = 2; y <= 3; y++) {
       for (let x = 19; x <= 20; x++) staticMap[y][x] = 'mine';
+    }
+    if (projects.hotspring) {
+      for (let y = 2; y <= 3; y++) {
+        for (let x = 17; x <= 18; x++) staticMap[y][x] = 'hotspring';
+      }
+    }
+
+    // Secret Woods Entrance (x = 17..21, y = 12): blocked by big logs until secret_woods project
+    if (!projects.secret_woods) {
+      for (let x = 17; x <= 21; x++) {
+        staticMap[12][x] = 'big_log';
+      }
+    } else {
+      staticMap[12][17] = 'tree';
+      staticMap[12][21] = 'tree';
+    }
+
+    // Integrated Minecarts Stations (4 stops across the island)
+    if (projects.minecart && D.MINECART_STOPS) {
+      D.MINECART_STOPS.forEach(st => {
+        if (!st.requires || projects[st.requires]) {
+          staticMap[st.ty][st.tx] = 'minecart';
+        }
+      });
     }
 
     // Unexpanded field boulders (cleared when projects.field is true)
@@ -143,8 +169,11 @@
       [3, 4], [4, 4], [5, 4], [9, 4], [10, 4], [11, 4],
       [12, 6], [13, 6], [14, 6], [15, 8], [15, 9],
       [17, 8], [17, 9], [18, 8], [19, 8], [20, 8], [20, 9],
-      [19, 4], [19, 5], [19, 7]
+      [19, 4], [19, 5], [19, 7], [19, 10], [19, 11]
     ];
+    if (projects.secret_woods) {
+      paths.push([19, 12], [19, 13], [19, 14]);
+    }
     paths.forEach(([x, y]) => {
       if (staticMap[y][x] === 'grass') staticMap[y][x] = 'path';
     });
@@ -256,7 +285,7 @@
       fertilizer: 3,
       feed: 5,
       wonderfuls: { red: false, blue: false, green: false, yellow: false },
-      projects: { bridge: false, barn: false, field: false, plaza: false },
+      projects: { bridge: false, barn: false, field: false, plaza: false, secret_woods: false, hotspring: false, minecart: false },
       seeds: { turnip: 5, potato: 2, strawberry: 0, tomato: 0, corn: 0, melon: 0, pumpkin: 0, yam: 0, winterherb: 0 },
       bag: {},
       shippedToday: {},
@@ -278,7 +307,26 @@
       plots,
       herbs: [], // [{ tx, ty, id }]
       animals: [], // [{ uid, type, x, y, hearts, petted, fed, hasProduct }]
-      hearts: { goran: 0, chen: 0, mirabelle: 0, lily: 0 },
+      hearts: { goran: 0, chen: 0, mirabelle: 0, lily: 0, lilia: 0, ren: 0 },
+      heartEventsSeen: {},
+      skills: { farming: 0, mining: 0, foraging: 0, fishing: 0, ranching: 0 },
+      professions: { farming: null, mining: null, foraging: null, fishing: null, ranching: null },
+      autoChest: { unlocked: false, enabled: true, input: {}, output: {} },
+      mailbox: [
+        {
+          id: 'welcome_day1',
+          from: 'ゴラン＆チェン',
+          title: 'そよかぜ島へようこそ！',
+          body: '移住ありがとう！ポストからは届いた手紙を受け取ったり、遠くの住人にプレゼントを郵送できるぞ。応援に少しばかりお祝い金を入れておいたから使ってくれ！',
+          rewardGold: 50,
+          rewardItem: null,
+          rewardQty: 0,
+          read: false,
+          claimed: false
+        }
+      ],
+      mailSentToday: 0,
+      hotSpringUsedToday: false,
       talkedToday: {},
       giftedToday: {},
       festivalDoneSeason: -1,
@@ -392,21 +440,125 @@
 
   function getDevPercent() {
     const p = state.projects;
+    const keys = Object.keys(D.PROJECTS);
     let cnt = 0;
-    if (p.bridge) cnt++;
-    if (p.barn) cnt++;
-    if (p.field) cnt++;
-    if (p.plaza) cnt++;
-    return cnt * 25;
+    keys.forEach(k => { if (p[k]) cnt++; });
+    return Math.round((cnt / keys.length) * 100);
   }
 
   function getActiveVillagers() {
     return Object.values(D.VILLAGERS).filter(v => !v.unlockedBy || state.projects[v.unlockedBy]);
   }
 
+  // --- Phase 2 Helpers: 5 Skills, Birthdays, Mail, Automate ---
+  function getSkillLevel(skillId) {
+    const xp = (state.skills && state.skills[skillId]) || 0;
+    const th = D.SKILL_XP_THRESHOLDS || [0, 40, 110, 220, 380];
+    let lv = 1;
+    for (let i = 1; i < th.length; i++) {
+      if (xp >= th[i]) lv = i + 1;
+    }
+    return lv;
+  }
+
+  function addSkillXp(skillId, amount) {
+    if (!state.skills || !D.SKILLS[skillId] || amount <= 0) return;
+    const prevLv = getSkillLevel(skillId);
+    state.skills[skillId] = (state.skills[skillId] || 0) + amount;
+    const nextLv = getSkillLevel(skillId);
+    if (nextLv > prevLv) {
+      const sk = D.SKILLS[skillId];
+      SoundFX.fanfare();
+      if (nextLv === 3 && !(state.professions && state.professions[skillId])) {
+        showToast(`⭐ ${sk.emoji}${sk.name}スキル Lv.3！島民ノートで専門職業を選べるよ！`);
+      } else {
+        showToast(`⭐ ${sk.emoji}${sk.name}スキルが Lv.${nextLv} にアップ！`);
+      }
+    }
+  }
+
+  function hasUnchosenProfession() {
+    if (!state.skills || !D.SKILLS) return false;
+    return Object.keys(D.SKILLS).some(id => getSkillLevel(id) >= 3 && !(state.professions && state.professions[id]));
+  }
+
+  function getTodayBirthdayVillager() {
+    return getActiveVillagers().find(v => v.birthday && v.birthday.season === state.seasonIndex && v.birthday.day === state.day) || null;
+  }
+
+  function hasUnreadMail() {
+    return (state.mailbox || []).some(m => !m.read || ((m.rewardGold > 0 || m.rewardItem) && !m.claimed));
+  }
+
+  function pushMail(letter) {
+    if (!state.mailbox) state.mailbox = [];
+    if (letter.id && state.mailbox.some(m => m.id === letter.id)) return;
+    state.mailbox.unshift(Object.assign({
+      id: `mail_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      from: 'そよかぜ島役場',
+      title: 'おしらせ',
+      body: '',
+      rewardGold: 0,
+      rewardItem: null,
+      rewardQty: 0,
+      read: false,
+      claimed: false
+    }, letter));
+    if (state.mailbox.length > 20) state.mailbox.length = 20;
+  }
+
+  function getAutoChestTotalCount(mapObj) {
+    return Object.values(mapObj || {}).reduce((s, n) => s + n, 0);
+  }
+
+  function runAutoChestTick() {
+    if (!state.autoChest || !state.autoChest.unlocked || !state.autoChest.enabled) return 0;
+    const nowMin = state.timeMinutes || 360;
+    let moved = 0;
+
+    // 1. 完成済み加工ジョブを自動で自動加工チェストの完成品スロットへ回収
+    const remaining = [];
+    (state.machineJobs || []).forEach(job => {
+      if (nowMin >= job.readyAtMin) {
+        const k = makeItemKey(job.outputId, job.quality || 1);
+        state.autoChest.output[k] = (state.autoChest.output[k] || 0) + 1;
+        recordDiscovery(job.outputId);
+        moved++;
+      } else {
+        remaining.push(job);
+      }
+    });
+    state.machineJobs = remaining;
+
+    // 2. 空き加工マシンがあればチェストの原料スロットから自動投入
+    D.ARTISAN_RECIPES.forEach(rec => {
+      const owned = (state.machines && state.machines[rec.machine]) || 0;
+      if (owned <= 0) return;
+      while (true) {
+        const busy = (state.machineJobs || []).filter(j => j.machine === rec.machine).length;
+        if (busy >= owned) break;
+        const matchKey = Object.keys(state.autoChest.input || {}).find(k => parseItemKey(k).id === rec.inputId && state.autoChest.input[k] > 0);
+        if (!matchKey) break;
+        const { quality } = parseItemKey(matchKey);
+        state.autoChest.input[matchKey]--;
+        if (state.autoChest.input[matchKey] <= 0) delete state.autoChest.input[matchKey];
+        state.machineJobs.push({
+          machine: rec.machine,
+          outputId: rec.outputId,
+          quality,
+          readyAtMin: nowMin + rec.hours * 60
+        });
+        moved++;
+      }
+    });
+    return moved;
+  }
+
   function hasReadyMachineJob() {
     const nowMin = state.timeMinutes || 360;
-    return (state.machineJobs || []).some(j => nowMin >= j.readyAtMin);
+    const readyJobs = (state.machineJobs || []).some(j => nowMin >= j.readyAtMin);
+    const chestOut = state.autoChest && state.autoChest.unlocked && getAutoChestTotalCount(state.autoChest.output) > 0;
+    return readyJobs || chestOut;
   }
 
   function applySprinklers() {
@@ -430,7 +582,7 @@
     const herbTypes = ['blue_herb', 'blue_herb', 'red_herb', 'red_herb', 'heart_herb'];
     const candidates = [
       [2, 5], [14, 5], [2, 11], [12, 11], [2, 14], [12, 14], [15, 11], [15, 14],
-      [18, 5], [20, 6], [18, 12], [20, 14]
+      [18, 5], [20, 6], [18, 10], [20, 10]
     ];
     let spawned = 0;
     candidates.forEach(([tx, ty]) => {
@@ -441,6 +593,21 @@
         spawned++;
       }
     });
+    // Secret Woods: 毎日レア採取物（森のベリー・トリュフ）が芽吹く！
+    if (state.projects.secret_woods) {
+      const secretSpots = [[17, 13], [21, 13], [17, 15], [19, 15], [21, 15]];
+      let secretCount = 0;
+      secretSpots.forEach(([tx, ty]) => {
+        if (staticMap[ty] && staticMap[ty][tx] === 'grass' && secretCount < 3 && Math.random() < 0.72) {
+          const id = Math.random() < 0.42 ? 'truffle' : 'forest_berry';
+          state.herbs.push({ tx, ty, id });
+          secretCount++;
+        }
+      });
+      if (secretCount === 0) {
+        state.herbs.push({ tx: 17, ty: 15, id: 'forest_berry' }, { tx: 21, ty: 15, id: 'truffle' });
+      }
+    }
     if (state.herbs.length === 0) {
       state.herbs.push({ tx: 2, ty: 5, id: 'blue_herb' }, { tx: 14, ty: 5, id: 'red_herb' });
     }
@@ -457,6 +624,19 @@
     merged.projects = Object.assign(init.projects, parsed.projects || {});
     merged.seeds = Object.assign(init.seeds, parsed.seeds || {});
     merged.hearts = Object.assign(init.hearts, parsed.hearts || {});
+    merged.heartEventsSeen = Object.assign({}, parsed.heartEventsSeen || {});
+    merged.skills = Object.assign(init.skills, parsed.skills || {});
+    merged.professions = Object.assign(init.professions, parsed.professions || {});
+    const ac = (parsed.autoChest && typeof parsed.autoChest === 'object') ? parsed.autoChest : {};
+    merged.autoChest = {
+      unlocked: !!ac.unlocked,
+      enabled: ac.enabled !== false,
+      input: Object.assign({}, ac.input || {}),
+      output: Object.assign({}, ac.output || {})
+    };
+    merged.mailbox = Array.isArray(parsed.mailbox) ? parsed.mailbox : init.mailbox;
+    merged.mailSentToday = typeof parsed.mailSentToday === 'number' ? parsed.mailSentToday : 0;
+    merged.hotSpringUsedToday = !!parsed.hotSpringUsedToday;
     merged.stats = Object.assign(init.stats, parsed.stats || {});
     merged.discovered = Object.assign({}, parsed.discovered || {});
     merged.claimedAchievements = Object.assign({}, parsed.claimedAchievements || {});
@@ -533,7 +713,8 @@
       const p = JSON.parse(raw);
       if (!p || !p.plots || !p.player) return null;
       const proj = p.projects || {};
-      const dev = (proj.bridge ? 25 : 0) + (proj.barn ? 25 : 0) + (proj.field ? 25 : 0) + (proj.plaza ? 25 : 0);
+      const keys = Object.keys(D.PROJECTS);
+      const dev = Math.round((keys.filter(k => proj[k]).length / keys.length) * 100);
       return {
         slotIdx,
         name: (p.profile && p.profile.name) || 'そら',
@@ -561,7 +742,7 @@
       const raw = getSlotRaw(activeSlot);
       if (!raw) {
         state = createInitialState();
-        rebuildMap(state.projects);
+        rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
         spawnDailyHerbs();
         if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
         if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
@@ -573,7 +754,7 @@
       console.warn('Load failed, falling back safely:', e);
       state = createInitialState();
     }
-    rebuildMap(state.projects);
+    rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
     if (state.herbs.length === 0) spawnDailyHerbs();
     if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
     if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
@@ -942,6 +1123,23 @@
     // 4. Static Map Objects & Placed Sprinklers
     const t = staticMap[ty][tx];
     if (t === 'door' || t === 'house') return { type: 'enter_house', icon: '🚪', label: '家に入る', hint: 'わが家：中に入ってテレビ・料理・模様替え・ベッド！' };
+    if (t === 'mailbox') {
+      const unread = hasUnreadMail();
+      return { type: 'mailbox', icon: unread ? '✉️' : '📮', label: 'ポスト', hint: unread ? '📮 そよかぜポスト：新しい手紙が届いているよ！' : '📮 そよかぜポスト：手紙を読む・住人へ郵便で贈る' };
+    }
+    if (t === 'auto_chest') {
+      const outN = getAutoChestTotalCount(state.autoChest && state.autoChest.output);
+      return { type: 'auto_chest', icon: '📦', label: '自動箱', hint: outN > 0 ? `📦 自動加工チェスト：完成品 ${outN}個を回収しよう！` : '📦 自動加工チェスト（Automate）：原料を預けて自動加工！' };
+    }
+    if (t === 'minecart') {
+      return { type: 'minecart', icon: '🚃', label: 'トロッコ', hint: '🚃 島内トロッコ駅：10分で島の各拠点へワープ移動！' };
+    }
+    if (t === 'hotspring') {
+      return { type: 'hotspring', icon: '♨️', label: '温泉', hint: state.hotSpringUsedToday ? '♨️ そよかぜ温泉（本日は入浴済み・また明日！）' : '♨️ そよかぜ温泉：60分浸かって体力＆おなか全回復！（1日1回）' };
+    }
+    if (t === 'big_log') {
+      return { type: 'big_log', pxIcon: 'dev', icon: '🪵', label: '倒木', hint: '秘密の森への倒木！🔨開拓「秘密の森の倒木撤去」で通れるよ' };
+    }
     if (t === 'bin') {
       const pend = getPendingShipGold();
       return { type: 'bin', icon: '📦', label: '出荷箱', hint: pend > 0 ? `出荷箱（今夜 +${pend.toLocaleString()}G 予定・出し入れOK）` : '出荷箱：+10%ボーナスで出荷（取り戻しOK）' };
@@ -1054,18 +1252,21 @@
       endFishing();
       return;
     }
-    // Success catch! (TV Luck + Spirit Blessing increases rare big fish chance)
+    // Success catch! (TV Luck + Spirit Blessing + Angler profession increases rare big fish chance)
     const luck = getLuckBonus();
+    const isAngler = state.professions && state.professions.fishing === 'angler';
+    const anglerBonus = isAngler ? 0.18 : 0;
     const pool = fishing.isOcean
-      ? (Math.random() < 0.28 + luck ? ['maguro', 'tai'] : ['tai', 'tai', 'maguro', 'funa'])
-      : (Math.random() < 0.25 + luck ? ['tai', 'funa'] : ['funa', 'funa', 'tai']);
+      ? (Math.random() < 0.28 + luck + anglerBonus ? ['maguro', 'tai'] : ['tai', 'tai', 'maguro', 'funa'])
+      : (Math.random() < 0.25 + luck + anglerBonus ? ['tai', 'funa'] : ['funa', 'funa', 'tai']);
     const fishId = pool[Math.floor(Math.random() * pool.length)];
-    const qRoll = Math.random() + (state.wonderfuls.yellow ? 0.2 : 0) + luck * 0.5;
+    const qRoll = Math.random() + (state.wonderfuls.yellow ? 0.2 : 0) + luck * 0.5 + anglerBonus;
     const quality = qRoll > 0.85 ? 3 : qRoll > 0.45 ? 2 : 1;
     const key = makeItemKey(fishId, quality);
     state.bag[key] = (state.bag[key] || 0) + 1;
     recordDiscovery(fishId);
     state.stats.fishCaught = (state.stats.fishCaught || 0) + 1;
+    addSkillXp('fishing', 12);
     const def = D.ITEMS[fishId];
     const qInfo = D.QUALITIES[quality];
     SoundFX.harvest();
@@ -1136,6 +1337,11 @@
         return;
       }
       if (ctxInfo.type === 'house_decor') { SoundFX.click(); openHomeDecorModal('wall'); return; }
+      if (ctxInfo.type === 'mailbox') { SoundFX.click(); openMailModal('inbox'); return; }
+      if (ctxInfo.type === 'auto_chest') { SoundFX.click(); openAutoChestModal(); return; }
+      if (ctxInfo.type === 'minecart') { SoundFX.click(); openMinecartModal(); return; }
+      if (ctxInfo.type === 'hotspring') { useHotSpring(wx, wy); return; }
+      if (ctxInfo.type === 'big_log') { SoundFX.click(); openDevModal(); return; }
       if (ctxInfo.type === 'villager') {
         SoundFX.click();
         openVillagerModal(ctxInfo.villager);
@@ -1158,13 +1364,16 @@
           state.bag[key] = (state.bag[key] || 0) + 1;
           recordDiscovery(aDef.product);
           a.hasProduct = false;
+          addSkillXp('ranching', 10);
           SoundFX.harvest();
           spawnParticles(a.x, a.y, '#fde047', 12);
           spawnFloatText(a.x, a.y - 8, `${D.QUALITIES[quality].stars} ${D.ITEMS[aDef.product].name}`, '#fde047');
         } else {
           if (!a.petted) {
             a.petted = true;
-            a.hearts = Math.min(5, a.hearts + 1);
+            const heartGain = (state.professions && state.professions.ranching === 'shepherd') ? 2 : 1;
+            a.hearts = Math.min(5, a.hearts + heartGain);
+            addSkillXp('ranching', 6);
             SoundFX.pet();
             spawnParticles(a.x, a.y - 4, '#fb7185', 8);
             spawnFloatText(a.x, a.y - 10, '❤️ なでた！', '#fda4af');
@@ -1187,13 +1396,18 @@
       }
       if (ctxInfo.type === 'herb') {
         const h = ctxInfo.herb;
-        const key = makeItemKey(h.id, 1);
-        state.bag[key] = (state.bag[key] || 0) + 1;
+        const isGatherer = state.professions && state.professions.foraging === 'gatherer';
+        const isForester = state.professions && state.professions.foraging === 'forester';
+        const quality = isGatherer ? (Math.random() < 0.45 ? 3 : 2) : (Math.random() < 0.2 ? 2 : 1);
+        const qty = (isForester && Math.random() < 0.35) ? 2 : 1;
+        const key = makeItemKey(h.id, quality);
+        state.bag[key] = (state.bag[key] || 0) + qty;
         recordDiscovery(h.id);
+        addSkillXp('foraging', 10);
         state.herbs = state.herbs.filter(x => x !== h);
         SoundFX.harvest();
         spawnParticles(wx, wy, '#6ee7b7', 10);
-        spawnFloatText(wx, wy - 6, `+1 ${D.ITEMS[h.id].name}`, '#6ee7b7');
+        spawnFloatText(wx, wy - 6, `+${qty} ${D.QUALITIES[quality].stars}${D.ITEMS[h.id].name}`, '#6ee7b7');
         updateHUD();
         saveState();
         return;
@@ -1237,12 +1451,13 @@
         const def = D.CROPS[plot.crop.id];
         const quality = rollHarvestQuality(plot);
         const qInfo = D.QUALITIES[quality];
-        const val = D.getItemValue(def.id, quality, false, state.wonderfuls.yellow);
+        const val = D.getItemValue(def.id, quality, false, state.wonderfuls.yellow, state.professions);
         const itemKey = makeItemKey(def.id, quality);
         state.bag[itemKey] = (state.bag[itemKey] || 0) + 1;
         recordDiscovery(def.id);
         state.stats.harvests = (state.stats.harvests || 0) + 1;
         if (quality === 3) state.stats.star3 = (state.stats.star3 || 0) + 1;
+        addSkillXp('farming', 10);
         if (def.regrow > 0) {
           plot.crop.age = def.days - def.regrow;
           plot.crop.sunPoints = 2;
@@ -1293,6 +1508,7 @@
         };
         spawnParticles(t.tx * TILE + 8, t.ty * TILE + 8, '#a87444', 7);
       });
+      addSkillXp('farming', 2 * valid.length);
       SoundFX.hoe();
       updateHUD();
       saveState();
@@ -1320,6 +1536,7 @@
         state.plots[`${t.tx},${t.ty}`].watered = true;
         spawnParticles(t.tx * TILE + 8, t.ty * TILE + 8, '#60a5fa', 7);
       });
+      addSkillXp('farming', 2);
       if (state.tutorial) state.tutorial.step2 = true;
       SoundFX.water();
       updateHUD();
@@ -1508,8 +1725,9 @@
         // Automatic Morning Sprinklers!
         applySprinklers();
 
-        // Complete overnight artisan machine jobs
+        // Complete overnight artisan machine jobs & run Automate Auto-Chest
         (state.machineJobs || []).forEach(j => { j.readyAtMin = 360; });
+        runAutoChestTick();
 
         // Animals produce eggs/milk if fed
         state.animals.forEach(a => {
@@ -1518,12 +1736,34 @@
           a.petted = false;
         });
 
-        // Respawn daily wild herbs, bulletin quest & reset villager daily flags
+        // Respawn daily wild herbs, bulletin quest & reset villager/mail/hotspring daily flags
         spawnDailyHerbs();
         state.dailyQuest = generateDailyQuest(state);
         state.talkedToday = {};
         state.giftedToday = {};
+        state.mailSentToday = 0;
+        state.hotSpringUsedToday = false;
         if (state.dog) state.dog.petted = false;
+
+        // 季節変わり＆誕生日にポストへお手紙を届ける
+        if (seasonChanged) {
+          pushMail({
+            id: `season_${state.year}_${state.seasonIndex}`,
+            from: 'チェン（行商人）',
+            title: `${D.SEASONS[state.seasonIndex]}のごあいさつ`,
+            body: `新しい季節「${D.SEASONS[state.seasonIndex]}」になったね！ショップに今シーズン向けの種を入荷したよ。応援に少しばかり仕入れボーナスをどうぞ！`,
+            rewardGold: 100
+          });
+        }
+        const bdayV = getTodayBirthdayVillager();
+        if (bdayV) {
+          pushMail({
+            id: `bday_${state.year}_${state.seasonIndex}_${bdayV.id}`,
+            from: 'そよかぜ島役場',
+            title: `🎂 今日は${bdayV.name}の誕生日！`,
+            body: `本日 ${D.SEASONS[state.seasonIndex]} ${state.day}日は「${bdayV.name}」の誕生日です！プレゼント（ポスト郵送もOK）を渡すと好感度がいつもの3倍アップしますよ♪`
+          });
+        }
 
         // Spouse morning love & homemade dish bonus!
         let spouseNote = '';
@@ -1575,6 +1815,10 @@
     if (seasonChanged) {
       html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fef3c7;border-color:#f59e0b;">🌸 季節が「${D.SEASONS[state.seasonIndex]}」に変わりました！ショップに新しい種が入荷したよ！</div>`;
     }
+    const bdayV = getTodayBirthdayVillager();
+    if (bdayV) {
+      html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fce7f3;border-color:#ec4899;color:#9d174d;">🎂 本日は「${bdayV.name}」の誕生日！プレゼントで好感度3倍！</div>`;
+    }
     if (state.day === 15) {
       html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fee2e2;border-color:#ef4444;">🏆 本日は「${D.SEASONS[state.seasonIndex]}の作物祭り」開催日！お祭り広場で参加しよう！</div>`;
     }
@@ -1604,7 +1848,8 @@
       'houseModal', 'craftModal', 'boardModal', 'shrineModal', 'mineModal',
       'festivalModal', 'cookModal', 'bookModal', 'mapModal', 'weddingModal',
       'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal',
-      'shippingBinModal', 'homeDecorModal'
+      'shippingBinModal', 'homeDecorModal',
+      'mailModal', 'minecartModal', 'autoChestModal', 'heartEventModal'
     ].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
@@ -1646,7 +1891,15 @@
           if (state.gold < proj.price) return;
           state.gold -= proj.price;
           state.projects[proj.id] = true;
-          rebuildMap(state.projects);
+          rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
+          if (proj.id === 'secret_woods') spawnDailyHerbs();
+          pushMail({
+            id: `proj_done_${proj.id}`,
+            from: 'ゴラン（大工）',
+            title: `祝！「${proj.name}」完成！`,
+            body: `やったな！「${proj.name}」が無事に完成したぜ！島がどんどん立派になって俺も嬉しいよ。お祝いを受け取ってくれ！`,
+            rewardGold: 80
+          });
           SoundFX.fanfare();
           pulseGold();
           showToast(`🎉 「${proj.name}」が完成した！島の発展度 ${getDevPercent()}%！`);
@@ -2421,13 +2674,18 @@
 
       Object.values(D.CRAFTS).forEach(c => {
         const ingOk = c.ingredients.every(i => countItemInBag(i.id) >= i.qty);
-        const canCraft = ingOk && state.gold >= c.gold;
+        const alreadyAuto = c.kind === 'automate' && state.autoChest && state.autoChest.unlocked;
+        const canCraft = !alreadyAuto && ingOk && state.gold >= c.gold;
         const ingText = c.ingredients.map(i => {
           const has = countItemInBag(i.id);
           const def = D.getItemDef(i.id);
           return `<span class="${has >= i.qty ? 'ing-ok' : 'ing-ng'}">${def.name}${has}/${i.qty}</span>`;
         }).join(' + ');
-        const owned = c.kind === 'machine' ? (state.machines[c.id] || 0) : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
+        const owned = c.kind === 'automate'
+          ? (alreadyAuto ? 1 : 0)
+          : c.kind === 'machine'
+            ? (state.machines[c.id] || 0)
+            : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
 
         const row = document.createElement('div');
         row.className = 'item-row';
@@ -2441,25 +2699,39 @@
             </div>
           </div>
           <div class="item-actions">
-            <button class="mini-btn craftBtn" type="button" ${canCraft ? '' : 'disabled'}>作る</button>
+            ${alreadyAuto
+              ? '<button class="mini-btn eat-btn openAutoBtn" type="button">開く</button>'
+              : `<button class="mini-btn craftBtn" type="button" ${canCraft ? '' : 'disabled'}>作る</button>`}
           </div>
         `;
-        row.querySelector('.craftBtn').addEventListener('click', () => {
-          if (!canCraft) return;
-          c.ingredients.forEach(i => consumeItemFromBag(i.id, i.qty));
-          state.gold -= c.gold;
-          if (c.kind === 'machine') {
-            state.machines[c.id] = (state.machines[c.id] || 0) + 1;
-          } else {
-            state.sprinklerBag[c.id] = (state.sprinklerBag[c.id] || 0) + 1;
-          }
-          state.stats.crafted = (state.stats.crafted || 0) + 1;
-          SoundFX.fanfare();
-          showToast(`🛠️ ${c.name}をクラフトした！`);
-          updateHUD();
-          saveState();
-          renderCraftContent();
-        });
+        if (alreadyAuto) {
+          row.querySelector('.openAutoBtn').addEventListener('click', () => {
+            SoundFX.click();
+            closeAllModals();
+            openAutoChestModal();
+          });
+        } else {
+          row.querySelector('.craftBtn').addEventListener('click', () => {
+            if (!canCraft) return;
+            c.ingredients.forEach(i => consumeItemFromBag(i.id, i.qty));
+            state.gold -= c.gold;
+            if (c.kind === 'automate') {
+              state.autoChest.unlocked = true;
+              state.autoChest.enabled = true;
+              rebuildMap(state.projects, true);
+            } else if (c.kind === 'machine') {
+              state.machines[c.id] = (state.machines[c.id] || 0) + 1;
+            } else {
+              state.sprinklerBag[c.id] = (state.sprinklerBag[c.id] || 0) + 1;
+            }
+            state.stats.crafted = (state.stats.crafted || 0) + 1;
+            SoundFX.fanfare();
+            showToast(`🛠️ ${c.name}をクラフトした！`);
+            updateHUD();
+            saveState();
+            renderCraftContent();
+          });
+        }
         list.appendChild(row);
       });
     } else {
@@ -2470,8 +2742,32 @@
         <span>稼働中: ${(state.machineJobs || []).length} / ${totalMachines}台</span>
         <span>${hasReadyMachineJob() ? '✨ 完成品あり！' : '材料を入れて熟成！'}</span>
       `;
+      if (state.autoChest && state.autoChest.unlocked) {
+        const outN = getAutoChestTotalCount(state.autoChest.output);
+        const inN = getAutoChestTotalCount(state.autoChest.input);
+        const autoRow = document.createElement('div');
+        autoRow.className = 'item-row';
+        autoRow.style.background = '#dcfce7';
+        autoRow.style.borderColor = '#469c40';
+        autoRow.innerHTML = `
+          <div class="item-info">
+            <div style="font-size:26px;width:34px;text-align:center;">📦</div>
+            <div>
+              <div class="item-title">自動加工チェスト（${state.autoChest.enabled ? '稼働中' : '停止中'}）</div>
+              <div class="item-meta">原料 ${inN}個 / 完成品 ${outN}個</div>
+            </div>
+          </div>
+          <button class="mini-btn eat-btn openAutoFromArtisanBtn" type="button">開く</button>
+        `;
+        autoRow.querySelector('.openAutoFromArtisanBtn').addEventListener('click', () => {
+          SoundFX.click();
+          closeAllModals();
+          openAutoChestModal();
+        });
+        list.appendChild(autoRow);
+      }
       if (totalMachines === 0) {
-        list.innerHTML = `<p style="text-align:center;color:#78441e;padding:16px 6px;">まだ加工マシンがありません。<br>「🛠️ クラフト」タブでマヨネーズ機やチーズメーカーを作ろう！</p>`;
+        list.innerHTML += `<p style="text-align:center;color:#78441e;padding:16px 6px;">まだ加工マシンがありません。<br>「🛠️ クラフト」タブでマヨネーズ機やチーズメーカーを作ろう！</p>`;
         return;
       }
 
@@ -2771,15 +3067,23 @@
           rk.broken = true;
           SoundFX.mine();
           state.stats.mined = (state.stats.mined || 0) + 1;
+          addSkillXp('mining', 10);
           let msg = '';
-          if (rk.ore) {
+          const isMiner = state.professions && state.professions.mining === 'miner';
+          const isGeo = state.professions && state.professions.mining === 'geologist';
+          let foundOre = rk.ore;
+          if (!foundOre && isGeo && Math.random() < 0.22) {
+            foundOre = ms.floor >= 5 ? 'gold_ore' : 'silver_ore';
+          }
+          if (foundOre) {
             const q = (Math.random() + getLuckBonus() > 0.68) ? 2 : 1;
-            const key = makeItemKey(rk.ore, q);
-            state.bag[key] = (state.bag[key] || 0) + 1;
-            recordDiscovery(rk.ore);
-            const def = D.ITEMS[rk.ore];
-            msg = `${def.emoji} ${def.name}を掘り当てた！`;
-            if (rk.ore === 'diamond') SoundFX.fanfare();
+            const qty = (isMiner && Math.random() < 0.35) ? 2 : 1;
+            const key = makeItemKey(foundOre, q);
+            state.bag[key] = (state.bag[key] || 0) + qty;
+            recordDiscovery(foundOre);
+            const def = D.ITEMS[foundOre];
+            msg = `${def.emoji} ${def.name}×${qty}を掘り当てた！`;
+            if (foundOre === 'diamond') SoundFX.fanfare();
           } else {
             msg = 'ただの石ころだった…';
           }
@@ -2798,6 +3102,54 @@
     });
   }
 
+  // --- Villager Heart Event Trigger (♥3 / ♥5) ---
+  function checkAndTriggerHeartEvent(vId) {
+    const v = D.VILLAGERS[vId];
+    if (!v || !v.heartEvents) return false;
+    const hearts = Math.floor((state.hearts && state.hearts[vId]) || 0);
+    const milestones = [3, 5];
+    for (const m of milestones) {
+      const ev = v.heartEvents[m];
+      const seenKey = `${vId}_${m}`;
+      if (ev && hearts >= m && !(state.heartEventsSeen && state.heartEventsSeen[seenKey])) {
+        if (!state.heartEventsSeen) state.heartEventsSeen = {};
+        state.heartEventsSeen[seenKey] = true;
+        let rewardText = '';
+        if (ev.rewardGold > 0) {
+          state.gold += ev.rewardGold;
+          rewardText += `🪙 +${ev.rewardGold}G `;
+        }
+        if (ev.rewardItem && ev.rewardQty > 0) {
+          const rk = makeItemKey(ev.rewardItem, 2);
+          state.bag[rk] = (state.bag[rk] || 0) + ev.rewardQty;
+          recordDiscovery(ev.rewardItem);
+          const def = D.getItemDef(ev.rewardItem);
+          rewardText += `🎁 ${def ? def.name : ev.rewardItem}×${ev.rewardQty}`;
+        }
+        closeAllModals();
+        modalOpen = true;
+        document.getElementById('heartEventTitle').textContent = `💖 ${v.name} ♥${m}「${ev.title}」`;
+        document.getElementById('heartEventBody').innerHTML = `
+          <div class="dialogue-stage">
+            <div class="portrait-frame">
+              <img class="portrait-img" src="${Sprites.portraitUrl(v.id)}" alt="${v.name}" />
+              <div class="portrait-name">${v.name}</div>
+            </div>
+            <div class="speech-box" style="margin:0;flex:1;">${ev.text}</div>
+          </div>
+          ${rewardText ? `<div class="summary-weather" style="margin-top:10px;background:#fef3c7;border-color:#f59e0b;color:#78350f;">✨ 記念ギフトを受け取った：${rewardText}</div>` : ''}
+        `;
+        document.getElementById('heartEventModal').classList.remove('hidden');
+        SoundFX.fanfare();
+        if (ev.rewardGold > 0) pulseGold();
+        updateHUD();
+        saveState();
+        return true;
+      }
+    }
+    return false;
+  }
+
   // --- Villager Modal (Stardew Framed Portrait + Typewriter Speech!) ---
   function openVillagerModal(v) {
     modalOpen = true;
@@ -2805,9 +3157,11 @@
       state.talkedToday[v.id] = true;
       state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + 0.5);
       saveState();
+      if (checkAndTriggerHeartEvent(v.id)) return;
     }
     const hearts = Math.floor(state.hearts[v.id] || 0);
-    document.getElementById('villagerName').textContent = `💬 ${v.name}`;
+    const isBday = !!(v.birthday && v.birthday.season === state.seasonIndex && v.birthday.day === state.day);
+    document.getElementById('villagerName').textContent = isBday ? `🎂 ${v.name}（誕生日！）` : `💬 ${v.name}`;
     document.getElementById('villagerRole').textContent = v.role;
     document.getElementById('villagerHearts').textContent = `${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)} (${hearts}/5)`;
 
@@ -2837,15 +3191,16 @@
     const giftList = document.getElementById('villagerGiftList');
     giftList.innerHTML = '';
 
-    // Gift Taste Helper: 住人の大好物メモをさりげなく表示
+    // Gift Taste Helper: 住人の大好物メモ＆誕生日表示
     const favNames = (v.favorites || []).map(fid => {
       const fd = D.getItemDef(fid);
       return fd ? fd.name : fid;
     }).join('・');
+    const bdayLabel = v.birthday ? ` ・ 🎂 ${D.SEASONS[v.birthday.season]}${v.birthday.day}日` : '';
     if (favNames) {
       const favNote = document.createElement('div');
       favNote.style.cssText = 'font-size:11px;color:#9d174d;background:#fdf2f8;border:1.5px solid #f9a8d4;border-radius:6px;padding:5px 8px;font-weight:800;';
-      favNote.textContent = `💖 大好物メモ：${favNames}`;
+      favNote.textContent = `💖 大好物：${favNames}${bdayLabel}${isBday ? '（今日3倍！）' : ''}`;
       giftList.appendChild(favNote);
     }
 
@@ -2893,25 +3248,345 @@
               ${renderItemIconHtml(e.id)}
               <div class="item-title">${def.name} × ${e.qty}${isFav ? '<span class="fav-tag">💖 大好物</span>' : ''}</div>
             </div>
-            <button class="mini-btn ${isFav ? 'sell-btn' : ''} giftBtn" type="button">渡す</button>
+            <button class="mini-btn ${isFav ? 'sell-btn' : ''} giftBtn" type="button">${isBday ? '🎂 贈る' : '渡す'}</button>
           `;
           row.querySelector('.giftBtn').addEventListener('click', () => {
             state.bag[e.key]--;
             if (state.bag[e.key] <= 0) delete state.bag[e.key];
             state.giftedToday[v.id] = true;
-            const isFav = v.favorites.includes(e.id);
-            state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + (isFav ? 1.5 : 0.5));
+            const mult = isBday ? 3 : 1;
+            const gain = (isFav ? 1.5 : 0.5) * mult;
+            state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + gain);
             SoundFX.pet();
-            showToast(isFav ? `💖 ${v.name}「うわっ、大好物だ！ありがとう！」` : `😊 ${v.name}「ありがとう！」`);
+            if (isBday) {
+              showToast(`🎂 ${v.name}「誕生日プレゼント！？ありがとう！！」（好感度3倍！）`);
+            } else {
+              showToast(isFav ? `💖 ${v.name}「うわっ、大好物だ！ありがとう！」` : `😊 ${v.name}「ありがとう！」`);
+            }
             updateHUD();
             saveState();
-            openVillagerModal(v);
+            if (!checkAndTriggerHeartEvent(v.id)) {
+              openVillagerModal(v);
+            }
           });
           giftList.appendChild(row);
         });
       }
     }
     document.getElementById('villagerModal').classList.remove('hidden');
+  }
+
+  // --- Mail Services Modal (Inbox & Remote Gift Delivery) ---
+  let currentMailTab = 'inbox';
+  let selectedMailVillager = 'goran';
+
+  function openMailModal(tab = 'inbox') {
+    modalOpen = true;
+    currentMailTab = tab;
+    document.querySelectorAll('[data-mail-tab]').forEach(b => b.classList.toggle('active', b.dataset.mailTab === tab));
+    renderMailContent();
+    document.getElementById('mailModal').classList.remove('hidden');
+  }
+
+  function renderMailContent() {
+    const sub = document.getElementById('mailSubbar');
+    const body = document.getElementById('mailBody');
+    body.innerHTML = '';
+
+    if (currentMailTab === 'inbox') {
+      const mails = state.mailbox || [];
+      const unread = mails.filter(m => !m.read).length;
+      sub.innerHTML = `<span>受信ボックス: <strong>${mails.length}通</strong></span><span>未読: <strong>${unread}通</strong></span>`;
+      if (mails.length === 0) {
+        body.innerHTML = `<p style="text-align:center;color:#6b4e35;padding:18px 0;">まだ手紙は届いていません。</p>`;
+        return;
+      }
+      mails.forEach(m => {
+        const hasReward = (m.rewardGold > 0 || (m.rewardItem && m.rewardQty > 0)) && !m.claimed;
+        const card = document.createElement('div');
+        card.className = 'mail-card' + (!m.read || hasReward ? ' mail-unread' : '');
+        const rewardLabel = [
+          m.rewardGold > 0 ? `🪙 ${m.rewardGold}G` : '',
+          m.rewardItem && m.rewardQty > 0 ? `🎁 ${(D.getItemDef(m.rewardItem) || { name: m.rewardItem }).name}×${m.rewardQty}` : ''
+        ].filter(Boolean).join(' ＋ ');
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong style="font-size:13px;">${!m.read ? '🆕 ' : '✉️ '}${m.title}</strong>
+            <span style="font-size:10.5px;color:#78441e;">${m.from}</span>
+          </div>
+          <div style="font-size:12px;color:#4a2b15;line-height:1.5;">${m.body}</div>
+          ${hasReward ? `<button class="mini-btn sell-btn claimMailBtn" type="button" style="align-self:flex-end;">🎁 ${rewardLabel} を受け取る</button>` : (m.claimed && rewardLabel ? `<div style="font-size:11px;color:#2f6b29;font-weight:800;text-align:right;">✅ 受取済（${rewardLabel}）</div>` : '')}
+        `;
+        if (!m.read) { m.read = true; saveState(); }
+        const btn = card.querySelector('.claimMailBtn');
+        if (btn) {
+          btn.addEventListener('click', () => {
+            if (m.claimed) return;
+            m.claimed = true;
+            if (m.rewardGold > 0) { state.gold += m.rewardGold; pulseGold(); }
+            if (m.rewardItem && m.rewardQty > 0) {
+              const rk = makeItemKey(m.rewardItem, 1);
+              state.bag[rk] = (state.bag[rk] || 0) + m.rewardQty;
+              recordDiscovery(m.rewardItem);
+            }
+            SoundFX.coin();
+            showToast(`🎁 郵便のプレゼント（${rewardLabel}）を受け取った！`);
+            updateHUD();
+            saveState();
+            renderMailContent();
+          });
+        }
+        body.appendChild(card);
+      });
+    } else {
+      // Remote Gift Delivery (max 3/day, 20G postage)
+      const POSTAGE = 20;
+      const rem = Math.max(0, 3 - (state.mailSentToday || 0));
+      sub.innerHTML = `<span>本日の残り郵送: <strong>${rem}/3回</strong></span><span>送料: <strong>${POSTAGE}G</strong></span>`;
+      const active = getActiveVillagers();
+      if (!active.some(v => v.id === selectedMailVillager)) {
+        selectedMailVillager = active[0] ? active[0].id : 'goran';
+      }
+      const vRow = document.createElement('div');
+      vRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+      active.forEach(v => {
+        const isBday = !!(v.birthday && v.birthday.season === state.seasonIndex && v.birthday.day === state.day);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'toggle-btn' + (selectedMailVillager === v.id ? ' on' : '');
+        b.textContent = `${isBday ? '🎂' : ''}${v.name}`;
+        b.addEventListener('click', () => {
+          SoundFX.click();
+          selectedMailVillager = v.id;
+          renderMailContent();
+        });
+        vRow.appendChild(b);
+      });
+      body.appendChild(vRow);
+
+      const targetV = D.VILLAGERS[selectedMailVillager];
+      if (!targetV) return;
+      const isBday = !!(targetV.birthday && targetV.birthday.season === state.seasonIndex && targetV.birthday.day === state.day);
+      if (state.giftedToday[targetV.id]) {
+        body.innerHTML += `<p style="text-align:center;color:#6b4e35;padding:12px 0;">${targetV.name}には今日すでにプレゼントを渡したよ！</p>`;
+        return;
+      }
+      if (rem <= 0) {
+        body.innerHTML += `<p style="text-align:center;color:#6b4e35;padding:12px 0;">本日の郵送上限（3回）に達しました。また明日送ろう！</p>`;
+        return;
+      }
+      const entries = getSortedItemEntries(state.bag);
+      if (entries.length === 0) {
+        body.innerHTML += `<p style="text-align:center;color:#6b4e35;padding:12px 0;">送れるアイテムがリュックにありません。</p>`;
+        return;
+      }
+      entries.sort((a, b) => (targetV.favorites.includes(b.id) ? 1 : 0) - (targetV.favorites.includes(a.id) ? 1 : 0));
+      entries.slice(0, 8).forEach(e => {
+        const def = D.getItemDef(e.id);
+        const isFav = targetV.favorites.includes(e.id);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(e.id)}
+            <div class="item-title">${def.name} × ${e.qty}${isFav ? '<span class="fav-tag">💖 大好物</span>' : ''}</div>
+          </div>
+          <button class="mini-btn ${isFav ? 'sell-btn' : ''} sendMailBtn" type="button" ${state.gold < POSTAGE ? 'disabled' : ''}>📮 郵送 (${POSTAGE}G)</button>
+        `;
+        row.querySelector('.sendMailBtn').addEventListener('click', () => {
+          if (state.gold < POSTAGE) return;
+          state.gold -= POSTAGE;
+          state.bag[e.key]--;
+          if (state.bag[e.key] <= 0) delete state.bag[e.key];
+          state.giftedToday[targetV.id] = true;
+          state.mailSentToday = (state.mailSentToday || 0) + 1;
+          const gain = (isFav ? 1.5 : 0.5) * (isBday ? 3 : 1);
+          state.hearts[targetV.id] = Math.min(5, (state.hearts[targetV.id] || 0) + gain);
+          SoundFX.coin();
+          showToast(`📮 ${targetV.name}へ${def.name}を郵送した！${isBday ? '（🎂誕生日3倍！）' : isFav ? '（💖大好物！）' : ''}`);
+          updateHUD();
+          saveState();
+          if (!checkAndTriggerHeartEvent(targetV.id)) {
+            renderMailContent();
+          }
+        });
+        body.appendChild(row);
+      });
+    }
+  }
+
+  // --- Integrated Minecarts Modal (4-Stop Fast Travel) ---
+  function openMinecartModal() {
+    modalOpen = true;
+    const list = document.getElementById('minecartList');
+    list.innerHTML = '';
+    const pt = getPlayerTile();
+    (D.MINECART_STOPS || []).forEach(st => {
+      const unlocked = !st.requires || !!state.projects[st.requires];
+      const isHere = Math.abs(pt.tx - st.tx) <= 2 && Math.abs(pt.ty - st.ty) <= 2;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'minecart-btn';
+      btn.disabled = !unlocked || isHere;
+      btn.innerHTML = `
+        <span>${st.name}</span>
+        <span style="font-size:11px;color:#78441e;">${!unlocked ? '🔒 東の橋が必要' : isHere ? '現在地' : '🚃 移動する'}</span>
+      `;
+      if (unlocked && !isHere) {
+        btn.addEventListener('click', () => {
+          state.location = 'farm';
+          state.player.x = st.arriveTx * TILE + TILE / 2;
+          state.player.y = st.arriveTy * TILE + TILE / 2;
+          state.player.dir = 'down';
+          state.timeMinutes = Math.min(1430, (state.timeMinutes || 360) + 10);
+          SoundFX.mine();
+          closeAllModals();
+          spawnParticles(state.player.x, state.player.y, '#fde047', 16);
+          showToast(`🚃 トロッコで「${st.name}」に到着！（+10分）`);
+          updateHUD();
+          saveState();
+        });
+      }
+      list.appendChild(btn);
+    });
+    document.getElementById('minecartModal').classList.remove('hidden');
+  }
+
+  // --- Automate Auto-Chest Modal ---
+  function openAutoChestModal() {
+    modalOpen = true;
+    runAutoChestTick();
+    renderAutoChestContent();
+    document.getElementById('autoChestModal').classList.remove('hidden');
+  }
+
+  function renderAutoChestContent() {
+    const sub = document.getElementById('autoChestSubbar');
+    const body = document.getElementById('autoChestBody');
+    body.innerHTML = '';
+    const ac = state.autoChest;
+    const inN = getAutoChestTotalCount(ac.input);
+    const outN = getAutoChestTotalCount(ac.output);
+    sub.innerHTML = `
+      <span>預け原料: <strong>${inN}個</strong> / 完成品: <strong>${outN}個</strong></span>
+      <button id="toggleAutoChestBtn" class="toggle-btn ${ac.enabled ? 'on' : ''}" type="button">${ac.enabled ? '⚡ 自動ON' : '停止中'}</button>
+    `;
+    sub.querySelector('#toggleAutoChestBtn').addEventListener('click', () => {
+      ac.enabled = !ac.enabled;
+      if (ac.enabled) runAutoChestTick();
+      SoundFX.click();
+      saveState();
+      renderAutoChestContent();
+    });
+
+    // 1. 完成品の一括回収
+    const outEntries = getSortedItemEntries(ac.output);
+    if (outEntries.length > 0) {
+      const collectBtn = document.createElement('button');
+      collectBtn.type = 'button';
+      collectBtn.className = 'primary-btn';
+      collectBtn.textContent = `✨ 完成品をすべて回収する（${outN}個）`;
+      collectBtn.addEventListener('click', () => {
+        outEntries.forEach(e => {
+          state.bag[e.key] = (state.bag[e.key] || 0) + e.qty;
+          delete ac.output[e.key];
+        });
+        SoundFX.harvest();
+        showToast(`✨ 自動加工の完成品 ${outN}個をリュックに回収した！`);
+        updateHUD();
+        saveState();
+        renderAutoChestContent();
+      });
+      body.appendChild(collectBtn);
+    }
+
+    // 2. リュックから加工可能な原料を預け入れ
+    const validInputIds = new Set(D.ARTISAN_RECIPES.map(r => r.inputId));
+    const bagInputs = getSortedItemEntries(state.bag).filter(e => validInputIds.has(e.id));
+    const head1 = document.createElement('div');
+    head1.className = 'cc-label';
+    head1.textContent = '📤 リュックから原料を預ける（空き加工機へ自動投入）';
+    body.appendChild(head1);
+
+    if (bagInputs.length === 0) {
+      const p = document.createElement('p');
+      p.style.cssText = 'font-size:12px;color:#6b4e35;text-align:center;margin:4px 0;';
+      p.textContent = '預けられる加工原料（たまご・ミルク・イチゴ等）がリュックにありません。';
+      body.appendChild(p);
+    } else {
+      bagInputs.forEach(e => {
+        const def = D.getItemDef(e.id);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(e.id)}
+            <div class="item-title">${def.name} × ${e.qty} <span class="quality-badge q-${e.quality}">${D.QUALITIES[e.quality].stars}</span></div>
+          </div>
+          <button class="mini-btn depBtn" type="button">全部預ける</button>
+        `;
+        row.querySelector('.depBtn').addEventListener('click', () => {
+          ac.input[e.key] = (ac.input[e.key] || 0) + e.qty;
+          delete state.bag[e.key];
+          runAutoChestTick();
+          SoundFX.click();
+          showToast(`📦 ${def.name}×${e.qty}を自動加工チェストに預けた！`);
+          updateHUD();
+          saveState();
+          renderAutoChestContent();
+        });
+        body.appendChild(row);
+      });
+    }
+
+    // 3. チェスト内の待機中原料
+    const inEntries = getSortedItemEntries(ac.input);
+    if (inEntries.length > 0) {
+      const head2 = document.createElement('div');
+      head2.className = 'cc-label';
+      head2.textContent = '📥 チェスト内で加工待ちの原料';
+      body.appendChild(head2);
+      inEntries.forEach(e => {
+        const def = D.getItemDef(e.id);
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+          <div class="item-info">
+            ${renderItemIconHtml(e.id)}
+            <div class="item-title">${def.name} × ${e.qty}</div>
+          </div>
+          <button class="mini-btn backBtn" type="button">戻す</button>
+        `;
+        row.querySelector('.backBtn').addEventListener('click', () => {
+          state.bag[e.key] = (state.bag[e.key] || 0) + e.qty;
+          delete ac.input[e.key];
+          SoundFX.click();
+          updateHUD();
+          saveState();
+          renderAutoChestContent();
+        });
+        body.appendChild(row);
+      });
+    }
+  }
+
+  // --- Hot Spring Stamina Recovery (1/day, +60 mins) ---
+  function useHotSpring(wx, wy) {
+    if (state.hotSpringUsedToday) {
+      SoundFX.click();
+      showToast('♨️ 今日はもう温泉に浸かったよ！（また明日入ろう）');
+      return;
+    }
+    state.hotSpringUsedToday = true;
+    state.stamina = MAX_STAMINA;
+    state.fullness = MAX_FULLNESS;
+    state.timeMinutes = Math.min(1430, (state.timeMinutes || 360) + 60);
+    SoundFX.fanfare();
+    spawnParticles(wx, wy - 4, '#a5f3fc', 18);
+    spawnFloatText(wx, wy - 10, '♨️ 体力＆満腹 全回復！', '#67e8f9');
+    showToast('♨️ そよかぜ温泉でぽかぽか癒やされた！（体力＆満腹100%・+60分）');
+    updateHUD();
+    saveState();
   }
 
   // --- Crop Festival Modal (Day 15) ---
@@ -3100,6 +3775,105 @@
       return;
     }
 
+    if (currentBookTab === 'skills') {
+      const th = D.SKILL_XP_THRESHOLDS || [0, 40, 110, 220, 380];
+      const totalLv = Object.keys(D.SKILLS).reduce((s, id) => s + getSkillLevel(id), 0);
+      subbar.innerHTML = `5スキル総合レベル: <strong>Lv.${totalLv} / 25</strong>（Lv.3で専門職業！）`;
+      Object.values(D.SKILLS).forEach(sk => {
+        const xp = (state.skills && state.skills[sk.id]) || 0;
+        const lv = getSkillLevel(sk.id);
+        const curTh = th[lv - 1] || 0;
+        const nextTh = th[lv] || th[th.length - 1];
+        const pct = lv >= 5 ? 100 : Math.min(100, Math.round(((xp - curTh) / Math.max(1, nextTh - curTh)) * 100));
+        const chosenId = state.professions && state.professions[sk.id];
+        const chosenProf = chosenId ? sk.professions.find(p => p.id === chosenId) : null;
+
+        const card = document.createElement('div');
+        card.className = 'skill-card';
+        card.innerHTML = `
+          <div class="skill-head">
+            <span>${sk.emoji} ${sk.name}スキル</span>
+            <span>Lv.${lv}${lv >= 5 ? ' (MAX)' : ` (${xp}/${nextTh} XP)`}</span>
+          </div>
+          <div class="skill-bar"><div class="skill-bar-fill" style="width:${pct}%"></div></div>
+          <div style="font-size:11px;color:#6b4e35;">${sk.desc}</div>
+        `;
+        if (chosenProf) {
+          const pBadge = document.createElement('div');
+          pBadge.innerHTML = `<span class="prof-badge">⭐ 職業：${chosenProf.emoji} ${chosenProf.name}（${chosenProf.desc}）</span>`;
+          card.appendChild(pBadge);
+        } else if (lv >= 3) {
+          const pPrompt = document.createElement('div');
+          pPrompt.style.cssText = 'font-size:11px;color:#b45309;font-weight:900;';
+          pPrompt.textContent = '✨ Lv.3達成！専門職業を1つ選ぼう：';
+          card.appendChild(pPrompt);
+          const pRow = document.createElement('div');
+          pRow.className = 'prof-btn-row';
+          sk.professions.forEach(prof => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mini-btn sell-btn';
+            btn.style.cssText = 'padding:7px 6px;line-height:1.35;text-align:left;';
+            btn.innerHTML = `<strong>${prof.emoji} ${prof.name}</strong><br><span style="font-size:10px;font-weight:700;">${prof.desc}</span>`;
+            btn.addEventListener('click', () => {
+              if (!state.professions) state.professions = {};
+              state.professions[sk.id] = prof.id;
+              SoundFX.fanfare();
+              showToast(`⭐ ${sk.name}の専門職業「${prof.name}」になった！`);
+              updateHUD();
+              saveState();
+              renderBookContent();
+            });
+            pRow.appendChild(btn);
+          });
+          card.appendChild(pRow);
+        } else {
+          const locked = document.createElement('div');
+          locked.style.cssText = 'font-size:10.5px;color:#8c6e50;';
+          locked.textContent = `🔒 Lv.3で「${sk.professions[0].name}」or「${sk.professions[1].name}」を解放`;
+          card.appendChild(locked);
+        }
+        list.appendChild(card);
+      });
+      return;
+    }
+
+    if (currentBookTab === 'calendar') {
+      subbar.innerHTML = `現在: <strong>${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日</strong>（誕生日はプレゼント3倍！）`;
+      D.SEASONS.forEach((sName, sIdx) => {
+        const head = document.createElement('div');
+        head.className = 'cal-season-head';
+        head.textContent = `${['🌸', '☀️', '🍁', '❄️'][sIdx]} ${sName}の予定（1日〜15日）`;
+        list.appendChild(head);
+
+        const events = [];
+        Object.values(D.VILLAGERS).forEach(v => {
+          if (v.birthday && v.birthday.season === sIdx) {
+            const unlocked = !v.unlockedBy || !!state.projects[v.unlockedBy];
+            events.push({
+              day: v.birthday.day,
+              label: `🎂 ${v.name}の誕生日${unlocked ? '' : '（未移住）'}`,
+              sub: `大好物: ${(D.getItemDef(v.favorites[0]) || { name: '' }).name} など`
+            });
+          }
+        });
+        events.push({ day: 15, label: `🏆 ${sName}の作物祭り`, sub: 'お祭り広場で自慢の作物を出品！' });
+        events.sort((a, b) => a.day - b.day);
+
+        events.forEach(ev => {
+          const isToday = state.seasonIndex === sIdx && state.day === ev.day;
+          const row = document.createElement('div');
+          row.className = 'cal-row' + (isToday ? ' cal-today' : '');
+          row.innerHTML = `
+            <div><strong>${ev.day}日</strong> ${ev.label}</div>
+            <span style="font-size:10.5px;color:#78441e;">${isToday ? '★今日！' : ev.sub}</span>
+          `;
+          list.appendChild(row);
+        });
+      });
+      return;
+    }
+
     // Encyclopedia tab
     const allIds = D.ALL_ENCYCLOPEDIA_IDS;
     const foundCount = allIds.filter(id => state.discovered[id]).length;
@@ -3140,13 +3914,17 @@
         else if (t === 'path') col = '#d4a66a';
         else if (t === 'plaza') col = '#dfd0b8';
         else if (t === 'house' || t === 'door') col = '#b84c2f';
-        else if (t === 'bin') col = '#cf8f52';
+        else if (t === 'mailbox') col = '#e11d48';
+        else if (t === 'bin' || t === 'auto_chest') col = '#cf8f52';
         else if (t === 'board') col = '#f5c84b';
         else if (t === 'shrine') col = '#52c44d';
         else if (t === 'lamp') col = '#ffe08a';
         else if (t === 'shop') col = '#c94132';
         else if (t === 'barn') col = '#a12a22';
         else if (t === 'mine') col = '#615d5a';
+        else if (t === 'hotspring') col = '#38bdf8';
+        else if (t === 'minecart') col = '#fbbf24';
+        else if (t === 'big_log') col = '#78350f';
         else if (t === 'tree' || t === 'fence') col = pal.treeDark;
         else if (t === 'rock') col = '#858e99';
         if (state.plots[`${x},${y}`] && state.plots[`${x},${y}`].tilled) col = '#89562b';
@@ -3716,7 +4494,7 @@
     if (elClock) elClock.textContent = formatClock(state.timeMinutes || 360);
     elWeather.textContent = D.WEATHERS[state.weather].icon;
     elDev.textContent = `${getDevPercent()}%`;
-    if (elAchDot) elAchDot.classList.toggle('hidden', !hasUnclaimedAchievement());
+    if (elAchDot) elAchDot.classList.toggle('hidden', !(hasUnclaimedAchievement() || hasUnchosenProfession()));
     const elCraftDot = document.getElementById('craftDot');
     if (elCraftDot) {
       const hasSp = ((state.sprinklerBag && state.sprinklerBag.sprinkler) || 0) + ((state.sprinklerBag && state.sprinklerBag.quality_sprinkler) || 0) > 0;
@@ -3769,6 +4547,17 @@
     const luckShort = ['運:凶', '運:小凶', '運:普通', '運:吉', '運:大吉'][state.dailyLuck] || '運:普通';
     chips.push(`<span class="info-chip">${luck.emoji} ${luckShort}</span>`);
 
+    // 今日の誕生日住人
+    const bdayV = getTodayBirthdayVillager();
+    if (bdayV) {
+      chips.push(`<span class="info-chip highlight">🎂 ${bdayV.name}</span>`);
+    }
+
+    // 未読の手紙・未受取ギフト
+    if (hasUnreadMail()) {
+      chips.push(`<span class="info-chip highlight">✉️ 手紙</span>`);
+    }
+
     // 収穫可能な作物数
     let ripeCount = 0;
     Object.values(state.plots || {}).forEach(p => {
@@ -3783,7 +4572,7 @@
 
     // 未なで動物・収穫物あり動物
     const animals = state.animals || [];
-    const needPet = animals.filter(a => !a.pettedToday).length;
+    const needPet = animals.filter(a => !a.petted).length;
     const hasProd = animals.filter(a => a.hasProduct).length;
     if (hasProd > 0) {
       chips.push(`<span class="info-chip highlight">🥚 牧場 ${hasProd}</span>`);
@@ -3791,9 +4580,10 @@
       chips.push(`<span class="info-chip">🐾 なで ${needPet}</span>`);
     }
 
-    // 完成した加工マシン数
+    // 完成した加工マシン／自動チェスト完成品
     const mins = state.timeMinutes || 360;
-    const readyJobs = (state.machineJobs || []).filter(j => mins >= j.readyAtMin).length;
+    const readyJobs = (state.machineJobs || []).filter(j => mins >= j.readyAtMin).length
+      + (state.autoChest && state.autoChest.unlocked ? getAutoChestTotalCount(state.autoChest.output) : 0);
     if (readyJobs > 0) {
       chips.push(`<span class="info-chip highlight">⚙️ 加工済 ${readyJobs}</span>`);
     }
@@ -3821,7 +4611,7 @@
     const craftBtn = document.getElementById('craftDockBtn');
     if (craftBtn) craftBtn.addEventListener('click', () => { SoundFX.click(); openCraftModal(hasReadyMachineJob() ? 'artisan' : 'craft'); });
     document.getElementById('cookDockBtn').addEventListener('click', () => { SoundFX.click(); openCookModal(); });
-    document.getElementById('bookDockBtn').addEventListener('click', () => { SoundFX.click(); openBookModal('achievements'); });
+    document.getElementById('bookDockBtn').addEventListener('click', () => { SoundFX.click(); openBookModal(hasUnchosenProfession() ? 'skills' : 'achievements'); });
     document.getElementById('mapDockBtn').addEventListener('click', () => { SoundFX.click(); openMapModal(); });
     document.getElementById('bgmDockBtn').addEventListener('click', () => {
       const on = SoundFX.toggleBgm();
@@ -3836,6 +4626,14 @@
         currentBookTab = btn.dataset.bookTab;
         document.querySelectorAll('[data-book-tab]').forEach(b => b.classList.toggle('active', b === btn));
         renderBookContent();
+      });
+    });
+    document.querySelectorAll('[data-mail-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        currentMailTab = btn.dataset.mailTab;
+        document.querySelectorAll('[data-mail-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        renderMailContent();
       });
     });
     document.querySelectorAll('[data-craft-tab]').forEach(btn => {
@@ -4103,6 +4901,7 @@
         clockAccum = 0;
         state.timeMinutes = (state.timeMinutes || 360) + 10;
         if (elClock) elClock.textContent = formatClock(state.timeMinutes);
+        if (runAutoChestTick() > 0) updateHUD();
         if (state.timeMinutes >= 1440) {
           showToast('🌙 もう深夜0時！おうちに戻って休みました');
           startSleepSequence();
@@ -4535,6 +5334,16 @@
         if (t === 'fence') drawSpr(Sprites.fence, px, py);
         if (t === 'rock') drawSpr(Sprites.rock, px, py);
         if (t === 'bin') drawSpr(binOpenTimer > 0 ? Sprites.shippingBinOpen : Sprites.shippingBin, px, py);
+        if (t === 'auto_chest') {
+          drawSpr(Sprites.autoChest, px, py);
+          if (getAutoChestTotalCount(state.autoChest && state.autoChest.output) > 0) {
+            const b = Math.round(Math.sin(animTime * 6) * 1.2);
+            ctx.fillStyle = '#3b2110'; ctx.fillRect(px + 5, py - 6 + b, 6, 6);
+            ctx.fillStyle = '#86efac'; ctx.fillRect(px + 6, py - 5 + b, 4, 4);
+          }
+        }
+        if (t === 'minecart') drawSpr(Sprites.minecart, px, py);
+        if (t === 'big_log') drawSpr(Sprites.bigLog, px, py);
       }
     }
 
@@ -4609,8 +5418,27 @@
     const shrineFrame = Math.abs(Math.floor(animTime * 2.2)) % 2;
     const drawables = [];
     drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.house, 2 * TILE, 1 * TILE - 4) });
+    // Red Mailbox beside farmhouse (1,3) with bouncing unread mail icon
+    drawables.push({
+      sortY: 4 * TILE,
+      draw: () => {
+        drawSpr(Sprites.mailbox, 1 * TILE, 3 * TILE - 4);
+        if (hasUnreadMail()) {
+          const mb = Math.round(Math.sin(animTime * 5.5) * 1.4);
+          ctx.fillStyle = '#3b2110'; ctx.fillRect(1 * TILE + 4, 3 * TILE - 11 + mb, 8, 6);
+          ctx.fillStyle = '#fffdf5'; ctx.fillRect(1 * TILE + 5, 3 * TILE - 10 + mb, 6, 4);
+          ctx.fillStyle = '#e11d48'; ctx.fillRect(1 * TILE + 7, 3 * TILE - 9 + mb, 2, 2);
+        }
+      }
+    });
     drawables.push({ sortY: 3 * TILE, draw: () => drawSpr(Sprites.shopStall, 9 * TILE, 1.5 * TILE - 2) });
     drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.mine, 19 * TILE - 2, 2 * TILE - 4) });
+    if (state.projects.hotspring && Sprites.hotSpring) {
+      drawables.push({
+        sortY: 4 * TILE,
+        draw: () => drawSpr(Sprites.hotSpring[shrineFrame], 17 * TILE, 2 * TILE - 2)
+      });
+    }
     drawables.push({ sortY: 8 * TILE, draw: () => drawSpr(Sprites.well, 14 * TILE, 7 * TILE - 4) });
     // Bulletin Board with bouncing "!" badge if today's quest is unclaimed
     drawables.push({
