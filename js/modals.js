@@ -3071,6 +3071,10 @@ function renderSettingsContent() {
           <span>📊 情報バー表示</span>
           <button id="toggleInfoSuiteBtn" class="toggle-btn ${appSettings.showInfoSuite ? 'on' : ''}" type="button">${appSettings.showInfoSuite ? 'ON' : 'OFF'}</button>
         </div>
+        <div class="setting-row">
+          <span>✨ HD-2D高画質描画</span>
+          <button id="toggleHd2dBtn" class="toggle-btn ${appSettings.hd2d !== false ? 'on' : ''}" type="button">${appSettings.hd2d !== false ? 'ON' : 'OFF'}</button>
+        </div>
         <div class="setting-row-stack">
           <span>🔍 ズーム倍率</span>
           <div class="theme-pill-row">
@@ -3146,6 +3150,12 @@ function renderSettingsContent() {
       saveAppSettings();
       SoundFX.click();
       updateInfoSuiteBar();
+      renderSettingsContent();
+    });
+    body.querySelector('#toggleHd2dBtn').addEventListener('click', () => {
+      appSettings.hd2d = appSettings.hd2d === false;
+      saveAppSettings();
+      SoundFX.click();
       renderSettingsContent();
     });
     body.querySelectorAll('.zoomPill').forEach(btn => {
