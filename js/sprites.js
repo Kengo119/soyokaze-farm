@@ -1307,14 +1307,14 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 32x44 本家スタバレ風ドット絵キャラクター（外側白目＋内側色付き虹彩＋自然な頭身） ---
+  // --- 32x44 Octopath風2頭身チビキャラクター（案2採用：かわいい系48%／かっこいい系44%・4階調髪＆光の帯） ---
   function createPerson(opts, dir = 'down', frame = 0) {
     const c = makeCanvas(32, 44);
     const ctx = c.getContext('2d');
     const walk = frame === 1;
     const bob = walk ? -1 : 0;
 
-    // 左向きは右向きを左右反転して美しく対称に描画
+    // 左向きは右向きを左右反転
     if (dir === 'left') {
       const tmp = createPerson(opts, 'right', frame);
       ctx.save();
@@ -1325,390 +1325,565 @@ window.Sprites = (function () {
       return c;
     }
 
+    const charId = opts.charId || null;
+    const vibe = opts.vibe || (
+      (charId === 'goran' || charId === 'chen' || charId === 'ren') ? 'cool'
+        : (charId === 'mirabelle' || charId === 'lilia') ? 'cute'
+        : 'mid'
+    );
+    const isCool = vibe === 'cool';
+    const isCute = vibe === 'cute';
+
+    // 虹彩の明色（2階調用）を自動導出
+    const baseEye = opts.eyeColor || '#2e4a68';
+    const lightenHex = (hex, amt = 46) => {
+      const m = String(hex || '').replace('#', '');
+      if (m.length !== 6) return '#6b8cae';
+      const r = Math.min(255, parseInt(m.slice(0, 2), 16) + amt);
+      const g = Math.min(255, parseInt(m.slice(2, 4), 16) + amt);
+      const b = Math.min(255, parseInt(m.slice(4, 6), 16) + amt);
+      return `rgb(${r},${g},${b})`;
+    };
+
     const pal = {
-      O: opts.outline || '#472816', // キャラごとの濃い同系色輪郭（黒禁止）
-      u: opts.skinO || '#875438',   // 肌まわりのやさしいセルアウト輪郭
-      S: opts.skin || '#f2c9a0',    // 肌A/B/C
+      O: opts.outline || '#472816', // 濃い同系色輪郭（黒禁止）
+      u: opts.skinO || '#875438',   // 肌セルアウト輪郭
+      S: opts.skin || '#f2c9a0',    // 肌下地
       s: opts.skinSh || '#d19a6e',  // 肌影
       h: opts.skinHi || '#ffe9c9',  // 肌ハイライト
-      E: '#3d2315', // 上まぶた・まつ毛ライン
-      W: '#f5f2ea', // 自然なオフホワイト白目
-      I: opts.eyeColor || '#2e4a68', // キャラごとの色付き虹彩
-      F: opts.beard ? (opts.hair || '#6b4a2e') : (opts.skinSh || '#d19a6e'), // ゴランの自然な顎ひげ
-      H: opts.hair || '#6b4a2e',
-      L: opts.hairHi || '#965c34',
-      D: opts.hairSh || '#472612',
+      B: '#f4959e',                 // 頬色
+      E: '#3b2214',                 // まぶた・眉ライン
+      W: '#f7f4ec',                 // 白目
+      I: baseEye,                   // 虹彩濃
+      i: opts.eyeLight || lightenHex(baseEye, 48), // 虹彩明
+      w: '#ffffff',                 // 右上統一ハイライト
+      m: '#9e5c47',                 // 口1px
+      F: opts.beard ? (opts.hair || '#6b4a2e') : (opts.skinSh || '#d19a6e'),
+      H: opts.hair || '#6b4a2e',    // 髪下地
+      L: opts.hairHi || '#966b47',  // 髪ハイライト帯（光の横帯）
+      D: opts.hairSh || '#472e1a',  // 髪影（毛先締め）
       C: opts.shirt || '#d44b38',
       c: opts.shirtSh || '#962b1d',
       T: opts.collar || '#fff6e4',
+      t: '#dfd1ba',
       P: opts.pants || '#426ea8',
       p: opts.pantsSh || '#284875',
-      G: '#f7d259',
-      K: '#784627',
-      k: '#4f2b16',
+      G: '#f7d259',                 // 金バックル・ブローチ
+      b: '#4a2c18',                 // 革ベルト・帽子バンド
+      K: opts.bootColor || '#784627',
+      k: opts.bootDark || '#472512',
       A: opts.hat || opts.hair || '#e6bc58',
       a: opts.hatHi || opts.hairHi || '#fae48c',
       d: opts.hatSh || '#b58430',
-      R: opts.ribbon || opts.shirt || '#c94032'
+      R: opts.ribbon || opts.shirt || '#c94032',
+      r: '#ffd1e0'
     };
 
-    // 足元のやわらかい落陰影
-    pixelEllipse(ctx, 16, 40, 8, 2.4, 'rgba(0, 0, 0, 0.22)');
+    // 0-5: 足元の藍色の半透明接地影（ボトムアンカー y=40 固定）
+    pixelEllipse(ctx, 16, 40, 8.2, 2.5, 'rgba(20, 28, 60, 0.35)');
 
-    const ox = 4;
-    const oy = 6 + bob;
-    const hatStyle = opts.hatStyle || (opts.hat ? 'straw' : null);
+    const hatStyle = opts.hatStyle !== undefined ? opts.hatStyle : (opts.hat ? 'straw' : null);
     const outfit = opts.outfit || (opts.overalls ? 'overalls' : 'tunic');
+    // 髪型タイプ解決（住人6名＋主人公8プリセット対応）
+    const hairKind = charId === 'goran' ? 'short_cap'
+      : charId === 'chen' ? 'spiky_cap'
+      : charId === 'mirabelle' ? 'ponytail'
+      : charId === 'lily' ? 'outflip'
+      : charId === 'lilia' ? 'center_long'
+      : charId === 'ren' ? 'side_braid'
+      : opts.hairStyleId === 'h2' ? 'center_long'
+      : opts.hairStyleId === 'h3' ? 'ponytail'
+      : opts.hairStyleId === 'h5' ? 'side_braid'
+      : opts.hairStyleId === 'h7' ? 'outflip'
+      : opts.hairStyleId === 'h8' ? 'spiky_cap'
+      : opts.longHair ? 'center_long' : 'short';
 
-    // 帽子・頭頂部の共通グリッド（24列）
-    const topRows = hatStyle === 'straw' ? [
-      '........................',
-      '........OOOOOOOO........',
-      '......OOAAaaaaAAOO......',
-      '.....OAAaaaaaaaaAAO.....',
-      '.....OAAAAAAAAAAAAO.....',
-      '....OORRRRRRRRRRRROO....',
-      '...OAAARRRRRRRRRRAAAO...',
-      '..OAAAAaaaaaaaaaaAAAAO..',
-      '..OddddddddddddddddddO..'
-    ] : hatStyle === 'cap' ? [
-      '........................',
-      '........................',
-      '.......OOOOOOOOOO.......',
-      '.....OOAAAaaaaAAAOO.....',
-      '....OAAaaaaaaaaaaAAO....',
-      '....OAAAAAAAAAAAAAAO....',
-      '....OAAARRRGGRRRAAAO....',
-      '...OAAAAAAAAAAAAAAAAO...',
-      '...OddddddddddddddddO...'
-    ] : [
-      '........................',
-      '........................',
-      '........OOOOOOOO........',
-      '......OOHHLLLLHHOO......',
-      '.....OHHLLLLLLLLHHO.....',
-      '....OHHLLHHHHHHLLHHO....',
-      '...OHHHHHHHHHHHHHHHHO...',
-      '...OHHHHLLHHHHLLHHHHO...',
-      '...OHHDHHHHHHHHHHDHHO...'
-    ];
+    // 案2ベース頭身: coolは頭15px(y=7..21)+体脚19px(y=22..40)=34px(44.1%)、cute/midは頭16px(y=8..23)+体脚17px(y=24..40)=33px(48.5%)
+    const headY = (isCool ? 7 : 8) + bob;
+    const bodyY = (isCool ? 22 : 24) + bob;
+    const ox21 = 5; // 幅21列で中央 x=15 (5..25)
+
+    // 頭頂〜帽子グリッド（21列・4階調＋光の横帯）
+    const buildCrown21 = () => {
+      if (hatStyle === 'straw') {
+        return [
+          '.....OOOOOOOOOOO.....',
+          '...OOAAAaaaaaAAAOO...',
+          '..OAAaaaaaaaaaaaAAO..',
+          '..OAAARRRRRRRRRAAAO..',
+          '.OAAAaaaaaaaaaaaAAAO.',
+          '.OdddddddddddddddddO.'
+        ];
+      }
+      if (hatStyle === 'cap') {
+        // ゴランはキャップ縁中央に金のバックル1px(G)、チェンは金飾り帯
+        const bandRow = charId === 'chen'
+          ? '..OAAARRRGGGRRRAAAO..'
+          : '..OAAAbbbbGbbbbAAAO..';
+        return [
+          '.....OOOOOOOOOOO.....',
+          '...OOAAAaaaaaAAAOO...',
+          '..OAAaaaaaaaaaaaAAO..',
+          bandRow,
+          '.OAAAAAAAAAAAAAAAAAO.',
+          '.OdddddddddddddddddO.'
+        ];
+      }
+      if (hairKind === 'center_long') {
+        // センター分けロング（中央に分け目の谷＋頭頂〜上1/3にLの光の横帯）
+        return [
+          '....OOOOO.OOOOO......'.slice(0, 21),
+          '..OOHHHLLOHLLHHHOO...',
+          '.OHHLLLLLHDLLLLLHHO..',
+          '.OHHLLHHHHHHHHLLHHO..',
+          '.OHHHHHHHHHHHHHHHHO..',
+          '.OHHDHHHHHHHHHHDHHO..'
+        ];
+      }
+      // 帽子なし4階調ヘアトップ（頭頂〜上1/3に2〜3pxのhairHi横帯）
+      return [
+        '.....OOOOOOOOOOO.....',
+        '...OOHHHLLLLLHHHOO...',
+        '..OHHLLLLLLLLLLLHHO..',
+        '.OHHLLHHHHHHHHHLLHHO.',
+        '.OHHHHHHHHHHHHHHHHHO.',
+        '.OHHDHHHHHHHHHHHDHHO.'
+      ];
+    };
+
+    const crownRows = buildCrown21();
 
     if (dir === 'down') {
-      // ロングヘアの背後ボリューム
-      if (opts.longHair) {
+      // 1. 背面側の髪（リリアのセンター分けロング・リリィの外ハネ後部）
+      if (hairKind === 'center_long') {
         drawGrid(ctx, [
-          '...OOHH..........HHOO...',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '..OHHDH..........HDHHO..',
-          '...OHDH..........HDHO...',
-          '...OHDH..........HDHO...',
-          '....OO............OO....'
-        ], pal, ox, oy + 10);
+          '.OHHLH.........HLHHO.',
+          'OHHHDH.........HDHHHO',
+          'OHHHDH.........HDHHHO',
+          'OHHHDH.........HDHHHO',
+          'OHHDDH.........HDDHHO',
+          '.OHDDH.........HDDHO.',
+          '.OHDDO.........ODDHO.',
+          '..OOO...........OOO..'
+        ], pal, ox21, headY + 13);
+      } else if (hairKind === 'outflip') {
+        // 麦わら帽下の外ハネセミロング（肩の上で外側にキュッと跳ねる4階調毛先）
+        drawGrid(ctx, [
+          '..OHLH.........HLHO..',
+          '..OHHH.........HHHO..',
+          '.OHHDH.........HDHHO.',
+          'OOHDDH.........HDDHOO',
+          'ODDDDO.........ODDDDO',
+          '.OOOO...........OOOO.'
+        ], pal, ox21, headY + 11);
       }
 
-      // 胴体（衣装バリエーション）
-      const bodyRows = outfit === 'overalls' ? [
-        '......OOCCTTTTCCOO......',
-        '.....OCCCCTTTTCCCCO.....',
-        '....OCCOPCCCCCCPOCCO....',
-        '....OCCOGPPPPPPGOCCO....',
-        '....OCCOPPPPPPPPOCCO....',
-        '....OSSOPPPPPPPPOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '.......OPPPppPPPO.......',
-        '.......OPPPppPPPO.......'
-      ] : outfit === 'apron' ? [
-        '......OOCCTTTTCCOO......',
-        '.....OCCCCTTTTCCCCO.....',
-        '....OCCOCCTTTTCCOCCO....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OCCOCCTTTTCCOCCO....',
-        '....OSSOPTTTTTTPOSSO....',
-        '.....OOOPTTTTTTPOOO.....',
-        '......OPPPTTTTPPPO......',
-        '......OPppTTTTppPO......'
-      ] : outfit === 'sailor' ? [
-        '......OOCCTTTTCCOO......',
-        '.....OCCCCTTTTCCCCO.....',
-        '....OCCOTTTTTTTTOCCO....',
-        '....OCCOCCTTTTCCOCCO....',
-        '....OCCOCCCRRCCCOCCO....',
-        '....OSSOCCCTTTTCOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '......OPPPPPPPPPPO......',
-        '......OPpPPppPPpPO......'
+      // 2. 胴体＋脚・色分けブーツ（案2寸法：cool=19px / cute,mid=17px）
+      let torsoRows;
+      if (isCool) {
+        torsoRows = outfit === 'overalls' ? [
+          '...OOCCCTTTTCCCOO....',
+          '..OCCCCCTTTTCCCCCO...',
+          '.OCCOPCCCCCCCCPOCCO..',
+          '.OCCOGPPPPPPPPGOCCO..',
+          'OCCO.OPPPPPPPPO.OCCO.',
+          'OSSO.OPPPPPPPPO.OSSO.',
+          '.OO..ObbbbGbbbbO.OO..',
+          '.....OPPPPPPPPPO.....',
+          '.....OPPPPppPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....'
+        ] : outfit === 'sailor' ? [
+          '...OOCCCTTTTCCCOO....',
+          '..OCCCCcTTTTcCCCCO...',
+          '.OCCOCCCPPPPCCCOCCO..',
+          '.OSSOCCPPPPPPCCOSSO..',
+          '.OcSO.OPPPPPPPPO.OScO',
+          '..OO..ObbbbGbbbO..OO.',
+          '......OPPPPPPPPO.....',
+          '......OPPPppPPPO.....',
+          '......OPPpOpPPPO.....',
+          '......OPpO.OpPPO.....',
+          '......OPpO.OpPPO.....',
+          '......OppO.OppPO.....'
+        ] : [
+          '...OOCCCTTTTCCCOO....',
+          '..OCCCCCTTTTCCCCCO...',
+          '.OCCOCCCTTTTCCCOCCO..',
+          '.OCCOCCCCGGCCCCOCCO..',
+          '.OCCOCCCCCCCCCCOCCO..',
+          '.OSSObbbbGGbbbbOSSO..',
+          '..OO.OPPPPPPPPPO.OO..',
+          '.....OPPPPppPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPppO.OppPO.....'
+        ];
+      } else {
+        torsoRows = outfit === 'apron' ? [
+          '....OOCCTTTTCCOO.....',
+          '...OCCCTTTTTTCCCO....',
+          '..OCCOCCCTTGCCOCCO...',
+          '..OCCOCCCCCCCCOCCO...',
+          '..OCCObbbbGbbbOCCO...',
+          '..OSSOCTTTTTTCOSSO...',
+          '...OOCTTTTTTTTCOO....',
+          '...OCCTTTTTTTTCCO....',
+          '...OCcTTTTTTTTcCO....',
+          '...OccttttttttccO....'
+        ] : outfit === 'sailor' ? [
+          '....OOTTTTTTTTOO.....',
+          '...OOTTTTTTTTTTOO....',
+          '..OCCOTTTTRRTTTOCCO..',
+          '..OCCOCCCGRGCCCOCCO..',
+          '..OCCOCCCCCCCCCOCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOPPPPPPPPPOOO...',
+          '.....OPPPPppPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....'
+        ] : outfit === 'overalls' ? [
+          '....OOCCTTTTCCOO.....',
+          '...OCCCCTTTTCCCCO....',
+          '..OCCOPCCCCCCPOCCO...',
+          '..OCCOGPPPPPPGOCCO...',
+          '..OCCOPPPPPPPPOCCO...',
+          '..OSSObbbbGbbbOSSO...',
+          '...OOOPPPPPPPPOOO....',
+          '.....OPPPPppPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....'
+        ] : [
+          '....OOCCTTTTCCOO.....',
+          '...OCCCCTTTTCCCCO....',
+          '..OCCOCCTTTTCCOCCO...',
+          '..OCCOCCCGGCCCOCCO...',
+          '..OCCOCCCCCCCCOCCO...',
+          '..OSSObbbbGbbbOSSO...',
+          '...OOOPPPPPPPPOOO....',
+          '.....OPPPPppPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....'
+        ];
+      }
+      drawGrid(ctx, torsoRows, pal, ox21, bodyY);
+
+      // 色分けされたブーツ・足元（ボトムアンカー y=40 に接地）
+      const bootY = isCool ? 34 : 34;
+      const bootRows = walk ? [
+        '.....OKKkO.OpPPO.....',
+        '.....OKkkO.OKKKO.....',
+        '....OkkkkO.OKKkO.....',
+        '....OOOOO..OKkkO.....',
+        '...........OOOOO.....',
+        '.....................'
       ] : [
-        '......OOCCTTTTCCOO......',
-        '.....OCCCCTTTTCCCCO.....',
-        '....OCCOCCTTTTCCOCCO....',
-        '....OCCOCCCGGCCCOCCO....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OSSOccGGGGccOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '.......OPPPppPPPO.......',
-        '.......OPPPppPPPO.......'
+        '.....OKKKO.OKKKO.....',
+        '.....OKKkO.OkKKO.....',
+        '.....OKkkO.OkkKO.....',
+        '.....OkkkO.OkkkO.....',
+        '....OkkkkO.OkkkkO....',
+        '....OOOOO...OOOOO....'
       ];
-      drawGrid(ctx, bodyRows, pal, ox, oy + 19);
+      drawGrid(ctx, bootRows, pal, ox21, bootY);
 
-      // 脚と可愛い小さなブーツ（歩行時は片足ずつトコトコ）
-      const legRows = walk ? [
-        '.......OPpOOOpPPO.......',
-        '.......OKkOOOpPPO.......',
-        '.......OkkOOOKKkO.......',
-        '........OO..OkkkO.......',
-        '.............OOO........'
-      ] : [
-        '.......OPpOOOpPPO.......',
-        '.......OKkOOOkKKO.......',
-        '.......OKkOOOkKKO.......',
-        '.......OkkOOOkKkO.......',
-        '........OOO..OOO........'
-      ];
-      drawGrid(ctx, legRows, pal, ox, 6 + 28);
+      // 3. 顔＆前髪（5-1の系統別ルール＋前髪束分割＋4階調ヘア）
+      let faceRows;
+      if (isCool) {
+        // かっこいい系（頭15px: crown 6行 + face 9行 = 15px）：目3x2・目間3px・斜め眉1px＋まぶた1px
+        const bangTop = charId === 'goran'
+          ? '.OHHLLHHhSSShHHLLHHO.' // ゴラン：額をしっかり出す短髪
+          : charId === 'chen'
+            ? 'OOHLHHhSShhhSShHHLHOO' // チェン：帽子下から外へ跳ねる短髪
+            : '.OHHLLHHLLLLHHHDHHHO.'; // レン：精悍な斜め分け前髪
+        const bangMid = charId === 'chen'
+          ? 'ODHHEsshhhhhssEHHDHO.'
+          : '.OHDHEsshhhhhssEHDHO.';
+        faceRows = [
+          bangTop,
+          bangMid,
+          '.uHDSsEESSSSSEEsSDHu.', // 1px斜め眉＋まぶたライン
+          '.uHSSSIIwSSSIIwSSSHu.', // 目3x2・目間3px・右上ハイライト統一
+          '.uHSSSWiISSSWiISSSHu.',
+          '..uSSSSSSSSSSSSSSSu..',
+          '..uSsSSSSSmSSSSSsSu..',
+          opts.beard ? '...uSSFFFFFFFFFSSu...' : '...uSssSSSSSSSssSu...',
+          '.....uuOOOOOOOuu.....'
+        ];
+      } else if (isCute) {
+        // かわいい系（頭16px: crown 6行 + face 10行 = 16px）：目3x3低位置・目間2px・眉なし・頬色2px
+        const bang1 = hairKind === 'center_long'
+          ? '.OHHHDHhSSSShHDHHHO..' // リリア：綺麗なセンター分け前髪
+          : '.OHHHDHHhSShHHDHHHO..'; // ミラベル：ふんわり束分割前髪
+        faceRows = [
+          bang1,
+          '.uHDHSSShhhhSSSHDHu..',
+          '.uHSSSSSSSSSSSSSSHu..', // 眉なし・目を1段下げて愛らしく
+          '.uHSSSEIwSSEIwSSSHu..', // 目3x3・目間2px・右上ハイライト統一
+          '.uHSSSIIiSSIIiSSSHu..',
+          '.uHSSSWiiSSWiiSSSHu..',
+          '.uHSBBSSSSSSSSBBSHu..', // 必須・頬色2px
+          '..uSSSSSSmSSSSSSSu...',
+          '...uSssSSSSSSssSu....',
+          '.....uuOOOOOOuu......'
+        ];
+      } else {
+        // 中間系（リリィ・主人公 標準 頭16px）：目3x2・目間3px・薄眉・頬色1px
+        faceRows = [
+          '.OHHLLHHhSShHHDHHHO..',
+          '.OHDHssshhhhhsssHDHO.',
+          '.uHDSSsESSSSSEsSSDHu.',
+          '.uHSSSIIwSSSIIwSSSHu.', // 目3x2・右上ハイライト統一
+          '.uHSSSWiISSSWiISSSHu.',
+          '.uHSBSSSSSSSSSSBSSHu.', // 頬色1px
+          '..uSSSSSSSSSSSSSSSu..',
+          '..uSsSSSSSmSSSSSsSu..',
+          '...uSssSSSSSSSssSu...',
+          '.....uuOOOOOOOuu.....'
+        ];
+      }
 
-      // 正面の顔（本家スタバレ仕様：前髪落ち影＋外側白目＆内側色付き虹彩＋すっきり顎）
-      const faceRows = [
-        '....OOHHHHLLLLHHHHOO....',
-        '....OHHHDHHLLHHDHHHO....',
-        '....OHDHsshhhhssHDHO....',
-        '....uHSEEESSSSEEESHu....',
-        '....uHSWIISSSSIIWSHu....',
-        '....uHSWIISSSSIIWSHu....',
-        '.....uSSSSSSSSSSSSu.....',
-        '.....uSsSSSSSSSSsSu.....',
-        '......uSssSSSSssSu......',
-        '.......uuFFFFFFuu.......'
-      ];
-      drawGrid(ctx, faceRows, pal, ox, oy + 9);
-      drawGrid(ctx, topRows, pal, ox, oy);
+      drawGrid(ctx, faceRows, pal, ox21, headY + 6);
+      drawGrid(ctx, crownRows, pal, ox21, headY);
 
-      // チェンさんのスリムなメガネ表現
+      // 4. キャラ別特徴的な髪パーツ（前面・横への張り出し）
+      if (hairKind === 'spiky_cap') {
+        // チェン：帽子下から左右に3本、斜めに勢いよく跳ねる短髪毛束（4階調・クシ歯にならない有機的シルエット）
+        drawGrid(ctx, [
+          '.OOO.',
+          'OLLHO',
+          '.OHDO',
+          'OOHHO',
+          '.ODDO',
+          '..ODO',
+          '...OO'
+        ], pal, 2, headY + 6);
+        drawGrid(ctx, [
+          '.OOO.',
+          'OHLLO',
+          'ODHO.',
+          'OHHOO',
+          'ODDO.',
+          'ODO..',
+          'OO...'
+        ], pal, 25, headY + 6);
+      } else if (hairKind === 'ponytail') {
+        // ミラベル：右横のシュシュ結び目＋右肩までふんわり流れる毛束＋左上の花飾り
+        drawGrid(ctx, [
+          '.OO...',
+          'ORRO..',
+          'OHLLO.',
+          '.OLLO.',
+          '.OHHHO',
+          '.OHHHO',
+          '..OHHO',
+          '..OHDO',
+          '..OHDO',
+          '..ODDO',
+          '...ODO',
+          '...OO.'
+        ], pal, 23, headY + 5);
+        // 左上の髪飾りの花（ピンク花びら＋金芯）
+        px(ctx, 7, headY + 3, 5, 5, pal.O);
+        px(ctx, 8, headY + 4, 3, 3, pal.R);
+        px(ctx, 8, headY + 4, 1, 1, pal.r);
+        px(ctx, 9, headY + 5, 1, 1, pal.G);
+      } else if (hairKind === 'side_braid') {
+        // レン：片肩（向かって右肩前・鎖骨上）に垂れる太い三つ編み束（編み目の段差＋顎より下で先細り・左側はすっきり耳出しでオカッパ防止！）
+        drawGrid(ctx, [
+          '.OOOO.',
+          'OHLLHO',
+          'OHDDHO',
+          '.OHLHO',
+          'OHDDHO',
+          '.OHHHO',
+          'OHDDHO',
+          '.OGGGO', // 髪留め金具
+          '.OHDHO',
+          '..ODDO',
+          '..ODO.',
+          '...OO.'
+        ], pal, 19, headY + 13);
+      }
+
+      // チェンの細フレーム眼鏡
       if (opts.glasses) {
-        px(ctx, ox + 6, oy + 20, 5, 1, '#5e3c24');
-        px(ctx, ox + 13, oy + 20, 5, 1, '#5e3c24');
-        px(ctx, ox + 11, oy + 21, 2, 1, '#5e3c24');
-      }
-      // ミラベルさんの可愛いリボンアクセ
-      if (!hatStyle && opts.ribbon) {
-        px(ctx, ox + 15, oy + 4, 4, 3, pal.O);
-        px(ctx, ox + 16, oy + 5, 2, 1, pal.R);
-        px(ctx, ox + 17, oy + 4, 1, 2, pal.G);
+        px(ctx, ox21 + 5, headY + 9, 4, 1, '#5e3c24');
+        px(ctx, ox21 + 12, headY + 9, 4, 1, '#5e3c24');
+        px(ctx, ox21 + 9, headY + 10, 3, 1, '#5e3c24');
       }
 
     } else if (dir === 'up') {
-      // 後ろ向きの胴体
-      const backBody = outfit === 'overalls' ? [
-        '......OOCCCCCCCCOO......',
-        '.....OCCCCCCCCCCCCO.....',
-        '....OCCOPCCCCCCPOCCO....',
-        '....OCCOPPPPPPPPOCCO....',
-        '....OCCOPPPPPPPPOCCO....',
-        '....OSSOPPPPPPPPOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '.......OPPPppPPPO.......',
-        '.......OPPPppPPPO.......'
-      ] : outfit === 'apron' ? [
-        '......OOCCCCCCCCOO......',
-        '.....OCCCCCCCCCCCCO.....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OCCOCCTTTTCCOCCO....',
-        '....OCCOCCTTTCCCOCCO....',
-        '....OSSOPPPPPPPPOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '......OPPPPPPPPPPO......',
-        '......OPppPPPPppPO......'
-      ] : outfit === 'sailor' ? [
-        '......OOTTTTTTTTOO......',
-        '.....OOTTTTTTTTTTOO.....',
-        '....OCCOTTTTTTTTOCCO....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OSSOPPPPPPPPOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '......OPPPPPPPPPPO......',
-        '......OPpPPppPPpPO......'
-      ] : [
-        '......OOCCCCCCCCOO......',
-        '.....OCCCCCCCCCCCCO.....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OCCOCCCCCCCCOCCO....',
-        '....OSSOccccccCcOSSO....',
-        '.....OOOPPPPPPPPOOO.....',
-        '.......OPPPppPPPO.......',
-        '.......OPPPppPPPO.......'
+      // 後ろ向き（案2頭身＋4階調の後ろ髪＋特徴シルエット）
+      const backBody = [
+        '....OOCCCCCCCCOO.....',
+        '...OCCCCCCCCCCCCO....',
+        '..OCCOCCCCCCCCCOCCO..',
+        '..OCCOCCCCCCCCCOCCO..',
+        '..OSSObbbbGbbbbOSSO..',
+        '...OOOPPPPPPPPPOOO...',
+        '.....OPPPPppPPPO.....',
+        '.....OPPPpOpPPPO.....',
+        '.....OPPpO.OpPPO.....',
+        '.....OPPpO.OpPPO.....'
       ];
-      drawGrid(ctx, backBody, pal, ox, oy + 19);
-
-      const legRows = walk ? [
-        '.......OPpOOOpPPO.......',
-        '.......OPpOOOKkKO.......',
-        '.......OKkOOOkKkO.......',
-        '.......OkkO..OOO........',
-        '........OO..............'
+      drawGrid(ctx, backBody, pal, ox21, bodyY);
+      const bootRows = walk ? [
+        '.....OPPpO.OKKkO.....',
+        '.....OKKKO.OKkkO.....',
+        '.....OKKkO.OkkkkO....',
+        '.....OOOOO..OOOOO....',
+        '.....................'
       ] : [
-        '.......OPpOOOpPPO.......',
-        '.......OKkOOOkKKO.......',
-        '.......OKkOOOkKKO.......',
-        '.......OkkOOOkKkO.......',
-        '........OOO..OOO........'
+        '.....OKKKO.OKKKO.....',
+        '.....OKKkO.OkKKO.....',
+        '.....OKkkO.OkkKO.....',
+        '....OkkkkO.OkkkkO....',
+        '....OOOOO...OOOOO....'
       ];
-      drawGrid(ctx, legRows, pal, ox, 6 + 28);
+      drawGrid(ctx, bootRows, pal, ox21, 35);
 
-      // 後ろ頭（ふんわり丸い髪）
       const backHead = [
-        '...OOHHHHLLLLLLHHHHOO...',
-        '...OHHHLLLLLLLLLLHHHO...',
-        '...OHHHHHHHHHHHHHHHHO...',
-        '...OHHHLHHHHHHHHHLHHO...',
-        '...OHHHHHHHHHHHHHHHHO...',
-        '...OHHDHHHHHHHHHHDHHO...',
-        '....OHDDHHHHHHHHDDHO....',
-        '.....OODDDDDDDDDDOO.....',
-        '.......OOOOOOOOOO.......'
+        '..OOHHHLLLLLLHHHOO...',
+        '.OHHHLLLLLLLLLLHHHO..',
+        '.OHHLLHHHHHHHHLLHHO..',
+        '.OHHHHHHHHHHHHHHHHO..',
+        '.OHHHHHHHHHHHHHHHHO..',
+        '.OHHDHHHHHHHHHHDHHO..',
+        '..OHDDHHHHHHHHDDHO...',
+        '...OODDDDDDDDDDOO....',
+        '.....OOOOOOOOOO......'
       ];
-      drawGrid(ctx, backHead, pal, ox, oy + 9);
-      if (opts.longHair) {
+      drawGrid(ctx, backHead, pal, ox21, headY + 6);
+      if (hairKind === 'center_long') {
         drawGrid(ctx, [
-          '...OHHHLHHHHHHHHHLHHO...',
-          '...OHHDHHHHHHHHHHDHHO...',
-          '...OHDDHHHHHHHHHHDDHO...',
-          '....OOHDDHHHHHHDDHOO....',
-          '......OODDDDDDDDOO......',
-          '........OOOOOOOO........'
-        ], pal, ox, oy + 17);
+          '.OHHLHHHHHHHHHHLHHO..',
+          '.OHHDHHHHHHHHHHDHHO..',
+          '..OHDDHHHHHHHHDDHO...',
+          '...OODDDDDDDDDDOO....',
+          '.....OOOOOOOOOO......'
+        ], pal, ox21, headY + 14);
+      } else if (hairKind === 'ponytail') {
+        drawGrid(ctx, [
+          '.......OOOOO.........',
+          '......OHLLLHO........',
+          '......OHHHHHO........',
+          '......OHDDDHO........',
+          '.......ODDDO.........',
+          '........OOO..........'
+        ], pal, ox21, headY + 11);
+      } else if (hairKind === 'side_braid') {
+        drawGrid(ctx, [
+          '............OOOO.....',
+          '...........OHLLHO....',
+          '...........OHDDHO....',
+          '............OHDHO....',
+          '............ORRRO....',
+          '.............ODDO....',
+          '..............OO.....'
+        ], pal, ox21, headY + 13);
       }
-      drawGrid(ctx, topRows, pal, ox, oy);
+      drawGrid(ctx, crownRows, pal, ox21, headY);
 
     } else {
-      // 横向き（右向き）：本家スタバレ風横顔（後ろ側白目＋前側色付き虹彩）
+      // 横向き（右向き・案2頭身＋4階調横髪）
       const sideBody = walk ? [
-        '........OOCCTTTCCO......',
-        '.......OCCCCTTTCCCO.....',
-        '......OCCCCOPPPPCCO.....',
-        '.....OCCCOCcOGPPPPO.....',
-        '.....OCCCOCCOPPPPPO.....',
-        '......OSSOCcOPPPPPO.....',
-        '.......OOOOPPPPPPPO.....',
-        '........OPPPppPPPPPO....',
-        '.......OPPP..ppPPPO.....'
+        '......OOCCTTTCCO.....',
+        '.....OCCCCTTTCCCO....',
+        '....OCCCCOPPPPCCO....',
+        '...OCCCObGPPPPPPO....',
+        '....OSSO.OPPPPPPO....',
+        '.....OO..OPPPPPPPO...',
+        '........OPPP..pPPO...'
       ] : [
-        '........OOCCTTTCCO......',
-        '.......OCCCCTTTCCCO.....',
-        '.......OCCCOPPPPPPO.....',
-        '.......OCcCOGPPPPPO.....',
-        '.......OCCOOPPPPPPO.....',
-        '.......OSSOOPPPPPPO.....',
-        '........OOOPPPPPPPO.....',
-        '........OPPPppPPPPO.....',
-        '........OPPPppPPPPO.....'
+        '......OOCCTTTCCO.....',
+        '.....OCCCCTTTCCCO....',
+        '.....OCCCOPPPPPPO....',
+        '.....OCcCbGPPPPPO....',
+        '.....OSSOOPPPPPPO....',
+        '......OO.OPPPPPPO....',
+        '.........OPPPpPPO....'
       ];
-      drawGrid(ctx, sideBody, pal, ox, oy + 19);
-
-      const sideLegs = walk ? [
-        '......OPppO..OpPPO......',
-        '.....OKkkO....OKKkO.....',
-        '.....OkkkO....OkkkO.....',
-        '......OOO......OOO......',
-        '........................'
+      drawGrid(ctx, sideBody, pal, ox21, bodyY);
+      const sideBoots = walk ? [
+        '.....OKKkO...OKKkO...',
+        '....OkkkkO...OkkkO...',
+        '....OOOOO....OOOO....'
       ] : [
-        '........OPpOOOpPO.......',
-        '........OKkOOOKkO.......',
-        '........OKkOOOKkO.......',
-        '........OkkOOOkkO.......',
-        '.........OOO..OO........'
+        '........OKKkOOKKkO...',
+        '........OKkkOOkKkO...',
+        '........OkkkkOkkkO...',
+        '........OOOOO.OOOO...'
       ];
-      drawGrid(ctx, sideLegs, pal, ox, 6 + 28);
+      drawGrid(ctx, sideBoots, pal, ox21, 35);
 
-      // スタバレ風のすっきりした横顔
       const sideHead = [
-        '....OOHHHHLLLLHHHO......',
-        '....OHHHLLHHHHHSShu.....',
-        '...OHHHLHHHHHHSShhu.....',
-        '...OHHHHHHHHHSSEEEu.....',
-        '...OHDHHHHHHHSSWIIu.....',
-        '...OHDHHHSHHHSSWIIu.....',
-        '....OOHHHDDHHSSSSSu.....',
-        '.....OOHDDHHsSSSSSu.....',
-        '.......OOuHssSSSSu......',
-        '.........uuFFFFFu.......'
+        '..OOHHHLLLLLHHHO.....',
+        '.OHHLLLLLHHHHSShu....',
+        '.OHHLHHHHHHHSShhu....',
+        '.OHHHHHHHHHSSSEEu....',
+        '.OHDHHHHHHHSSIIwu....',
+        '.OHDHHHSHHHSSWiIu....',
+        '..OOHHDDHHHHSSSSu....',
+        '...OODDDHHsSSSSSu....',
+        '.....OOOOuuSSSSu.....',
+        '..........uuOOOu.....'
       ];
-      drawGrid(ctx, sideHead, pal, ox, oy + 9);
-
-      if (opts.longHair) {
+      drawGrid(ctx, sideHead, pal, ox21, headY + 6);
+      if (hairKind === 'ponytail' || hairKind === 'center_long' || hairKind === 'side_braid') {
         drawGrid(ctx, [
-          '..OHHDH.................',
-          '..OHHDHH................',
-          '..OHHDDH................',
-          '...OHDDH................',
-          '...OODDO................',
-          '....OOO.................'
-        ], pal, ox, oy + 16);
+          'OHLHO................',
+          'OHDHO................',
+          'OHDDO................',
+          '.ODDO................',
+          '..OO.................'
+        ], pal, ox21, headY + 12);
       }
-
-      // 横向き帽子（キャップはツバが右へ伸びる）
-      const sideTop = hatStyle === 'cap' ? [
-        '........................',
-        '........................',
-        '.......OOOOOOOOOO.......',
-        '.....OOAAAaaaaAAAOO.....',
-        '....OAAaaaaaaaaaaAAO....',
-        '....OAAAAAAAAAAAAAAO....',
-        '....OAAAAAAAAARRRRAAO...',
-        '...OAAAAAAAAAAAAAAAAAO..',
-        '...OdddddddddddddddddO..'
-      ] : topRows;
-      drawGrid(ctx, sideTop, pal, ox, oy);
+      const sideCrown = hatStyle === 'cap' ? [
+        '.....OOOOOOOOOOO.....',
+        '...OOAAAaaaaaAAAOO...',
+        '..OAAaaaaaaaaaaaAAO..',
+        '..OAAAbbbbbbbbGAAAO..',
+        '.OAAAAAAAAAAAAAAAAAAO',
+        '.OddddddddddddddddddO'
+      ] : crownRows;
+      drawGrid(ctx, sideCrown, pal, ox21, headY);
     }
 
-    // 固有シルエット要素（仕様書 3-4：シルエットだけで誰か判別できる小物）
+    // 固有シルエット小物（足元・腰位置を案2頭身に最適化）
     if (opts.prop && dir === 'down') {
       const O2 = pal.O;
       if (opts.prop === 'belt') {
-        // ゴラン：腰の道具ベルト＋黄色い巻尺
-        px(ctx, 10, 29 + bob, 12, 3, O2);
-        px(ctx, 11, 30 + bob, 10, 1, '#5e3b1f');
-        px(ctx, 19, 29 + bob, 4, 4, O2);
-        px(ctx, 20, 30 + bob, 2, 2, '#facc15');
+        px(ctx, 18, 28 + bob, 4, 4, O2);
+        px(ctx, 19, 29 + bob, 2, 2, '#facc15');
       } else if (opts.prop === 'pack') {
-        // チェン：左右にはみ出す大きな行商人背負い袋
-        px(ctx, 2, 19 + bob, 5, 11, O2);
-        px(ctx, 3, 20 + bob, 3, 9, '#b57b3c');
-        px(ctx, 25, 19 + bob, 5, 11, O2);
-        px(ctx, 26, 20 + bob, 3, 9, '#b57b3c');
-        px(ctx, 3, 21 + bob, 2, 3, '#e8bc72');
+        px(ctx, 3, 21 + bob, 5, 10, O2);
+        px(ctx, 4, 22 + bob, 3, 8, '#b57b3c');
+        px(ctx, 24, 21 + bob, 5, 10, O2);
+        px(ctx, 25, 22 + bob, 3, 8, '#b57b3c');
+        px(ctx, 4, 23 + bob, 2, 2, '#e8bc72');
       } else if (opts.prop === 'bucket') {
-        // ミラ：手に持ったミルクバケツ
-        px(ctx, 23, 28 + bob, 6, 7, O2);
-        px(ctx, 24, 29 + bob, 4, 5, '#cbd5e1');
-        px(ctx, 24, 29 + bob, 4, 2, '#fffdf5');
+        px(ctx, 22, 29 + bob, 6, 7, O2);
+        px(ctx, 23, 30 + bob, 4, 5, '#cbd5e1');
+        px(ctx, 23, 30 + bob, 4, 2, '#ffffff');
       } else if (opts.prop === 'rod') {
-        // リリィ：肩から斜めに伸びる釣竿
         for (let i = 0; i < 11; i++) {
-          px(ctx, 22 + Math.floor(i * 0.6), 24 - i + bob, 2, 2, O2);
-          px(ctx, 22 + Math.floor(i * 0.6), 24 - i + bob, 1, 1, '#d9a452');
+          px(ctx, 22 + Math.floor(i * 0.55), 25 - i + bob, 2, 2, O2);
+          px(ctx, 22 + Math.floor(i * 0.55), 25 - i + bob, 1, 1, '#d9a452');
         }
-        px(ctx, 28, 14 + bob, 1, 8, '#e0f2fe');
+        px(ctx, 28, 15 + bob, 1, 8, '#e0f2fe');
       } else if (opts.prop === 'staff') {
-        // リリア：森の薬草師の細い魔法の杖＋光る葉宝石
-        px(ctx, 25, 15 + bob, 3, 22, O2);
-        px(ctx, 26, 16 + bob, 1, 20, '#8f623d');
-        px(ctx, 24, 12 + bob, 5, 5, O2);
-        px(ctx, 25, 13 + bob, 3, 3, '#6ee7b7');
-        px(ctx, 26, 13 + bob, 1, 1, '#ecfdf5');
+        px(ctx, 24, 15 + bob, 3, 23, O2);
+        px(ctx, 25, 16 + bob, 1, 21, '#8f623d');
+        px(ctx, 23, 12 + bob, 5, 5, O2);
+        px(ctx, 24, 13 + bob, 3, 3, '#6ee7b7');
+        px(ctx, 25, 13 + bob, 1, 1, '#ecfdf5');
       } else if (opts.prop === 'forge') {
-        // レン：前掛けの赤い炎マーク
-        px(ctx, 14, 28 + bob, 4, 5, O2);
-        px(ctx, 15, 29 + bob, 2, 3, '#f97316');
-        px(ctx, 15, 30 + bob, 2, 1, '#fef08a');
+        px(ctx, 14, 27 + bob, 4, 5, O2);
+        px(ctx, 15, 28 + bob, 2, 3, '#f97316');
+        px(ctx, 15, 29 + bob, 2, 1, '#fef08a');
       }
     }
 
@@ -1823,74 +1998,128 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 64x64 ネイティブ解像度・斜め向き（3/4アングル）スタバレ風住人ポートレート（5表情差分対応） ---
+  // --- 64x64 Octopath風住人ポートレート（4階調髪＋光の横帯・6名固有ヘア・案2頭身整合・5表情差分） ---
   function createPortrait(id, mood = 'normal') {
     const c = makeCanvas(64, 64);
     const ctx = c.getContext('2d');
 
-    const cfg = {
+    const cfgMap = {
       goran: {
+        outline: '#3e2a1a',
+        skin: '#e5ae7d', skinHi: '#f8d7b0', skinSh: '#bd8355', skinDeep: '#9c643b', skinO: '#734529',
         bgTop: '#dcebc6', bgBot: '#bfd4a1', bgGlow: '#f2f7e4',
-        shirt: '#7a4a2e', shirtHi: '#a36844', shirtSh: '#4f2e1b', collar: '#d9c2a3', suspenders: '#3e2a1a',
-        hair: '#6b4a2e', hairHi: '#966b47', hairSh: '#472e1a',
+        shirt: '#7a4a2e', shirtHi: '#a36844', shirtSh: '#4f2e1b', collar: '#efe3ce', suspenders: '#3e2a1a',
+        hair: '#6b4a2e', hairHi: '#a67953', hairSh: '#452b17',
         irisDark: '#59361c', irisLight: '#9e6835',
-        hat: '#5d753b', hatHi: '#85a356', hatSh: '#3d4f25', ribbon: '#4a2e19',
-        hatStyle: 'cap', beard: true
+        hat: '#5d753b', hatHi: '#8cb058', hatSh: '#3d4f25', ribbon: '#3b2416',
+        hatStyle: 'cap', capGoldBuckle: true, beard: true, hairKind: 'goran_short',
+        hairTopSpans: [[24, 39], [21, 42], [19, 44], [18, 45]],
+        bangsSpans: [[19, 24], [26, 30], [37, 43]], // 額を大きく出す短い分割前髪
+        backHairSpans: []
       },
       chen: {
+        outline: '#362418',
+        skin: '#cf9363', skinHi: '#ebb98d', skinSh: '#a36b41', skinDeep: '#82502c', skinO: '#5e361e',
         bgTop: '#f8ebd0', bgBot: '#e3ca9b', bgGlow: '#fff7e6',
         shirt: '#c9a15e', shirtHi: '#e6c380', shirtSh: '#8f6c34', collar: '#3b2416',
-        hair: '#2e2620', hairHi: '#574a40', hairSh: '#1a140f',
+        hair: '#362c25', hairHi: '#6b5b4f', hairSh: '#1f1814',
         irisDark: '#473624', irisLight: '#856746',
-        hat: '#a84a3e', hatHi: '#cf6b5d', hatSh: '#752d24', ribbon: '#f5cc53',
-        hatStyle: 'cap', glasses: true
+        hat: '#a84a3e', hatHi: '#d46e60', hatSh: '#752d24', ribbon: '#f5cc53',
+        hatStyle: 'cap', glasses: true, hairKind: 'chen_spiky',
+        hairTopSpans: [[24, 39], [21, 42], [19, 44], [18, 45]],
+        bangsSpans: [[18, 25], [27, 32], [35, 44]],
+        // 帽子下から左右に2〜3本ツンと跳ねる短髪スパン
+        backHairSpans: [
+          { y: 19, spans: [[13, 19], [14, 19], [16, 20], [11, 18], [13, 19], [15, 19], [14, 18], [16, 19]] },
+          { y: 19, spans: [[44, 50], [44, 49], [43, 47], [45, 52], [44, 50], [44, 48], [45, 49], [44, 47]] }
+        ]
       },
       mirabelle: {
+        outline: '#5a3a20',
+        skin: '#f5c9a0', skinHi: '#ffe7cb', skinSh: '#d99e72', skinDeep: '#bd7e54', skinO: '#8a5536',
         bgTop: '#dcf2e6', bgBot: '#b2dec7', bgGlow: '#f0fbf5',
         shirt: '#3f6b5a', shirtHi: '#5e947f', shirtSh: '#26473a', collar: '#fff7e8',
-        hair: '#a8763e', hairHi: '#d49f61', hairSh: '#734d22',
+        hair: '#ad783e', hairHi: '#e6b273', hairSh: '#734b20',
         irisDark: '#266140', irisLight: '#5ab87c',
-        ribbon: '#f56e98', hatStyle: null, longHair: true, lashes: true, rosy: true
+        ribbon: '#f56e98', hatStyle: null, lashes: true, rosy: true, hairKind: 'mirabelle_ponytail',
+        hairTopSpans: [[25, 39], [22, 42], [20, 44], [19, 45], [18, 45], [18, 45], [18, 45]],
+        bangsSpans: [[18, 45], [18, 45], [18, 45]],
+        // 頭の右横の結び目から右肩の上までふんわり流れるポニーテール束
+        backHairSpans: [
+          [44, 49], [44, 51], [45, 53], [45, 54], [46, 55], [46, 56], [46, 56], [46, 56],
+          [45, 56], [45, 56], [45, 55], [45, 55], [45, 54], [45, 54], [45, 53], [45, 53],
+          [45, 52], [45, 52], [45, 51], [45, 51], [45, 50], [46, 50], [46, 49], [46, 49],
+          [46, 48], [47, 48], [47, 47]
+        ]
       },
       lily: {
+        outline: '#5a4628',
+        skin: '#e8b384', skinHi: '#fae0c0', skinSh: '#c48a5c', skinDeep: '#a36b40', skinO: '#784b2c',
         bgTop: '#d9effc', bgBot: '#b0d8f2', bgGlow: '#edf8ff',
         shirt: '#3e5a7a', shirtHi: '#6083ab', shirtSh: '#253952', collar: '#ffffff',
-        hair: '#c9a15e', hairHi: '#ebd094', hairSh: '#947034',
+        hair: '#c9a15e', hairHi: '#f2d99c', hairSh: '#8f692c',
         irisDark: '#24588a', irisLight: '#5ea9e6',
         hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', ribbon: '#3e5a7a',
-        hatStyle: 'straw', longHair: true, lashes: true, rosy: true
+        hatStyle: 'straw', lashes: true, rosy: true, hairKind: 'lily_outflip',
+        hairTopSpans: [[24, 39], [22, 41], [20, 43], [19, 44]],
+        bangsSpans: [[18, 45], [18, 45], [18, 45]],
+        // 麦わら帽子下の外ハネセミロング（肩の上で左右外側にキュッと反り上がるスパン）
+        backHairSpans: [
+          [16, 47], [16, 47], [16, 47], [16, 47], [15, 48], [15, 48], [15, 48], [15, 48],
+          [15, 48], [14, 49], [14, 49], [13, 50], [12, 51], [11, 52], [10, 53], [9, 54],
+          [10, 53], [12, 51]
+        ]
       },
       lilia: {
+        outline: '#4a3860',
+        skin: '#f5cb9f', skinHi: '#ffe9cf', skinSh: '#d69d72', skinDeep: '#b87d54', skinO: '#825238',
         bgTop: '#ebe3f7', bgBot: '#cabce6', bgGlow: '#f7f3fc',
         shirt: '#8a6ba0', shirtHi: '#ad8ec4', shirtSh: '#593f6e', collar: '#e8f7e4',
-        hair: '#7a6a9a', hairHi: '#a796c9', hairSh: '#4e406b',
+        hair: '#7a6a9a', hairHi: '#b4a3d9', hairSh: '#4a3b69',
         irisDark: '#4f367d', irisLight: '#9774d4',
-        ribbon: '#f2a2c4', hatStyle: null, longHair: true, lashes: true, rosy: true
+        ribbon: '#f2a2c4', hatStyle: null, lashes: true, rosy: true, hairKind: 'lilia_center_long',
+        // センター分け頭頂（中央にわずかな分け目ディップ）
+        hairTopSpans: [[24, 39], [21, 42], [19, 44], [18, 45], [17, 46], [17, 46], [17, 46]],
+        bangsSpans: [[17, 30], [34, 46]], // 左右対称センター分けカーテンバング
+        // 左右対称に肩〜胸元へ流れるロングヘアスパン
+        backHairSpans: [
+          [15, 48], [14, 49], [14, 49], [13, 50], [13, 50], [13, 50], [13, 50], [12, 51],
+          [12, 51], [12, 51], [12, 51], [13, 50], [13, 50], [13, 50], [13, 50], [14, 49],
+          [14, 49], [14, 49], [15, 48], [15, 48], [16, 47], [16, 47], [17, 46], [18, 45],
+          [19, 44], [20, 43]
+        ]
       },
       ren: {
+        outline: '#4a1e16',
+        skin: '#e3ab7b', skinHi: '#f7d4ae', skinSh: '#ba8052', skinDeep: '#996139', skinO: '#704127',
         bgTop: '#f5e2de', bgBot: '#d9bab4', bgGlow: '#fcf2f0',
         shirt: '#a84a3e', shirtHi: '#cf6b5d', shirtSh: '#6e2a22', collar: '#3b2416',
-        hair: '#8a3e2e', hairHi: '#b85c48', hairSh: '#592318',
+        hair: '#8f3f2e', hairHi: '#c96a54', hairSh: '#541f15',
         irisDark: '#7a4a2e', irisLight: '#c4804d',
-        ribbon: '#a84a3e', hatStyle: null
+        ribbon: '#f5cc53', hatStyle: null, hairKind: 'ren_braid',
+        hairTopSpans: [[24, 39], [21, 42], [19, 44], [18, 45], [18, 45], [18, 45], [18, 45]],
+        bangsSpans: [[18, 45], [18, 45], [18, 45]],
+        // 背面は左耳後ろをタイトに収めオカッパ感をゼロにし、右肩前に太い三つ編み束を垂らす
+        backHairSpans: [
+          { segY: 27, spans: [[42, 49], [41, 50], [41, 50], [42, 49]] },
+          { segY: 31, spans: [[42, 49], [41, 50], [41, 49], [42, 48]] },
+          { segY: 35, spans: [[42, 48], [41, 49], [41, 48], [42, 47]] },
+          { segY: 39, spans: [[42, 47], [41, 48], [42, 47], [42, 46]] }, // 顎ライン(y=40)より下で段階的に先細り
+          { segY: 43, spans: [[42, 46], [42, 46], [42, 45]] },
+          { segY: 46, tie: true, spans: [[42, 45], [42, 45]] },          // 髪留め紐
+          { segY: 48, tip: true, spans: [[42, 45], [42, 44], [43, 44], [43, 43]] } // 細い毛先締め
+        ]
       }
-    }[id] || {
-      bgTop: '#f8ebd0', bgBot: '#e3ca9b', bgGlow: '#fff7e6',
-      shirt: '#d44b38', shirtHi: '#eb705e', shirtSh: '#962b1d', collar: '#fff7e8',
-      hair: '#693d20', hairHi: '#965c34', hairSh: '#472612',
-      irisDark: '#2f547d', irisLight: '#5e8fc2',
-      hat: '#e6bc58', hatHi: '#fae48c', hatSh: '#b58430', ribbon: '#c94032',
-      hatStyle: 'straw'
     };
 
-    const O = '#4f2c19';     // 温かみのある焦げ茶アウトライン
-    const skinO = '#7d4b30'; // 肌専用の自然な輪郭色
-    const skin = '#f5c79c';
-    const skinHi = '#ffe3c4';
-    const skinSh = '#dfa275';
-    const skinDeep = '#c48156';
+    const cfg = cfgMap[id] || cfgMap.goran;
+    const O = cfg.outline || '#4f2c19';
+    const skinO = cfg.skinO || '#7d4b30';
+    const skin = cfg.skin || '#f5c79c';
+    const skinHi = cfg.skinHi || '#ffe3c4';
+    const skinSh = cfg.skinSh || '#dfa275';
+    const skinDeep = cfg.skinDeep || '#c48156';
 
-    // スパン配列から滑らかな1px輪郭＋塗りを描画するヘルパー
     function fillSpans(startY, spans, col) {
       ctx.fillStyle = col;
       for (let i = 0; i < spans.length; i++) {
@@ -1920,134 +2149,183 @@ window.Sprites = (function () {
       }
     }
 
-    // 1. やさしい背景グラデーション＋やわらかい光
+    // 1. 背景（チェッカー帯なし・上→下トーン＋後光）
     px(ctx, 0, 0, 64, 34, cfg.bgTop);
-    ditherRect(ctx, 0, 28, 64, 10, cfg.bgBot, 2, 0);
-    px(ctx, 0, 36, 64, 28, cfg.bgBot);
-    pixelEllipse(ctx, 32, 26, 22, 18, cfg.bgGlow);
+    px(ctx, 0, 34, 64, 30, cfg.bgBot);
+    pixelEllipse(ctx, 32, 27, 22, 18, cfg.bgGlow);
     px(ctx, 0, 0, 64, 1, 'rgba(255,252,240,0.45)');
     px(ctx, 0, 0, 1, 64, 'rgba(255,252,240,0.45)');
 
-    // 2. ロングヘアの後ろ髪（3/4アングルで両肩に流れるシルエット）
-    if (cfg.longHair) {
-      const backHair = [
-        [15, 45], [14, 46], [13, 47], [13, 48], [12, 48], [12, 49], [12, 49], [12, 49],
-        [12, 49], [13, 49], [13, 49], [13, 48], [13, 48], [14, 48], [14, 48], [14, 48],
-        [14, 48], [15, 47], [15, 47], [15, 47], [15, 46], [16, 46], [16, 45], [16, 45],
-        [16, 44], [17, 44], [17, 43], [18, 43], [18, 42], [19, 41], [20, 40], [21, 39]
-      ];
-      outlineSpans(18, backHair, O);
-      fillSpans(18, backHair, cfg.hair);
-      // 髪の流れハイライト＆シャドウ
-      px(ctx, 14, 24, 3, 22, cfg.hairSh);
-      px(ctx, 17, 22, 2, 20, cfg.hairHi);
-      px(ctx, 44, 24, 3, 18, cfg.hairHi);
-      px(ctx, 46, 28, 2, 16, cfg.hairSh);
+    // 2. 背面側の髪レイヤー（backHairSpans を4階調で描画）
+    if (cfg.hairKind === 'chen_spiky') {
+      // チェン：帽子下から左右に2〜3本外へ跳ねる短髪（4階調）
+      cfg.backHairSpans.forEach((side, sIdx) => {
+        outlineSpans(side.y, side.spans, O);
+        fillSpans(side.y, side.spans, cfg.hair);
+        side.spans.forEach(([x0, x1], rIdx) => {
+          const y = side.y + rIdx;
+          if (rIdx === 0 || rIdx === 3) {
+            px(ctx, sIdx === 0 ? x0 + 1 : x1 - 2, y, 2, 1, cfg.hairHi);
+          }
+          // 跳ねた毛先1〜2pxを hairSh で締める
+          px(ctx, sIdx === 0 ? x0 : x1 - 1, y, 2, 1, cfg.hairSh);
+        });
+      });
+    } else if (cfg.hairKind === 'mirabelle_ponytail') {
+      // ミラベル：右横の結び目＋右肩を流れるポニーテール（4階調）
+      const pt = cfg.backHairSpans;
+      outlineSpans(17, pt, O);
+      fillSpans(17, pt, cfg.hair);
+      for (let i = 0; i < pt.length; i++) {
+        const [x0, x1] = pt[i];
+        const y = 17 + i;
+        if (i >= 2 && i <= 6) {
+          // ポニテ上部のツヤ光帯
+          px(ctx, x0 + 2, y, Math.max(2, x1 - x0 - 3), 1, cfg.hairHi);
+        } else if (i >= pt.length - 5) {
+          // 毛先を hairSh で締める
+          px(ctx, x0, y, x1 - x0 + 1, 1, cfg.hairSh);
+        } else {
+          px(ctx, x0, y, 2, 1, cfg.hairSh);
+          px(ctx, x1 - 2, y, 2, 1, cfg.hairHi);
+        }
+      }
+      // 結び目のシュシュリボン（ピンク＋金留め）
+      px(ctx, 43, 17, 5, 5, O);
+      px(ctx, 44, 18, 3, 3, cfg.ribbon);
+      px(ctx, 45, 19, 1, 1, '#f7d259');
+    } else if (cfg.hairKind === 'lily_outflip') {
+      // リリィ：麦わら帽下の外ハネセミロング（肩上で左右外側にキュッと反り上がる）
+      const ofSpans = cfg.backHairSpans;
+      outlineSpans(22, ofSpans, O);
+      fillSpans(22, ofSpans, cfg.hair);
+      for (let i = 0; i < ofSpans.length; i++) {
+        const [x0, x1] = ofSpans[i];
+        const y = 22 + i;
+        if (i >= 2 && i <= 5) {
+          px(ctx, x0 + 1, y, 4, 1, cfg.hairHi);
+          px(ctx, x1 - 4, y, 4, 1, cfg.hairHi);
+        }
+        if (i >= ofSpans.length - 4) {
+          // 外ハネ先端を hairSh で締める
+          px(ctx, x0, y, 4, 1, cfg.hairSh);
+          px(ctx, x1 - 3, y, 4, 1, cfg.hairSh);
+        } else {
+          px(ctx, x0, y, 1, 1, cfg.hairSh);
+          px(ctx, x1, y, 1, 1, cfg.hairSh);
+        }
+      }
+    } else if (cfg.hairKind === 'lilia_center_long') {
+      // リリア：左右対称に流れるセンター分けロング（4階調）
+      const lg = cfg.backHairSpans;
+      outlineSpans(20, lg, O);
+      fillSpans(20, lg, cfg.hair);
+      for (let i = 0; i < lg.length; i++) {
+        const [x0, x1] = lg[i];
+        const y = 20 + i;
+        if (i >= 2 && i <= 5) {
+          px(ctx, x0 + 2, y, 4, 1, cfg.hairHi);
+          px(ctx, x1 - 5, y, 4, 1, cfg.hairHi);
+        } else if (i >= lg.length - 5) {
+          px(ctx, x0, y, x1 - x0 + 1, 1, cfg.hairSh);
+        } else {
+          px(ctx, x0, y, 2, 1, cfg.hairSh);
+          px(ctx, x0 + 3, y, 2, 1, cfg.hairHi);
+          px(ctx, x1 - 4, y, 2, 1, cfg.hairHi);
+          px(ctx, x1 - 1, y, 2, 1, cfg.hairSh);
+        }
+      }
     }
 
-    // 3. 肩・胴体（3/4アングルの自然な傾斜）
+    // 3. 肩・胴体（既適用維持：肩3px内側スリム化・案2頭身と整合）
     const bodySpans = [
-      [21, 41], [18, 44], [16, 46], [14, 48], [13, 49], [12, 50],
-      [11, 51], [10, 52], [10, 52], [9, 53], [9, 53], [9, 54],
-      [8, 54], [8, 54], [8, 55], [8, 55], [8, 55], [8, 55]
+      [23, 39], [20, 42], [18, 44], [16, 46], [15, 47], [14, 48],
+      [13, 49], [12, 50], [12, 50], [11, 51], [11, 51], [11, 52],
+      [11, 52], [11, 52], [11, 52], [11, 52], [11, 52], [11, 52]
     ];
     outlineSpans(46, bodySpans, O);
     fillSpans(46, bodySpans, cfg.shirt);
-    // 左（背面側）シェーディング＆右（光側）ハイライト
-    px(ctx, 10, 51, 8, 13, cfg.shirtSh);
-    px(ctx, 18, 49, 4, 15, cfg.shirtSh);
-    px(ctx, 35, 49, 10, 14, cfg.shirtHi);
-    px(ctx, 46, 52, 6, 12, cfg.shirtSh);
+    px(ctx, 12, 51, 7, 13, cfg.shirtSh);
+    px(ctx, 19, 49, 4, 15, cfg.shirtSh);
+    px(ctx, 35, 49, 9, 14, cfg.shirtHi);
+    px(ctx, 45, 52, 6, 12, cfg.shirtSh);
 
-    // 襟・スカーフ・サスペンダー
-    px(ctx, 21, 46, 20, 6, O);
-    px(ctx, 22, 47, 18, 4, cfg.collar);
-    px(ctx, 27, 51, 10, 4, cfg.collar);
-    px(ctx, 29, 54, 6, 3, cfg.collar);
+    // 襟・サスペンダー
+    px(ctx, 22, 46, 18, 6, O);
+    px(ctx, 23, 47, 16, 4, cfg.collar);
+    px(ctx, 27, 51, 8, 4, cfg.collar);
+    px(ctx, 29, 54, 4, 3, cfg.collar);
     if (cfg.suspenders) {
       px(ctx, 19, 49, 4, 15, cfg.suspenders);
-      px(ctx, 40, 49, 4, 15, cfg.suspenders);
-      px(ctx, 20, 56, 2, 2, '#f5d259');
-      px(ctx, 41, 56, 2, 2, '#f5d259');
+      px(ctx, 39, 49, 4, 15, cfg.suspenders);
+      px(ctx, 20, 56, 2, 2, '#f7d259');
+      px(ctx, 40, 56, 2, 2, '#f7d259');
     }
 
-    // 4. 首（顎の落ち影つき）
+    // 4. 首（既適用維持：首10px細身化 x=27..36）
     const neckSpans = [
-      [25, 36], [25, 36], [25, 36], [25, 36], [26, 36], [26, 37], [27, 37], [28, 36]
+      [27, 36], [27, 36], [27, 36], [27, 36], [27, 36], [27, 36], [28, 35]
     ];
     outlineSpans(41, neckSpans, skinO);
     fillSpans(41, neckSpans, skin);
-    px(ctx, 25, 41, 12, 3, skinDeep);
-    px(ctx, 25, 44, 11, 2, skinSh);
+    px(ctx, 27, 41, 10, 3, skinDeep);
+    px(ctx, 27, 44, 10, 2, skinSh);
 
-    // 5. 左側の耳（3/4アングルで自然に見える耳）
-    const earSpans = [[17, 20], [16, 20], [16, 20], [17, 20], [17, 20], [18, 20]];
+    // 5. 左側の耳
+    const earSpans = [[18, 20], [17, 20], [17, 20], [18, 20], [18, 20]];
     outlineSpans(28, earSpans, skinO);
     fillSpans(28, earSpans, skin);
-    px(ctx, 18, 30, 2, 3, skinSh);
+    px(ctx, 18, 29, 2, 3, skinSh);
 
-    // 6. 顔（滑らかな3/4アングル輪郭＋4段階の肌シェーディング）
+    // 6. 顔（案2の2頭身バランスに合わせた引き締まった24px輪郭 y=18..41）
     const faceSpans = [
-      [22, 42], // y=17
-      [21, 43], // y=18
-      [20, 44], // y=19
-      [20, 44], // y=20
-      [20, 44], // y=21
-      [20, 44], // y=22
-      [20, 44], // y=23
-      [20, 44], // y=24
-      [20, 43], // y=25
-      [20, 43], // y=26
-      [20, 44], // y=27
-      [20, 44], // y=28
-      [20, 44], // y=29
-      [20, 44], // y=30
-      [21, 43], // y=31
-      [21, 43], // y=32
-      [22, 42], // y=33
-      [22, 42], // y=34
-      [23, 41], // y=35
-      [24, 41], // y=36
-      [25, 40], // y=37
-      [26, 39], // y=38
-      [27, 38], // y=39
-      [28, 37], // y=40
-      [30, 36], // y=41
-      [32, 35]  // y=42
+      [22, 41], // 18
+      [21, 42], // 19
+      [20, 43], // 20
+      [20, 43], // 21
+      [20, 43], // 22
+      [20, 43], // 23
+      [20, 43], // 24
+      [20, 43], // 25
+      [20, 43], // 26
+      [20, 43], // 27
+      [20, 43], // 28
+      [20, 43], // 29
+      [21, 42], // 30
+      [21, 42], // 31
+      [22, 42], // 32
+      [22, 41], // 33
+      [23, 41], // 34
+      [24, 40], // 35
+      [25, 39], // 36
+      [26, 38], // 37
+      [27, 37], // 38
+      [28, 36], // 39
+      [30, 35], // 40
+      [31, 34]  // 41
     ];
-    outlineSpans(17, faceSpans, skinO);
-    fillSpans(17, faceSpans, skin);
+    outlineSpans(18, faceSpans, skinO);
+    fillSpans(18, faceSpans, skin);
 
-    // 肌の内側シェーディング（輪郭からはみ出さないよう faceSpans で厳密にクリップ）
     for (let i = 0; i < faceSpans.length; i++) {
-      const y = 17 + i;
+      const y = 18 + i;
       const [x0, x1] = faceSpans[i];
-      // 左（背面側）の立体影
-      if (y >= 22 && y <= 41) {
-        px(ctx, x0, y, Math.min(3, x1 - x0), 1, skinSh);
-      }
-      // 顎下のやわらかい影
-      if (y >= 40) {
-        px(ctx, x0, y, x1 - x0 + 1, 1, skinSh);
-      }
-      // 前髪の落ち影
-      if (y === 20 || y === 21) {
-        px(ctx, x0 + 1, y, x1 - x0 - 1, 1, skinSh);
-      }
+      if (y >= 22 && y <= 40) px(ctx, x0, y, Math.min(2, x1 - x0), 1, skinSh);
+      if (y >= 39) px(ctx, x0, y, x1 - x0 + 1, 1, skinSh);
+      if (y === 20 || y === 21) px(ctx, x0 + 1, y, x1 - x0 - 1, 1, skinSh);
     }
-    // 額・頬・鼻筋のあたたかいハイライト
-    px(ctx, 27, 22, 10, 2, skinHi);
-    px(ctx, 24, 30, 5, 3, skinHi);
-    px(ctx, 39, 30, 3, 2, skinHi);
+    px(ctx, 27, 22, 9, 2, skinHi);
+    px(ctx, 24, 30, 4, 2, skinHi);
+    px(ctx, 38, 30, 3, 2, skinHi);
     px(ctx, 34, 30, 1, 2, skinHi);
 
-    // 頬の赤み（blush/happy はあたたかく強調）
+    // 頬色
     ctx.fillStyle = mood === 'blush'
       ? 'rgba(235, 105, 130, 0.48)'
       : mood === 'happy'
         ? 'rgba(235, 125, 138, 0.34)'
-        : cfg.rosy ? 'rgba(235, 125, 138, 0.26)' : 'rgba(225, 125, 118, 0.16)';
-    ctx.fillRect(24, 31, 5, 2);
+        : cfg.rosy ? 'rgba(235, 125, 138, 0.28)' : 'rgba(225, 125, 118, 0.14)';
+    ctx.fillRect(24, 31, 4, 2);
     ctx.fillRect(38, 31, 4, 2);
     if (mood === 'blush') {
       ctx.fillStyle = 'rgba(244, 114, 150, 0.35)';
@@ -2055,155 +2333,240 @@ window.Sprites = (function () {
       ctx.fillRect(38, 32, 3, 2);
     }
 
-    // 7. 眉＆スタバレ風の表情ゆたかな目（5表情差分：normal / happy / blush / angry / sad）
+    // 7. 眉＆目（既適用維持：まぶた線幅5px以内・右上統一ハイライト）
     if (mood === 'angry') {
-      px(ctx, 24, 22, 4, 1, cfg.hairSh); px(ctx, 28, 23, 3, 1, cfg.hairSh);
-      px(ctx, 36, 23, 3, 1, cfg.hairSh); px(ctx, 39, 22, 3, 1, cfg.hairSh);
+      px(ctx, 24, 23, 3, 1, cfg.hairSh); px(ctx, 27, 24, 3, 1, cfg.hairSh);
+      px(ctx, 36, 24, 3, 1, cfg.hairSh); px(ctx, 39, 23, 3, 1, cfg.hairSh);
     } else if (mood === 'sad') {
-      px(ctx, 24, 23, 3, 1, cfg.hairSh); px(ctx, 27, 22, 3, 1, cfg.hairSh);
-      px(ctx, 36, 22, 3, 1, cfg.hairSh); px(ctx, 39, 23, 3, 1, cfg.hairSh);
+      px(ctx, 24, 24, 3, 1, cfg.hairSh); px(ctx, 27, 23, 3, 1, cfg.hairSh);
+      px(ctx, 36, 23, 3, 1, cfg.hairSh); px(ctx, 39, 24, 3, 1, cfg.hairSh);
     } else {
-      px(ctx, 24, 22, 6, 1, cfg.hairSh);
-      px(ctx, 25, 23, 5, 1, cfg.hair);
-      px(ctx, 36, 22, 5, 1, cfg.hairSh);
-      px(ctx, 36, 23, 5, 1, cfg.hair);
+      px(ctx, 25, 23, 5, 1, cfg.hairSh);
+      px(ctx, 36, 23, 5, 1, cfg.hairSh);
     }
 
     if (mood === 'happy') {
-      // にっこりアーチ目
-      px(ctx, 24, 27, 2, 1, '#422314'); px(ctx, 26, 26, 3, 1, '#422314'); px(ctx, 29, 27, 2, 1, '#422314');
-      px(ctx, 36, 27, 2, 1, '#422314'); px(ctx, 38, 26, 2, 1, '#422314'); px(ctx, 40, 27, 2, 1, '#422314');
+      px(ctx, 25, 27, 1, 1, O); px(ctx, 26, 26, 3, 1, O); px(ctx, 29, 27, 1, 1, O);
+      px(ctx, 36, 27, 1, 1, O); px(ctx, 37, 26, 3, 1, O); px(ctx, 40, 27, 1, 1, O);
     } else {
-      // 左（手前）の目 (x=24..30, y=25..29)
-      px(ctx, 24, 25, 7, 1, '#422314');
-      px(ctx, 24, 26, 7, 3, '#f7f4ec');
+      // 左目（まぶた線5px、右上白ハイライト統一）
+      px(ctx, 25, 25, 5, 1, O);
+      px(ctx, 25, 26, 5, 3, '#f7f4ec');
       px(ctx, 26, 26, 4, 3, cfg.irisDark);
-      px(ctx, 27, 27, 2, 1, '#261712');
       px(ctx, 26, 28, 4, 1, cfg.irisLight);
-      px(ctx, 26, 26, 1, 1, '#ffffff');
-      px(ctx, 25, 29, 5, 1, skinSh);
+      px(ctx, 28, 26, 2, 1, '#ffffff');
+      px(ctx, 26, 29, 4, 1, skinSh);
 
-      // 右（奥）の目 (x=36..41, y=25..29)
-      px(ctx, 36, 25, 6, 1, '#422314');
-      px(ctx, 36, 26, 6, 3, '#f7f4ec');
-      px(ctx, 37, 26, 4, 3, cfg.irisDark);
-      px(ctx, 38, 27, 2, 1, '#261712');
-      px(ctx, 37, 28, 4, 1, cfg.irisLight);
-      px(ctx, 37, 26, 1, 1, '#ffffff');
-      px(ctx, 37, 29, 4, 1, skinSh);
+      // 右目（まぶた線5px、右上白ハイライト統一）
+      px(ctx, 36, 25, 5, 1, O);
+      px(ctx, 36, 26, 5, 3, '#f7f4ec');
+      px(ctx, 37, 26, 3, 3, cfg.irisDark);
+      px(ctx, 37, 28, 3, 1, cfg.irisLight);
+      px(ctx, 39, 26, 2, 1, '#ffffff');
+      px(ctx, 37, 29, 3, 1, skinSh);
 
       if (cfg.lashes) {
-        px(ctx, 23, 25, 1, 1, '#422314');
-        px(ctx, 23, 26, 1, 1, '#6e3f27');
-        px(ctx, 42, 25, 1, 1, '#422314');
+        px(ctx, 24, 25, 1, 1, O);
+        px(ctx, 41, 25, 1, 1, O);
       }
     }
 
-    // 8. 繊細な3/4アングルの鼻＆表情別の口
-    px(ctx, 35, 32, 1, 1, skinDeep);
-    px(ctx, 34, 33, 2, 1, skinSh);
+    // 8. 鼻＆口
+    px(ctx, 34, 32, 1, 1, skinDeep);
+    px(ctx, 33, 33, 2, 1, skinSh);
     if (mood === 'angry' || mood === 'sad') {
-      px(ctx, 30, 37, 6, 1, '#a85644');
-      px(ctx, 29, 38, 1, 1, '#c97e68');
-      px(ctx, 36, 38, 1, 1, '#c97e68');
+      px(ctx, 31, 36, 4, 1, '#a85644');
+      px(ctx, 30, 37, 1, 1, '#c97e68');
+      px(ctx, 35, 37, 1, 1, '#c97e68');
     } else if (mood === 'happy' || mood === 'blush') {
-      px(ctx, 28, 35, 1, 1, '#c97e68');
-      px(ctx, 29, 36, 2, 1, '#a85644');
-      px(ctx, 31, 37, 5, 1, '#a85644');
-      px(ctx, 36, 36, 2, 1, '#a85644');
-      px(ctx, 38, 35, 1, 1, '#c97e68');
-      px(ctx, 31, 38, 5, 1, '#ebb294');
+      px(ctx, 29, 35, 1, 1, '#c97e68');
+      px(ctx, 30, 36, 5, 1, '#a85644');
+      px(ctx, 35, 35, 1, 1, '#c97e68');
+      px(ctx, 31, 37, 3, 1, '#ebb294');
     } else {
-      px(ctx, 29, 36, 1, 1, '#c97e68');
-      px(ctx, 30, 37, 7, 1, '#a85644');
-      px(ctx, 37, 36, 1, 1, '#c97e68');
-      px(ctx, 32, 38, 4, 1, '#ebb294');
-      px(ctx, 32, 39, 3, 1, skinSh);
+      px(ctx, 31, 36, 3, 1, '#a85644');
+      px(ctx, 32, 37, 2, 1, skinSh);
     }
 
-    // 9. ゴランさんの自然なスタバレ風あごひげ＆口ひげ（笑顔が見える！）
+    // 9. ゴランのあごひげ（4階調対応）
     if (cfg.beard) {
-      // やわらかな顎ひげ（頬から顎にかけて自然に馴染む）
       const beardSpans = [
-        [23, 26], [24, 27], [25, 40], [26, 39], [27, 38], [28, 37], [30, 36], [32, 35]
+        [24, 26], [25, 39], [26, 38], [27, 37], [28, 36], [30, 35], [31, 34]
       ];
       for (let i = 0; i < beardSpans.length; i++) {
         const y = 35 + i;
         const [bx0, bx1] = beardSpans[i];
-        if (i < 2) {
-          px(ctx, bx0, y, bx1 - bx0 + 1, 1, cfg.hair);
-          px(ctx, 39 - i, y, 2, 1, cfg.hair);
-        } else if (i === 2) {
-          // 笑顔の左右からつながる髭ライン（口元は開けて明るく）
+        if (i === 0) {
+          px(ctx, bx0, y, 3, 1, cfg.hair);
+          px(ctx, 38, y, 2, 1, cfg.hair);
+        } else if (i === 1) {
           px(ctx, 25, y, 4, 1, cfg.hair);
-          px(ctx, 38, y, 3, 1, cfg.hair);
+          px(ctx, 36, y, 4, 1, cfg.hair);
         } else {
-          px(ctx, bx0, y, bx1 - bx0 + 1, 1, cfg.hair);
-          if (i >= 4 && i <= 6) px(ctx, bx0 + 2, y, Math.max(2, bx1 - bx0 - 3), 1, cfg.hairHi);
+          px(ctx, bx0, y, bx1 - bx0 + 1, 1, i >= 5 ? cfg.hairSh : cfg.hair);
+          if (i === 3 || i === 4) px(ctx, bx0 + 2, y, Math.max(2, bx1 - bx0 - 3), 1, cfg.hairHi);
         }
       }
-      // さりげない口ひげ（笑顔の上）
-      px(ctx, 29, 35, 9, 1, cfg.hair);
-      px(ctx, 31, 35, 5, 1, cfg.hairHi);
-      // 明るい笑顔を口ひげの下にくっきりキープ
-      px(ctx, 30, 37, 7, 1, '#f5e4d2');
-      px(ctx, 29, 36, 1, 1, '#8c4b35');
-      px(ctx, 37, 36, 1, 1, '#8c4b35');
+      px(ctx, 29, 34, 7, 1, cfg.hair);
+      px(ctx, 31, 34, 3, 1, cfg.hairHi);
+      px(ctx, 31, 36, 3, 1, '#8c4b39');
     }
 
-    // 10. チェンさんの繊細な1px細フレーム眼鏡（ハーヴィー風）
+    // 10. チェンの細フレーム眼鏡
     if (cfg.glasses) {
       const drawLens = (lx, ly, lw, lh) => {
         px(ctx, lx, ly, lw, 1, '#5e3c24');
         px(ctx, lx, ly + lh - 1, lw, 1, '#5e3c24');
         px(ctx, lx, ly, 1, lh, '#5e3c24');
         px(ctx, lx + lw - 1, ly, 1, lh, '#5e3c24');
-        px(ctx, lx + 1, ly + 1, lw - 2, lh - 2, 'rgba(220, 245, 255, 0.16)');
         px(ctx, lx + 1, ly + 1, 2, 1, 'rgba(255, 255, 255, 0.55)');
       };
-      drawLens(22, 24, 10, 7);
-      drawLens(35, 24, 9, 7);
-      px(ctx, 32, 26, 3, 1, '#5e3c24');
-      px(ctx, 19, 26, 3, 1, '#5e3c24');
+      drawLens(23, 24, 8, 7);
+      drawLens(35, 24, 8, 7);
+      px(ctx, 31, 26, 4, 1, '#5e3c24');
+      px(ctx, 20, 26, 3, 1, '#5e3c24');
     }
 
-    // 11. 前髪＆もみあげ（自然で立体的な毛束）
-    const bangsSpans = [
-      [21, 43], [19, 44], [18, 45], [18, 45], [18, 45], [18, 45]
-    ];
-    outlineSpans(15, bangsSpans, O);
-    fillSpans(15, bangsSpans, cfg.hair);
-    // 額に落ちる自然な前髪の束
-    px(ctx, 19, 20, 5, 8, cfg.hair);
-    px(ctx, 19, 21, 2, 7, cfg.hairSh);
-    px(ctx, 24, 19, 4, 4, cfg.hair);
-    px(ctx, 29, 19, 3, 3, cfg.hair);
-    px(ctx, 35, 19, 4, 3, cfg.hair);
-    px(ctx, 41, 19, 4, 6, cfg.hair);
-    px(ctx, 43, 20, 2, 5, cfg.hairSh);
-    // つややかなハイライトの毛束
-    px(ctx, 23, 17, 14, 2, cfg.hairHi);
-    px(ctx, 26, 16, 9, 1, cfg.hairHi);
-    px(ctx, 21, 20, 2, 5, cfg.hairHi);
+    // 11a. 帽子なし組（ミラベル・リリア・レン）の頭頂ベースを前髪より先に描き、下端輪郭線（帽子のような横線）を出さず前髪へシームレスに繋ぐ
+    if (!cfg.hatStyle) {
+      const hairTop = cfg.hairTopSpans;
+      // 上端と左右外周のみ輪郭を描き、前髪と繋がる下端は閉じない
+      ctx.fillStyle = O;
+      for (let i = 0; i < hairTop.length; i++) {
+        const [x0, x1] = hairTop[i];
+        const y = 9 + i;
+        ctx.fillRect(x0 - 1, y, 1, 1);
+        ctx.fillRect(x1 + 1, y, 1, 1);
+        if (i === 0) ctx.fillRect(x0, y - 1, x1 - x0 + 1, 1);
+        if (i > 0) {
+          const [px0, px1] = hairTop[i - 1];
+          if (x0 < px0) ctx.fillRect(x0, y - 1, px0 - x0, 1);
+          if (x1 > px1) ctx.fillRect(px1 + 1, y - 1, x1 - px1, 1);
+        }
+      }
+      fillSpans(9, hairTop, cfg.hair);
+      // 前髪束の隙間から頭頂下地が自然に見えるベース帯（y=16..18）
+      if (cfg.hairKind === 'lilia_center_long') {
+        px(ctx, 17, 16, 13, 2, cfg.hair);
+        px(ctx, 34, 16, 13, 2, cfg.hair);
+      } else {
+        px(ctx, 18, 16, 28, 3, cfg.hair);
+      }
+    }
 
-    // 12. 帽子 or ふんわり豊かな髪トップ
+    // 11b. 前髪＆もみあげ（bangsSpans に基づく束分割・4階調・ベタ矩形ゼロ）
+    const drawTaperedLock = (lx, topY, wTop, len, slant = 0, seamlessTop = false) => {
+      for (let r = 0; r < len; r++) {
+        const shrink = r >= len - 2 ? (r - (len - 3)) : 0;
+        const w = Math.max(1, wTop - shrink);
+        const x = lx + Math.round(slant * (r / Math.max(1, len - 1))) + Math.floor(shrink / 2);
+        const y = topY + r;
+        const col = r >= len - 2
+          ? cfg.hairSh
+          : (!seamlessTop && r <= 1)
+            ? cfg.hairHi
+            : cfg.hair;
+        // 頭頂と繋がる上部2行は内側の縦輪郭を省略し、毛束が分かれる下部のみ輪郭を入れて滑らかに接続
+        if (!seamlessTop || r >= 3) {
+          px(ctx, x - 1, y, 1, 1, O);
+          px(ctx, x + w, y, 1, 1, O);
+        } else {
+          if (lx <= 19) px(ctx, x - 1, y, 1, 1, O);
+          if (lx + wTop >= 44) px(ctx, x + w, y, 1, 1, O);
+        }
+        if (r === len - 1) px(ctx, x, y + 1, w, 1, O);
+        px(ctx, x, y, w, 1, col);
+      }
+    };
+
+    if (cfg.hairKind === 'goran_short') {
+      // ゴラン：額を大きく見せる短い前髪（キャップ下から短い3束のみ＋すっきりもみあげ）
+      drawTaperedLock(19, 18, 3, 7, 0);
+      drawTaperedLock(24, 18, 4, 3, 1);
+      drawTaperedLock(31, 18, 3, 2, 0);
+      drawTaperedLock(38, 18, 4, 3, 1);
+      drawTaperedLock(42, 18, 2, 6, 0);
+    } else if (cfg.hairKind === 'chen_spiky') {
+      // チェン：キャップ下から斜めに跳ねるシャープな短髪前髪
+      drawTaperedLock(18, 18, 4, 6, -1);
+      drawTaperedLock(24, 18, 4, 4, -1);
+      drawTaperedLock(31, 18, 4, 3, 1);
+      drawTaperedLock(38, 18, 5, 5, 2);
+    } else if (cfg.hairKind === 'lilia_center_long') {
+      // リリア：額の中央をハの字に開ける左右対称センター分けロング前髪＋顔横の流麗なサイドロック
+      drawTaperedLock(17, 16, 5, 16, -1, true);
+      drawTaperedLock(21, 16, 6, 7, -2, true);
+      drawTaperedLock(26, 16, 4, 4, -1, true);
+      drawTaperedLock(34, 16, 4, 4, 1, true);
+      drawTaperedLock(37, 16, 6, 7, 2, true);
+      drawTaperedLock(42, 16, 5, 16, 1, true);
+    } else if (cfg.hairKind === 'ren_braid') {
+      // レン：左耳側は短くタイトに収め（オカッパ防止！）、右こめかみから片肩前の太い三つ編みへ繋げる前髪
+      drawTaperedLock(18, 16, 4, 7, 0, true); // 左もみあげは耳上で短く止める！
+      drawTaperedLock(23, 16, 5, 5, -1, true);
+      drawTaperedLock(30, 16, 5, 4, 1, true);
+      drawTaperedLock(36, 16, 5, 6, 1, true);
+      drawTaperedLock(41, 16, 5, 11, 1, true); // 右側の束がそのまま右肩前の三つ編みへ合流！
+
+      // 右肩の「前」に垂れる太い三つ編み束（5段の編み目段差＋顎ラインy=40より下で先細り！）
+      cfg.backHairSpans.forEach((seg, sIdx) => {
+        outlineSpans(seg.segY, seg.spans, O);
+        if (seg.tie) {
+          fillSpans(seg.segY, seg.spans, cfg.ribbon);
+          px(ctx, 43, seg.segY, 2, 1, '#fff3a8');
+        } else if (seg.tip) {
+          fillSpans(seg.segY, seg.spans, cfg.hair);
+          seg.spans.slice(-2).forEach(([x0, x1], idx) => {
+            px(ctx, x0, seg.segY + seg.spans.length - 2 + idx, x1 - x0 + 1, 1, cfg.hairSh);
+          });
+        } else {
+          fillSpans(seg.segY, seg.spans, cfg.hair);
+          const [topX0, topX1] = seg.spans[0];
+          const [botX0, botX1] = seg.spans[seg.spans.length - 1];
+          // 編み目の立体ハイライト（各節の上部）と交差の段差影（下部＋斜め溝）
+          px(ctx, topX0 + 1, seg.segY + 1, Math.max(2, topX1 - topX0 - 2), 1, cfg.hairHi);
+          px(ctx, botX0, seg.segY + seg.spans.length - 1, botX1 - botX0 + 1, 1, cfg.hairSh);
+          px(ctx, (sIdx % 2 === 0) ? topX0 : topX1 - 1, seg.segY + 2, 2, 1, cfg.hairSh);
+        }
+      });
+    } else {
+      // ミラベル・リリィ：軽やかに3束に割れたふんわり前髪＋頬横のサイド束
+      const seamless = !cfg.hatStyle;
+      drawTaperedLock(18, 16, 4, 11, 0, seamless);
+      drawTaperedLock(23, 16, 5, 6, -1, seamless);
+      drawTaperedLock(30, 16, 4, 5, 0, seamless);
+      drawTaperedLock(36, 16, 5, 6, 1, seamless);
+      drawTaperedLock(41, 16, 5, 10, 0, seamless);
+    }
+
+    // 12. 帽子 または 頭頂〜上1/3の光の横帯（2〜3px）仕上げ
     if (cfg.hatStyle === 'cap') {
       const capCrown = [
-        [24, 40], [21, 42], [19, 44], [18, 45], [17, 45], [17, 45], [17, 46]
+        [24, 39], [21, 42], [19, 44], [18, 45], [17, 45], [17, 45], [17, 46]
       ];
       outlineSpans(9, capCrown, O);
       fillSpans(9, capCrown, cfg.hat);
       px(ctx, 22, 11, 16, 2, cfg.hatHi);
       px(ctx, 25, 10, 10, 1, cfg.hatHi);
-      px(ctx, 18, 14, 27, 2, cfg.ribbon);
-      px(ctx, 30, 13, 5, 3, '#f7d259'); // フロントエンブレム
-      // 3/4アングルで右寄りに伸びるツバ
+      px(ctx, 18, 14, 28, 2, cfg.ribbon);
+      if (cfg.capGoldBuckle) {
+        // ゴラン指定：キャップの縁に金のバックル（枠＋輝き核1px）
+        px(ctx, 29, 13, 5, 3, O);
+        px(ctx, 30, 14, 3, 1, '#d99b26');
+        px(ctx, 31, 14, 1, 1, '#f7d259');
+        px(ctx, 30, 13, 3, 1, '#f7d259');
+      } else {
+        px(ctx, 30, 13, 5, 3, '#f7d259');
+      }
       const visor = [[16, 48], [17, 50], [20, 49]];
       outlineSpans(16, visor, O);
       fillSpans(16, visor, cfg.hat);
       px(ctx, 22, 16, 24, 1, cfg.hatHi);
       px(ctx, 18, 18, 30, 1, cfg.hatSh);
     } else if (cfg.hatStyle === 'straw') {
+      // 麦わら帽子のつば直下の髪に光の横帯（つば輪郭を壊さないよう先に y=19..20 へ入れる）
+      px(ctx, 19, 19, 8, 2, cfg.hairHi);
+      px(ctx, 36, 19, 8, 2, cfg.hairHi);
       const strawCrown = [
         [24, 39], [22, 41], [20, 43], [19, 44], [19, 44], [18, 45]
       ];
@@ -2211,25 +2574,38 @@ window.Sprites = (function () {
       fillSpans(8, strawCrown, cfg.hat);
       px(ctx, 23, 10, 14, 2, cfg.hatHi);
       px(ctx, 19, 13, 26, 2, cfg.ribbon);
-      // やさしくカーブした麦わら・セーラー帽のつば
       const brim = [[13, 50], [11, 52], [13, 51], [17, 48]];
       outlineSpans(15, brim, O);
       fillSpans(15, brim, cfg.hat);
       px(ctx, 14, 15, 34, 1, cfg.hatHi);
       px(ctx, 15, 17, 33, 1, cfg.hatSh);
     } else {
-      // ミラベルさん：豊かな栗色ヘアトップ＋耳元のピンク花リボン
-      const hairTop = [
-        [25, 39], [22, 42], [19, 44], [18, 45], [17, 46], [17, 46]
-      ];
-      outlineSpans(10, hairTop, O);
-      fillSpans(10, hairTop, cfg.hair);
-      px(ctx, 23, 12, 14, 2, cfg.hairHi);
-      px(ctx, 26, 11, 8, 1, cfg.hairHi);
-      // 耳元の可愛いピンクの花飾り
-      px(ctx, 16, 24, 6, 5, O);
-      px(ctx, 17, 25, 4, 3, cfg.ribbon);
-      px(ctx, 18, 26, 2, 1, '#fff3a8');
+      // 頭頂暗部1px＋上1/3を横切る鮮やかな2〜3pxの光の横帯（天使の輪）
+      px(ctx, 25, 9, 14, 1, cfg.hairSh);
+      if (cfg.hairKind === 'lilia_center_long') {
+        // センター分けの谷（x=31..32）を挟んで左右対称に走る光の横帯
+        px(ctx, 31, 9, 2, 7, cfg.hairSh);
+        px(ctx, 31, 8, 2, 1, cfg.bgGlow);
+        px(ctx, 30, 9, 1, 2, O); px(ctx, 33, 9, 1, 2, O);
+        px(ctx, 20, 13, 10, 2, cfg.hairHi);
+        px(ctx, 22, 12, 7, 1, cfg.hairHi);
+        px(ctx, 34, 13, 10, 2, cfg.hairHi);
+        px(ctx, 35, 12, 7, 1, cfg.hairHi);
+      } else {
+        px(ctx, 20, 13, 24, 2, cfg.hairHi);
+        px(ctx, 23, 12, 18, 1, cfg.hairHi);
+        px(ctx, 22, 15, 7, 1, cfg.hairHi);
+        px(ctx, 35, 15, 7, 1, cfg.hairHi);
+      }
+
+      if (cfg.hairKind === 'mirabelle_ponytail') {
+        // ミラベル指定：左耳上の可愛い髪飾りの花（ピンク花びら＋金芯）
+        px(ctx, 15, 17, 7, 7, O);
+        px(ctx, 17, 18, 3, 5, cfg.ribbon);
+        px(ctx, 16, 19, 5, 3, cfg.ribbon);
+        px(ctx, 17, 18, 2, 1, '#ffd1e0');
+        px(ctx, 18, 20, 1, 1, '#f7d259');
+      }
     }
 
     return c;
@@ -2679,7 +3055,7 @@ window.Sprites = (function () {
       shirt: s.shirt, shirtSh: s.shirtSh, collar: '#fff6e4',
       pants: '#3e5a7a', pantsSh: '#253952',
       outfit: of.outfit, overalls: of.outfit === 'overalls',
-      hair: h.hair, hairHi: h.hairHi, hairSh: h.hairSh, longHair: hs.longHair,
+      hair: h.hair, hairHi: h.hairHi, hairSh: h.hairSh, longHair: hs.longHair, hairStyleId: hs.id,
       eyeColor: e.eyeColor,
       hat: ht.hat, hatHi: ht.hatHi, hatSh: ht.hatSh,
       hatStyle: ht.hatStyle, ribbon: s.ribbon
@@ -2901,12 +3277,12 @@ window.Sprites = (function () {
       turtle: [createTurtle(0), createTurtle(1)]
     },
     villagers: {
-      goran:     createPerson({ outline: '#3e2a1a', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#7a4a2e', shirtSh: '#4f2e1b', collar: '#d9c2a3', pants: '#4f3e2e', pantsSh: '#33271d', hair: '#6b4a2e', hairHi: '#966b47', hairSh: '#472e1a', eyeColor: '#5c381f', hat: '#5f783c', hatHi: '#88a856', hatSh: '#405226', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt' }, 'down', 0),
-      chen:      createPerson({ outline: '#1a140f', skin: '#c68a5a', skinSh: '#96603a', skinHi: '#e3b083', shirt: '#c9a15e', shirtSh: '#8f6c34', collar: '#3b2416', pants: '#5e3b1f', pantsSh: '#3d2411', hair: '#2e2620', hairHi: '#574a40', hairSh: '#1a140f', eyeColor: '#4a3626', hat: '#a84a3e', hatHi: '#cf6b5d', hatSh: '#752d24', ribbon: '#f5cc53', hatStyle: 'cap', outfit: 'tunic', glasses: true, prop: 'pack' }, 'down', 0),
-      mirabelle: createPerson({ outline: '#5a3a20', skin: '#f2c9a0', skinSh: '#d19a6e', skinHi: '#ffe9c9', shirt: '#3f6b5a', shirtSh: '#26473a', collar: '#fff7e8', pants: '#2c4d40', pantsSh: '#1b332a', hair: '#a8763e', hairHi: '#d49f61', hairSh: '#734d22', eyeColor: '#3f5a2e', hat: null, hatStyle: null, ribbon: '#f56e98', outfit: 'apron', longHair: true, prop: 'bucket' }, 'down', 0),
-      lily:      createPerson({ outline: '#5a4a2e', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#3e5a7a', shirtSh: '#253952', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', hair: '#c9a15e', hairHi: '#ebd094', hairSh: '#947034', eyeColor: '#2e4a68', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc5b0', ribbon: '#3e5a7a', hatStyle: 'straw', outfit: 'sailor', longHair: false, prop: 'rod' }, 'down', 0),
-      lilia:     createPerson({ outline: '#4a3a5e', skin: '#f2c9a0', skinSh: '#d19a6e', skinHi: '#ffe9c9', shirt: '#8a6ba0', shirtSh: '#593f6e', collar: '#e8f7e4', pants: '#523c66', pantsSh: '#342442', hair: '#7a6a9a', hairHi: '#a796c9', hairSh: '#4e406b', eyeColor: '#6b4a78', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true, prop: 'staff' }, 'down', 0),
-      ren:       createPerson({ outline: '#4a1e14', skin: '#e0a877', skinSh: '#b57d4f', skinHi: '#f6d3a7', shirt: '#a84a3e', shirtSh: '#6e2a22', collar: '#3b2416', pants: '#2c303b', pantsSh: '#1a1c24', hair: '#8a3e2e', hairHi: '#b85c48', hairSh: '#592318', eyeColor: '#7a4a2e', hat: null, hatStyle: null, ribbon: '#a84a3e', outfit: 'sailor', longHair: true, prop: 'forge' }, 'down', 0)
+      goran:     createPerson({ charId: 'goran',     outline: '#3e2a1a', skin: '#e5ae7d', skinSh: '#bd8355', skinHi: '#f8d7b0', skinO: '#734529', shirt: '#7a4a2e', shirtSh: '#4f2e1b', collar: '#efe3ce', pants: '#4f3e2e', pantsSh: '#33271d', bootColor: '#6b3e20', bootDark: '#3b200e', hair: '#6b4a2e', hairHi: '#a67953', hairSh: '#452b17', eyeColor: '#59361c', hat: '#5d753b', hatHi: '#8cb058', hatSh: '#3d4f25', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt' }, 'down', 0),
+      chen:      createPerson({ charId: 'chen',      outline: '#362418', skin: '#cf9363', skinSh: '#a36b41', skinHi: '#ebb98d', skinO: '#5e361e', shirt: '#c9a15e', shirtSh: '#8f6c34', collar: '#3b2416', pants: '#5e3b1f', pantsSh: '#3d2411', bootColor: '#59331a', bootDark: '#361d0d', hair: '#362c25', hairHi: '#6b5b4f', hairSh: '#1f1814', eyeColor: '#473624', hat: '#a84a3e', hatHi: '#d46e60', hatSh: '#752d24', ribbon: '#f5cc53', hatStyle: 'cap', outfit: 'tunic', glasses: true, prop: 'pack' }, 'down', 0),
+      mirabelle: createPerson({ charId: 'mirabelle', outline: '#5a3a20', skin: '#f5c9a0', skinSh: '#d99e72', skinHi: '#ffe7cb', skinO: '#8a5536', shirt: '#3f6b5a', shirtSh: '#26473a', collar: '#fff7e8', pants: '#2c4d40', pantsSh: '#1b332a', bootColor: '#824127', bootDark: '#4f2413', hair: '#ad783e', hairHi: '#e6b273', hairSh: '#734b20', eyeColor: '#266140', hat: null, hatStyle: null, ribbon: '#f56e98', outfit: 'apron', longHair: true, prop: 'bucket' }, 'down', 0),
+      lily:      createPerson({ charId: 'lily',      outline: '#5a4628', skin: '#e8b384', skinSh: '#c48a5c', skinHi: '#fae0c0', skinO: '#784b2c', shirt: '#3e5a7a', shirtSh: '#253952', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', bootColor: '#6e472b', bootDark: '#422816', hair: '#c9a15e', hairHi: '#f2d99c', hairSh: '#8f692c', eyeColor: '#24588a', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', ribbon: '#3e5a7a', hatStyle: 'straw', outfit: 'sailor', longHair: false, prop: 'rod' }, 'down', 0),
+      lilia:     createPerson({ charId: 'lilia',     outline: '#4a3860', skin: '#f5cb9f', skinSh: '#d69d72', skinHi: '#ffe9cf', skinO: '#825238', shirt: '#8a6ba0', shirtSh: '#593f6e', collar: '#e8f7e4', pants: '#523c66', pantsSh: '#342442', bootColor: '#6b4d7d', bootDark: '#3f2b4d', hair: '#7a6a9a', hairHi: '#b4a3d9', hairSh: '#4a3b69', eyeColor: '#4f367d', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true, prop: 'staff' }, 'down', 0),
+      ren:       createPerson({ charId: 'ren',       outline: '#4a1e16', skin: '#e3ab7b', skinSh: '#ba8052', skinHi: '#f7d4ae', skinO: '#704127', shirt: '#a84a3e', shirtSh: '#6e2a22', collar: '#3b2416', pants: '#353945', pantsSh: '#20232b', bootColor: '#5c3322', bootDark: '#361b10', hair: '#8f3f2e', hairHi: '#c96a54', hairSh: '#541f15', eyeColor: '#7a4a2e', hat: null, hatStyle: null, ribbon: '#f5cc53', outfit: 'sailor', longHair: true, prop: 'forge' }, 'down', 0)
     },
     crops: {},
     uiIcons,
