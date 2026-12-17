@@ -395,6 +395,7 @@
   let appSettings = {
     bgmVolume: 0.7,
     sfxVolume: 0.85,
+    ambientVolume: 0.65,
     muted: false,
     leftyMode: false,
     tapToWalk: true,
@@ -414,6 +415,7 @@
         const p = JSON.parse(raw);
         if (typeof p.bgmVolume === 'number') appSettings.bgmVolume = Math.max(0, Math.min(1, p.bgmVolume));
         if (typeof p.sfxVolume === 'number') appSettings.sfxVolume = Math.max(0, Math.min(1, p.sfxVolume));
+        if (typeof p.ambientVolume === 'number') appSettings.ambientVolume = Math.max(0, Math.min(1, p.ambientVolume));
         if (typeof p.muted === 'boolean') appSettings.muted = p.muted;
         if (typeof p.leftyMode === 'boolean') appSettings.leftyMode = p.leftyMode;
         if (typeof p.tapToWalk === 'boolean') appSettings.tapToWalk = p.tapToWalk;
@@ -434,6 +436,7 @@
   function applyAppSettings() {
     if (SoundFX.setBgmVolume) SoundFX.setBgmVolume(appSettings.bgmVolume);
     if (SoundFX.setSfxVolume) SoundFX.setSfxVolume(appSettings.sfxVolume);
+    if (SoundFX.setAmbientVolume) SoundFX.setAmbientVolume(appSettings.ambientVolume);
     if (SoundFX.setMuted) SoundFX.setMuted(appSettings.muted);
     const muteBtn = document.getElementById('muteBtn');
     if (muteBtn) muteBtn.textContent = appSettings.muted ? '🔇' : '🔊';
@@ -5129,6 +5132,7 @@
     if (currentSettingsTab === 'general') {
       const bgmPct = Math.round(appSettings.bgmVolume * 100);
       const sfxPct = Math.round(appSettings.sfxVolume * 100);
+      const ambPct = Math.round((typeof appSettings.ambientVolume === 'number' ? appSettings.ambientVolume : 0.65) * 100);
       body.innerHTML = `
         <div class="setting-card">
           <div class="setting-row">
@@ -5138,6 +5142,10 @@
           <div class="setting-row">
             <span>🔊 効果音音量 (<span id="sfxValText">${sfxPct}%</span>)</span>
             <input id="sfxVolSlider" class="setting-slider" type="range" min="0" max="100" step="5" value="${sfxPct}" />
+          </div>
+          <div class="setting-row">
+            <span>🌿 環境音音量 (<span id="ambValText">${ambPct}%</span>)</span>
+            <input id="ambVolSlider" class="setting-slider" type="range" min="0" max="100" step="5" value="${ambPct}" />
           </div>
         </div>
         <div class="setting-card">
@@ -5201,6 +5209,12 @@
         applyAppSettings();
         saveAppSettings();
         SoundFX.click();
+      });
+      body.querySelector('#ambVolSlider').addEventListener('input', e => {
+        appSettings.ambientVolume = Number(e.target.value) / 100;
+        body.querySelector('#ambValText').textContent = `${e.target.value}%`;
+        applyAppSettings();
+        saveAppSettings();
       });
       body.querySelector('#toggleLeftyBtn').addEventListener('click', () => {
         appSettings.leftyMode = !appSettings.leftyMode;
@@ -5957,6 +5971,46 @@
       if (sm.life <= 0) chimneySmoke.splice(i, 1);
     }
 
+    // Scene-aware BGM & procedural ambient soundscapes (rain, wind, water waves, hearth, birds, crickets)
+    const mineEl = document.getElementById('mineModal');
+    const mineOpen = !!(mineEl && !mineEl.classList.contains('hidden'));
+    const indoors = isIndoors();
+    if (SoundFX.setScene) {
+      const targetScene = onTitleScreen ? 'farm'
+        : mineOpen ? 'mine'
+        : indoors ? 'house'
+        : state.day === 15 ? 'festival'
+        : 'farm';
+      SoundFX.setScene(targetScene);
+    }
+    if (SoundFX.updateAmbient) {
+      let waterProx = 0;
+      if (!indoors && !mineOpen && !onTitleScreen) {
+        const ptx = Math.floor(state.player.x / TILE);
+        const pty = Math.floor(state.player.y / TILE);
+        let minDist = 99;
+        for (let wy = Math.max(0, pty - 4); wy <= Math.min(MAP_H - 1, pty + 4); wy++) {
+          for (let wx = Math.max(0, ptx - 4); wx <= Math.min(MAP_W - 1, ptx + 4); wx++) {
+            const tile = staticMap[wy] && staticMap[wy][wx];
+            if (tile === 'water' || tile === 'pier') {
+              const d = Math.hypot(wx - ptx, wy - pty);
+              if (d < minDist) minDist = d;
+            }
+          }
+        }
+        if (minDist <= 4) waterProx = Math.max(0, Math.min(1, (4.2 - minDist) / 3.5));
+      }
+      SoundFX.updateAmbient({
+        active: !onTitleScreen && !isSleeping,
+        indoors,
+        mineOpen,
+        season: state.seasonIndex,
+        weather: state.weather,
+        timeMinutes: state.timeMinutes || 360,
+        waterProximity: waterProx
+      });
+    }
+
     if (modalOpen || isSleeping || isTransitioning || fishing || onTitleScreen) return;
 
     let vx = 0, vy = 0;
@@ -5995,18 +6049,35 @@
       if (walkTimer >= 0.16) {
         walkTimer = 0;
         walkFrame = 1 - walkFrame;
-        // 歩行時の足元土埃パーティクル（屋外）
-        if (moved && !isIndoors()) {
-          particles.push({
-            x: state.player.x + (Math.random() - 0.5) * 4,
-            y: state.player.y + 4,
-            vx: -vx * 8 + (Math.random() - 0.5) * 8,
-            vy: -12 - Math.random() * 8,
-            size: 1.5,
-            color: state.seasonIndex === 3 ? '#e2f1fa' : '#d9c29c',
-            life: 0.28,
-            maxLife: 0.28
-          });
+        // 歩行時の足音SE＆足元土埃パーティクル
+        if (moved) {
+          if (SoundFX.step) {
+            let surface = 'grass';
+            if (isIndoors()) {
+              surface = 'wood';
+            } else {
+              const stx = Math.floor(state.player.x / TILE);
+              const sty = Math.floor(state.player.y / TILE);
+              const plot = state.plots && state.plots[`${stx},${sty}`];
+              const stTile = staticMap[sty] && staticMap[sty][stx];
+              if (stTile === 'bridge' || stTile === 'pier' || stTile === 'path') surface = 'stone';
+              else if (plot && plot.tilled) surface = 'soil';
+              else if (state.seasonIndex === 3) surface = 'snow';
+            }
+            SoundFX.step(surface);
+          }
+          if (!isIndoors()) {
+            particles.push({
+              x: state.player.x + (Math.random() - 0.5) * 4,
+              y: state.player.y + 4,
+              vx: -vx * 8 + (Math.random() - 0.5) * 8,
+              vy: -12 - Math.random() * 8,
+              size: 1.5,
+              color: state.seasonIndex === 3 ? '#e2f1fa' : '#d9c29c',
+              life: 0.28,
+              maxLife: 0.28
+            });
+          }
         }
       }
       updateContextUI();
