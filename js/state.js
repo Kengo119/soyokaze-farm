@@ -403,7 +403,8 @@ let appSettings = {
   fastAnim: false,
   zoom: 'normal',
   colorTheme: 'standard',
-  showInfoSuite: true
+  showInfoSuite: true,
+  hd2d: true
 };
 
 let state = createInitialState();
@@ -424,6 +425,7 @@ function loadAppSettings() {
       if (['wide', 'normal', 'close'].includes(p.zoom)) appSettings.zoom = p.zoom;
       if (['standard', 'earthy', 'pastel'].includes(p.colorTheme)) appSettings.colorTheme = p.colorTheme;
       if (typeof p.showInfoSuite === 'boolean') appSettings.showInfoSuite = p.showInfoSuite;
+      if (typeof p.hd2d === 'boolean') appSettings.hd2d = p.hd2d;
     }
   } catch (e) {}
   applyAppSettings();

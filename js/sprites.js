@@ -2951,5 +2951,110 @@ window.Sprites = (function () {
     return lib.crops[cropId] ? lib.crops[cropId][3].toDataURL() : '';
   };
 
+  // Clear Glasses × HD-2D ハイブリッド 2x 超解像アップスケーラー（1pxの目・ハイライトを保護しつつ斜めジャギーのみ55%面取り）
+  const clearSpriteCache = typeof WeakMap !== 'undefined' ? new WeakMap() : new Map();
+
+  function upscaleClearHybrid(src) {
+    const w = src.width, h = src.height;
+    const sCtx = src.getContext('2d');
+    const sData = sCtx.getImageData(0, 0, w, h).data;
+    const dw = w * 2, dh = h * 2;
+    const dst = makeCanvas(dw, dh);
+    const dCtx = dst.getContext('2d');
+    const outImg = dCtx.createImageData(dw, dh);
+    const dData = outImg.data;
+
+    const idxOf = (x, y) => {
+      const cx = x < 0 ? 0 : x >= w ? w - 1 : x;
+      const cy = y < 0 ? 0 : y >= h ? h - 1 : y;
+      return (cy * w + cx) * 4;
+    };
+
+    const same = (i, j) => {
+      const ai = sData[i + 3], aj = sData[j + 3];
+      if (ai < 180 || aj < 180) return false;
+      const diff = Math.abs(sData[i] - sData[j]) + Math.abs(sData[i + 1] - sData[j + 1]) + Math.abs(sData[i + 2] - sData[j + 2]);
+      return diff <= 30;
+    };
+
+    const writeSub = (dx, dy, r, g, b, a) => {
+      const o = (dy * dw + dx) * 4;
+      dData[o] = r;
+      dData[o + 1] = g;
+      dData[o + 2] = b;
+      dData[o + 3] = a;
+    };
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = (y * w + x) * 4;
+        const pr = sData[p], pg = sData[p + 1], pb = sData[p + 2], pa = sData[p + 3];
+        const n = y > 0 ? ((y - 1) * w + x) * 4 : p;
+        const s = y < h - 1 ? ((y + 1) * w + x) * 4 : p;
+        const wl = x > 0 ? (y * w + (x - 1)) * 4 : p;
+        const e = x < w - 1 ? (y * w + (x + 1)) * 4 : p;
+
+        const dx0 = x * 2, dy0 = y * 2;
+        writeSub(dx0, dy0, pr, pg, pb, pa);
+        writeSub(dx0 + 1, dy0, pr, pg, pb, pa);
+        writeSub(dx0, dy0 + 1, pr, pg, pb, pa);
+        writeSub(dx0 + 1, dy0 + 1, pr, pg, pb, pa);
+
+        if (pa < 32) {
+          // 外周シルエットの階段ジャギーを滑らかに補間（54%アルファのサブピクセル面取り）
+          if (y > 0 && x > 0 && same(n, wl) && sData[idxOf(x + 1, y) + 3] < 180 && sData[idxOf(x, y + 1) + 3] < 180) {
+            writeSub(dx0, dy0, (sData[n] + sData[wl]) >> 1, (sData[n + 1] + sData[wl + 1]) >> 1, (sData[n + 2] + sData[wl + 2]) >> 1, 138);
+          }
+          if (y > 0 && x < w - 1 && same(n, e) && sData[idxOf(x - 1, y) + 3] < 180 && sData[idxOf(x, y + 1) + 3] < 180) {
+            writeSub(dx0 + 1, dy0, (sData[n] + sData[e]) >> 1, (sData[n + 1] + sData[e + 1]) >> 1, (sData[n + 2] + sData[e + 2]) >> 1, 138);
+          }
+          if (y < h - 1 && x > 0 && same(s, wl) && sData[idxOf(x + 1, y) + 3] < 180 && sData[idxOf(x, y - 1) + 3] < 180) {
+            writeSub(dx0, dy0 + 1, (sData[s] + sData[wl]) >> 1, (sData[s + 1] + sData[wl + 1]) >> 1, (sData[s + 2] + sData[wl + 2]) >> 1, 138);
+          }
+          if (y < h - 1 && x < w - 1 && same(s, e) && sData[idxOf(x - 1, y) + 3] < 180 && sData[idxOf(x, y - 1) + 3] < 180) {
+            writeSub(dx0 + 1, dy0 + 1, (sData[s] + sData[e]) >> 1, (sData[s + 1] + sData[e + 1]) >> 1, (sData[s + 2] + sData[e + 2]) >> 1, 138);
+          }
+          continue;
+        }
+
+        // 1px単独ディテール（瞳・白目・ハイライト・ボタン等）は100%クッキリ保護する
+        const isolatedDetail = !same(p, n) && !same(p, s) && !same(p, wl) && !same(p, e);
+        if (isolatedDetail) continue;
+
+        const blendCorner = (c1, c2, subX, subY) => {
+          const mr = (sData[c1] + sData[c2]) * 0.5;
+          const mg = (sData[c1 + 1] + sData[c2 + 1]) * 0.5;
+          const mb = (sData[c1 + 2] + sData[c2 + 2]) * 0.5;
+          // 55%ブレンドでドットの芯を残しつつジャギーを滑らかに整える
+          writeSub(
+            subX, subY,
+            Math.round(pr * 0.45 + mr * 0.55),
+            Math.round(pg * 0.45 + mg * 0.55),
+            Math.round(pb * 0.45 + mb * 0.55),
+            pa
+          );
+        };
+
+        if (same(n, wl) && !same(p, n) && !same(n, e) && !same(wl, s)) blendCorner(n, wl, dx0, dy0);
+        if (same(n, e) && !same(p, n) && !same(n, wl) && !same(e, s)) blendCorner(n, e, dx0 + 1, dy0);
+        if (same(s, wl) && !same(p, s) && !same(s, e) && !same(wl, n)) blendCorner(s, wl, dx0, dy0 + 1);
+        if (same(s, e) && !same(p, s) && !same(s, wl) && !same(e, n)) blendCorner(s, e, dx0 + 1, dy0 + 1);
+      }
+    }
+
+    dCtx.putImageData(outImg, 0, 0);
+    return dst;
+  }
+
+  lib.getClearSprite = function (spr) {
+    if (!spr || !spr.getContext) return spr;
+    let cached = clearSpriteCache.get(spr);
+    if (!cached) {
+      cached = upscaleClearHybrid(spr);
+      clearSpriteCache.set(spr, cached);
+    }
+    return cached;
+  };
+
   return lib;
 })();

@@ -7,15 +7,188 @@ function isWaterLike(t) {
 }
 
 const SPR = (Sprites && Sprites.PIXEL_RATIO) || 1;
+
+function isHd2dEnabled() {
+  return !appSettings || appSettings.hd2d !== false;
+}
+
 function drawSpr(spr, wx, wy) {
   if (!spr) return;
-  ctx.drawImage(spr, wx, wy, spr.width / SPR, spr.height / SPR);
+  const hd = isHd2dEnabled();
+  const src = (hd && Sprites.getClearSprite) ? Sprites.getClearSprite(spr) : spr;
+  ctx.drawImage(src, wx, wy, spr.width / SPR, spr.height / SPR);
+}
+
+// Reusable 1/4-res offscreen buffer for 60fps iOS-safe GPU Tilt-Shift Depth-of-Field
+let tiltBuf = null;
+let tiltCtx = null;
+
+function applyHd2dPostProcess(mins, indoors) {
+  if (!isHd2dEnabled()) {
+    // Classic lightweight vignette when HD-2D is turned OFF
+    if (!indoors) {
+      const vig = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.38, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.78);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(18, 12, 8, 0.16)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+    return;
+  }
+
+  // 1. Volumetric Diagonal God Rays (Sunbeams / Moonbeams / Window Light)
+  const isStormOrRain = !indoors && (state.weather === 'rainy' || state.weather === 'storm');
+  if (!isStormOrRain) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    let rayR = 255, rayG = 244, rayB = 198, rayAlpha = 0.068, fromRight = false;
+    if (indoors) {
+      if (mins >= 1140) { rayR = 150; rayG = 190; rayB = 255; rayAlpha = 0.045; }
+      else if (mins >= 960) { rayR = 255; rayG = 182; rayB = 98; rayAlpha = 0.085; }
+      else { rayR = 255; rayG = 242; rayB = 192; rayAlpha = 0.072; }
+    } else if (mins >= 1140) {
+      rayR = 145; rayG = 192; rayB = 255; rayAlpha = 0.052;
+    } else if (mins >= 930) {
+      rayR = 255; rayG = 176; rayB = 88; rayAlpha = state.weather === 'cloudy' ? 0.05 : 0.105;
+      fromRight = true;
+    } else if (mins < 560) {
+      rayR = 255; rayG = 238; rayB = 186; rayAlpha = state.weather === 'cloudy' ? 0.04 : 0.088;
+    } else {
+      rayAlpha = state.weather === 'cloudy' ? 0.032 : 0.062;
+    }
+
+    const rayCount = indoors ? 2 : 4;
+    for (let i = 0; i < rayCount; i++) {
+      const shimmer = 0.72 + 0.28 * Math.sin(animTime * 0.85 + i * 1.9);
+      const a = rayAlpha * shimmer;
+      const baseX = fromRight
+        ? viewW * (0.95 - i * 0.22) + Math.sin(animTime * 0.4 + i) * 12
+        : viewW * (0.06 + i * 0.24) + Math.sin(animTime * 0.4 + i) * 12;
+      const tiltDx = fromRight ? -viewW * 0.36 : viewW * 0.36;
+      const wTop = viewW * (0.09 + (i % 2) * 0.04);
+      const wBot = wTop * 2.15;
+      const reachY = viewH * (indoors ? 0.68 : 0.82);
+
+      const g = ctx.createLinearGradient(baseX, 0, baseX + tiltDx, reachY);
+      g.addColorStop(0, `rgba(${rayR}, ${rayG}, ${rayB}, ${a})`);
+      g.addColorStop(0.55, `rgba(${rayR}, ${rayG}, ${rayB}, ${a * 0.42})`);
+      g.addColorStop(1, `rgba(${rayR}, ${rayG}, ${rayB}, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(baseX - wTop * 0.5, -10);
+      ctx.lineTo(baseX + wTop * 0.5, -10);
+      ctx.lineTo(baseX + tiltDx + wBot * 0.5, reachY);
+      ctx.lineTo(baseX + tiltDx - wBot * 0.5, reachY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2. Floating HD-2D Bokeh Light Motes (airborne sunlit dust / night spirit motes)
+    const moteCount = indoors ? 8 : 14;
+    for (let i = 0; i < moteCount; i++) {
+      const mx = ((i * 89 + animTime * (5 + (i % 4) * 2.2) + Math.sin(animTime * 0.9 + i) * 18) % (viewW + 24)) - 12;
+      const my = ((viewH - ((i * 67 + animTime * (4 + (i % 3) * 1.8)) % (viewH + 24))) + viewH) % viewH;
+      const mr = 2.6 + (i % 4) * 1.6;
+      const pulse = 0.35 + 0.65 * Math.abs(Math.sin(animTime * 1.3 + i * 1.7));
+      const ma = (mins >= 1140 ? 0.13 : 0.11) * pulse;
+      const mg = ctx.createRadialGradient(mx, my, 0.4, mx, my, mr);
+      if (mins >= 1140 && !indoors) {
+        mg.addColorStop(0, `rgba(210, 240, 255, ${ma})`);
+        mg.addColorStop(1, 'rgba(140, 190, 255, 0)');
+      } else {
+        mg.addColorStop(0, `rgba(255, 246, 205, ${ma})`);
+        mg.addColorStop(1, `rgba(${rayR}, ${rayG}, ${rayB}, 0)`);
+      }
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 3. GPU Downsampled Micro Tilt-Shift Diorama Blur (top 11% & bottom 11% edges only; center 78% stays 100% razor-sharp!)
+  const bw = Math.max(48, Math.floor(viewW * 0.24));
+  const bh = Math.max(48, Math.floor(viewH * 0.24));
+  if (!tiltBuf) {
+    tiltBuf = document.createElement('canvas');
+    tiltCtx = tiltBuf.getContext('2d');
+  }
+  if (tiltBuf.width !== bw || tiltBuf.height !== bh) {
+    tiltBuf.width = bw;
+    tiltBuf.height = bh;
+  }
+  tiltCtx.imageSmoothingEnabled = true;
+  tiltCtx.clearRect(0, 0, bw, bh);
+  tiltCtx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, bw, bh);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  const bands = 4;
+  const bandPx = Math.max(6, Math.floor(viewH * 0.11 / bands));
+  for (let b = 0; b < bands; b++) {
+    const tAlpha = (1 - b / bands) * 0.34;
+    const syTop = b * bandPx;
+    const srcYTop = (syTop / viewH) * bh;
+    const srcH = (bandPx / viewH) * bh;
+    ctx.globalAlpha = tAlpha;
+    ctx.drawImage(tiltBuf, 0, srcYTop, bw, srcH, 0, syTop, viewW, bandPx + 1);
+
+    const syBot = viewH - (b + 1) * bandPx;
+    const srcYBot = (syBot / viewH) * bh;
+    ctx.drawImage(tiltBuf, 0, srcYBot, bw, srcH, 0, syBot, viewW, bandPx + 1);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  ctx.imageSmoothingEnabled = false;
+
+  // 4. Atmospheric Horizon Haze + Octopath Cinema Color-Graded Vignette
+  if (!indoors) {
+    const haze = ctx.createLinearGradient(0, 0, 0, viewH * 0.16);
+    const hazeCol = mins >= 1140 ? '28, 44, 92' : mins >= 960 ? '255, 190, 128' : '238, 250, 255';
+    haze.addColorStop(0, `rgba(${hazeCol}, 0.13)`);
+    haze.addColorStop(1, `rgba(${hazeCol}, 0)`);
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, viewW, viewH * 0.16);
+  }
+
+  const vig = ctx.createRadialGradient(
+    viewW / 2, viewH * 0.48, Math.min(viewW, viewH) * 0.34,
+    viewW / 2, viewH * 0.5, Math.max(viewW, viewH) * 0.76
+  );
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(0.68, 'rgba(16, 14, 28, 0.06)');
+  vig.addColorStop(1, indoors ? 'rgba(16, 10, 18, 0.30)' : 'rgba(14, 16, 36, 0.26)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, viewW, viewH);
+}
+
+// Compute directional shadow offset & alpha from time of day & weather
+function getSunShadowParams(mins) {
+  if (mins >= 1140) {
+    return { skewX: -0.22, scaleY: 0.30, alpha: 0.12 };
+  }
+  const sunT = Math.max(0, Math.min(1, (mins - 360) / 780));
+  const skewX = (sunT - 0.46) * 0.88;
+  const scaleY = 0.27 + Math.abs(sunT - 0.46) * 0.26;
+  const baseAlpha = state.weather === 'sunny' ? 0.21 : state.weather === 'cloudy' ? 0.12 : 0.07;
+  return { skewX, scaleY, alpha: baseAlpha };
+}
+
+function drawGroundCastShadow(cx, baseY, rx, heightPx, sh) {
+  const offX = sh.skewX * heightPx * 0.52;
+  const ry = Math.max(2.2, rx * sh.scaleY + Math.abs(offX) * 0.12);
+  ctx.fillStyle = `rgba(16, 20, 44, ${sh.alpha})`;
+  ctx.beginPath();
+  ctx.ellipse(cx + offX, baseY, rx + Math.abs(offX) * 0.24, ry, sh.skewX * 0.25, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // --- わが家（室内）のあたたかいドット絵レンダリング ---
 function renderHouse() {
   const hi = Sprites.houseInterior;
   const mins = state.timeMinutes || 360;
+  const hd = isHd2dEnabled();
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#1b110c';
   ctx.fillRect(0, 0, viewW, viewH);
@@ -56,6 +229,24 @@ function renderHouse() {
   // 3. 玄関マット（x=5..6, y=8）
   drawSpr(hi.exitMat, 5 * TILE, 8 * TILE);
 
+  // HD-2D: 窓から床へ落ちる斜めの陽だまり／月明かりパッチ
+  if (hd && state.weather !== 'storm') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const patchCol = mins >= 1140 ? 'rgba(150, 195, 255, 0.11)'
+      : mins >= 960 ? 'rgba(255, 182, 95, 0.18)'
+      : 'rgba(255, 244, 190, 0.16)';
+    ctx.fillStyle = patchCol;
+    ctx.beginPath();
+    ctx.moveTo(3 * TILE + 4, 2.1 * TILE);
+    ctx.lineTo(4.8 * TILE, 2.1 * TILE);
+    ctx.lineTo(5.5 * TILE, 4.3 * TILE);
+    ctx.lineTo(3.4 * TILE, 4.3 * TILE);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   // 4. 窓（外の天気・時間帯・雨をリアルタイムに反映！）
   const winX = 3 * TILE, winY = 4;
   let skyCol = '#7fd0f7';
@@ -85,6 +276,21 @@ function renderHouse() {
 
   // 5. 壁の風景画
   drawSpr(hi.painting, 7 * TILE, 5);
+
+  // HD-2D: 家具・人物の足元アンビエントオクルージョン接地影
+  if (hd) {
+    ctx.fillStyle = 'rgba(22, 12, 10, 0.22)';
+    const ao = (cx, cy, rx, ry) => {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    ao(2.5 * TILE, 2.85 * TILE, 8, 3);
+    ao(5 * TILE, 4.75 * TILE, 15, 4);
+    ao(10 * TILE, 6.85 * TILE, 15, 4.5);
+    ao(state.player.x, state.player.y + 4, 6.5, 2.6);
+    if (state.spouse && Sprites.villagers[state.spouse]) ao(7.5 * TILE, 3.15 * TILE, 6.5, 2.6);
+  }
 
   // 6. Yソート描画（家具・配偶者・主人公）
   const fireFrame = Math.abs(Math.floor(animTime * 4.5)) % 2;
@@ -122,20 +328,23 @@ function renderHouse() {
   drawables.sort((a, b) => a.sortY - b.sortY);
   drawables.forEach(d => d.draw());
 
-  // 7. 暖炉＆卓上ランプのぽかぽか光（夕方・夜はさらに温かく！）
-  const glowAlpha = mins >= 1020 ? 0.34 : 0.16;
+  // 7. 暖炉＆卓上ランプのぽかぽか光（HD-2D時は加算スクリーン発光でリッチなブルームに！）
+  ctx.save();
+  if (hd) ctx.globalCompositeOperation = 'screen';
+  const glowAlpha = mins >= 1020 ? (hd ? 0.44 : 0.34) : (hd ? 0.26 : 0.16);
   const drawIndoorGlow = (gx, gy, r, a) => {
     const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
-    grad.addColorStop(0, `rgba(255, 200, 105, ${a})`);
-    grad.addColorStop(0.55, `rgba(255, 145, 55, ${a * 0.45})`);
+    grad.addColorStop(0, `rgba(255, 212, 125, ${a})`);
+    grad.addColorStop(0.55, `rgba(255, 148, 58, ${a * 0.45})`);
     grad.addColorStop(1, 'rgba(255, 120, 40, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(gx, gy, r, 0, Math.PI * 2);
     ctx.fill();
   };
-  drawIndoorGlow(6 * TILE, 2.7 * TILE, 42 + Math.sin(animTime * 6) * 2, glowAlpha);
-  drawIndoorGlow(1.7 * TILE, 4.1 * TILE, 22, glowAlpha * 0.7);
+  drawIndoorGlow(6 * TILE, 2.7 * TILE, 46 + Math.sin(animTime * 6) * 2.5, glowAlpha);
+  drawIndoorGlow(1.7 * TILE, 4.1 * TILE, 24, glowAlpha * 0.72);
+  ctx.restore();
 
   // パーティクル＆フロートテキスト
   particles.forEach(p => {
@@ -158,9 +367,11 @@ function renderHouse() {
 
   // 夜は室内も落ち着いた温かい夜トーンに
   if (mins >= 1140) {
-    ctx.fillStyle = 'rgba(28, 18, 42, 0.18)';
+    ctx.fillStyle = 'rgba(24, 16, 44, 0.20)';
     ctx.fillRect(0, 0, viewW, viewH);
   }
+
+  applyHd2dPostProcess(mins, true);
 }
 
 function render() {
@@ -213,6 +424,29 @@ function render() {
         const wLand = x > 0 && !isWaterLike(staticMap[y][x - 1]);
         const eLand = x < MAP_W - 1 && !isWaterLike(staticMap[y][x + 1]);
         const foamShift = Math.floor(animTime * 2 + x + y) % 2;
+        if (isHd2dEnabled()) {
+          if (nLand) {
+            ctx.fillStyle = 'rgba(10, 34, 64, 0.18)';
+            ctx.fillRect(px, py + 3, TILE, 3.5);
+          }
+          if (wLand) {
+            ctx.fillStyle = 'rgba(10, 34, 64, 0.14)';
+            ctx.fillRect(px + 2.5, py, 3, TILE);
+          }
+          // HD-2D 水面スペキュラ（太陽光・月光のきらめき反射）
+          if (state.weather !== 'storm' && state.weather !== 'rainy' && ((x * 11 + y * 5) % 3 === 0)) {
+            const sp = Math.sin(animTime * 3.3 + x * 2.1 + y * 1.7);
+            if (sp > 0.25) {
+              const sa = (sp - 0.25) / 0.75;
+              const sx = px + 4 + ((x * 5 + y * 3) % 8);
+              const sy = py + 5 + ((x * 3 + y * 7) % 7);
+              const isNightSp = (state.timeMinutes || 360) >= 1140;
+              ctx.fillStyle = isNightSp ? `rgba(205, 240, 255, ${sa * 0.78})` : `rgba(255, 250, 215, ${sa * 0.88})`;
+              ctx.fillRect(sx - 1.2, sy - 0.4, 2.4, 0.8);
+              ctx.fillRect(sx - 0.4, sy - 1.2, 0.8, 2.4);
+            }
+          }
+        }
         if (nLand) {
           ctx.fillStyle = pal.shore; ctx.fillRect(px, py, TILE, 1.5);
           ctx.fillStyle = pal.shoreDark; ctx.fillRect(px, py + 1.5, TILE, 1.5);
@@ -377,6 +611,35 @@ function render() {
   const mins = state.timeMinutes || 360;
   const lampsLit = mins >= 1050;
   const shrineFrame = Math.abs(Math.floor(animTime * 2.2)) % 2;
+
+  // HD-2D: 太陽・月の角度に連動する立体シルエット落ち影パス（地面レイヤー上に描画するため手前のキャラに被らない）
+  if (isHd2dEnabled()) {
+    const sh = getSunShadowParams(mins);
+    // 建物・施設の落ち影
+    drawGroundCastShadow(3.5 * TILE, 3.85 * TILE, 21, 34, sh);
+    drawGroundCastShadow(1.5 * TILE, 3.85 * TILE, 5.5, 14, sh);
+    drawGroundCastShadow(10 * TILE, 2.85 * TILE, 14, 22, sh);
+    drawGroundCastShadow(19.9 * TILE, 3.8 * TILE, 15, 24, sh);
+    drawGroundCastShadow(14.5 * TILE, 7.85 * TILE, 7.5, 16, sh);
+    drawGroundCastShadow(8.5 * TILE, 2.75 * TILE, 7, 15, sh);
+    drawGroundCastShadow(1.5 * TILE, 8.85 * TILE, 11, 22, sh);
+    if (state.projects.barn) drawGroundCastShadow(13.5 * TILE, 2.85 * TILE, 20, 30, sh);
+    LAMP_SPOTS.forEach(([lx, ly]) => drawGroundCastShadow(lx * TILE + 8, (ly + 0.85) * TILE, 4.5, 18, sh));
+    // 可視範囲の木の落ち影
+    for (let y = Math.max(0, startY - 1); y <= Math.min(MAP_H - 1, endY + 1); y++) {
+      for (let x = Math.max(0, startX - 1); x <= Math.min(MAP_W - 1, endX + 1); x++) {
+        if (staticMap[y][x] === 'tree') {
+          drawGroundCastShadow(x * TILE + 8, (y + 0.88) * TILE, 9.5, 26, sh);
+        }
+      }
+    }
+    // 住人・動物・ペット・主人公の落ち影
+    getActiveVillagers().forEach(v => drawGroundCastShadow(v.tx * TILE + 8, (v.ty + 0.9) * TILE, 6.2, 18, sh));
+    state.animals.forEach(a => drawGroundCastShadow(a.x, a.y + 4.5, a.type === 'cow' ? 8.5 : 5.2, a.type === 'cow' ? 14 : 9, sh));
+    if (state.dog) drawGroundCastShadow(state.dog.x, state.dog.y + 4.5, 5.5, 10, sh);
+    drawGroundCastShadow(state.player.x, state.player.y + 4.5, 6.4, 18, sh);
+  }
+
   const drawables = [];
   drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.house, 2 * TILE, 1 * TILE - 4) });
   // Red Mailbox beside farmhouse (1,3) with bouncing unread mail icon
@@ -532,11 +795,12 @@ function render() {
       const pty = Math.floor(state.player.y / TILE);
       if (staticMap[pty + 1] && staticMap[pty + 1][ptx] === 'water') {
         ctx.save();
-        ctx.globalAlpha = 0.24;
+        ctx.globalAlpha = 0.26;
         const waveX = Math.sin(animTime * 4) * 0.6;
         ctx.translate(Math.round(state.player.x - lw / 2 + waveX), Math.round(state.player.y + 8 + lh));
         ctx.scale(1, -0.72);
-        ctx.drawImage(spr, 0, 0, lw, lh);
+        const rSrc = (isHd2dEnabled() && Sprites.getClearSprite) ? Sprites.getClearSprite(spr) : spr;
+        ctx.drawImage(rSrc, 0, 0, lw, lh);
         ctx.restore();
       }
       drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6) + swingOffset));
@@ -553,6 +817,30 @@ function render() {
 
   drawables.sort((a, b) => a.sortY - b.sortY);
   drawables.forEach(d => d.draw());
+
+  // HD-2D: 昼〜夕方の精霊の祠エメラルド微発光＆温泉湯気ブルーム
+  if (isHd2dEnabled() && mins < 1140) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const pulseA = 0.16 + 0.06 * Math.sin(animTime * 2.6);
+    const sg = ctx.createRadialGradient(1.5 * TILE, 8 * TILE, 1, 1.5 * TILE, 8 * TILE, 20);
+    sg.addColorStop(0, `rgba(155, 255, 175, ${pulseA})`);
+    sg.addColorStop(1, 'rgba(120, 240, 150, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(1.5 * TILE, 8 * TILE, 20, 0, Math.PI * 2);
+    ctx.fill();
+    if (state.projects.hotspring) {
+      const hg = ctx.createRadialGradient(18 * TILE, 2.8 * TILE, 2, 18 * TILE, 2.8 * TILE, 22);
+      hg.addColorStop(0, 'rgba(215, 245, 255, 0.18)');
+      hg.addColorStop(1, 'rgba(215, 245, 255, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(18 * TILE, 2.8 * TILE, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // Cozy Cottage Chimney Smoke
   chimneySmoke.forEach(sm => {
@@ -743,12 +1031,19 @@ function render() {
     ctx.scale(scale, scale);
     ctx.translate(-Math.floor(camX), -Math.floor(camY));
 
+    // Lit farmhouse windows
+    ctx.fillStyle = 'rgba(255, 232, 130, 0.90)';
+    ctx.fillRect(2 * TILE + 11, 1 * TILE + 26, 6, 6);
+    ctx.fillRect(2 * TILE + 31, 1 * TILE + 26, 6, 6);
+
+    if (isHd2dEnabled()) ctx.globalCompositeOperation = 'screen';
     const flicker = 1 + Math.sin(animTime * 5.2) * 0.05;
     const drawGlow = (gx, gy, radius, alpha, inner = 'rgba(255, 226, 128, ') => {
-      const r = radius * flicker;
+      const r = radius * flicker * (isHd2dEnabled() ? 1.18 : 1);
+      const a = alpha * (isHd2dEnabled() ? 1.15 : 1);
       const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, r);
-      grad.addColorStop(0, `${inner}${alpha})`);
-      grad.addColorStop(0.5, `rgba(255, 176, 68, ${alpha * 0.42})`);
+      grad.addColorStop(0, `${inner}${Math.min(1, a)})`);
+      grad.addColorStop(0.48, `rgba(255, 176, 68, ${Math.min(1, a * 0.44)})`);
       grad.addColorStop(1, 'rgba(255, 150, 40, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -756,28 +1051,19 @@ function render() {
       ctx.fill();
     };
 
-    // Lit farmhouse windows
-    ctx.fillStyle = 'rgba(255, 232, 130, 0.88)';
-    ctx.fillRect(2 * TILE + 11, 1 * TILE + 26, 6, 6);
-    ctx.fillRect(2 * TILE + 31, 1 * TILE + 26, 6, 6);
-
     // Warm radial halos for house, mine, lampposts, Spirit Shrine & player
     drawGlow(2 * TILE + 14, 1 * TILE + 29, 18, 0.48);
     drawGlow(2 * TILE + 34, 1 * TILE + 29, 18, 0.48);
     drawGlow(2 * TILE + 17, 1 * TILE + 30, 14, 0.42);
     drawGlow(19 * TILE + 16, 2 * TILE + 12, 16, 0.45);
-    LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.52));
-    drawGlow(1.5 * TILE, 8 * TILE, 20, 0.40, 'rgba(155, 255, 150, ');
-    drawGlow(state.player.x, state.player.y - 4, 22, 0.24);
+    LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.54));
+    drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');
+    drawGlow(state.player.x, state.player.y - 4, 24, 0.28);
     ctx.restore();
   }
 
-  // G5 ポストプロセス：四隅の薄いビネット
-  const vig = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.36, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.78);
-  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(1, 'rgba(18, 12, 8, 0.16)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, viewW, viewH);
+  // HD-2D × Clear Glasses ポストプロセス（ゴッドレイ・光のボケ粒子・マイクロチルトシフト・ジオラマビネット）
+  applyHd2dPostProcess(mins, false);
 }
 
 function handleResize() {
