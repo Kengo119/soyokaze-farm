@@ -11,10 +11,14 @@
 - `index.html`: 画面レイアウト（HUD・Canvas・バーチャルジョイスティック・アクションボタン・ホットバー・各種モーダル）
 - `style.css`: 木目調 UI・`100dvh` / `safe-area-inset` 対応のモバイルスタイル
 - `js/data.js`: 季節・天気・品質・作物・アイテム・レシピ・実績・すてき・開拓プロジェクト・住人・動物の定義（`window.GameData`）
-- `js/sprites.js`: 16×16 プロシージャルドット絵生成（`window.Sprites`）
-- `js/sound.js`: Web Audio API による効果音・季節別 BGM（`window.SoundFX`）
-- `js/game.js`: マップ生成、入力制御、ゲームロジック、描画ループ、セーブ/ロード
+- `js/sprites.js`: プロシージャルドット絵・ポートレート生成（`window.Sprites`）
+- `js/sound.js`: Web Audio API による効果音・シーン/季節別 BGM・環境音アンビエント合成（`window.SoundFX`）
+- `js/state.js`: マップ生成、セーブ初期値・後方互換マイグレーション（`sanitizeState`）、3スロット管理、共通ランタイム状態・DOM参照
+- `js/modals.js`: ショップ・クラフト・図鑑/博物館・住人会話・鉱山・養殖池・タイトル・キャラメイク・設定などの各種モーダルUI
+- `js/render.js`: 屋外マップ・自宅室内・天候・夜空/光源などの Canvas 描画一式
+- `js/game.js`: アクション判定、日送り・睡眠処理、HUD/情報バー更新、入力制御、メインループ、起動処理
 - `manifest.json` / `sw.js` / `icon.svg`: PWA 設定・Service Worker キャッシュ
+- `scripts/check.js`: Node 標準ライブラリのみによる構文・グローバル重複・PWA キャッシュ整合性チェッカー（`node scripts/check.js`）
 
 ## 3. 開発時の必須ルール
 1. **セキュリティ・プライバシー（Public リポジトリ）**
