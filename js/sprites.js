@@ -1192,12 +1192,59 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- HD Plump Animals ---
-  function createChicken(frame = 0) {
+  // --- タスクB: 左上光源リムライト後処理（左上 dx=-1,dy=-1 透過隣接の輪郭1pxを輪郭色+白50%ブレンドに変換） ---
+  function applyRimLight(canvas) {
+    if (!canvas || !canvas.getContext) return canvas;
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.getImageData(0, 0, w, h);
+    const src = new Uint8ClampedArray(img.data);
+    const dst = img.data;
+
+    const isTransparent = (x, y) => {
+      if (x < 0 || y < 0 || x >= w || y >= h) return true;
+      // alpha < 128 は透明ピクセルおよび足元の半透明接地影（alpha≈89）を透過背景として判定
+      return src[(y * w + x) * 4 + 3] < 128;
+    };
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        // 半透明の足元影自体は光らせず、不透明なスプライト輪郭のみ対象にする
+        if (src[i + 3] < 200) continue;
+        // 光源方向（左上: dx=-1, dy=-1）に透明ピクセルが隣接していること
+        if (!isTransparent(x - 1, y - 1)) continue;
+
+        // 3x3近傍の外向き法線（Sobel重み）で右向き斜面・靴底面を除外し、左上〜上〜左縁の輪郭1pxのみ抽出
+        let nx = 0, ny = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            if (isTransparent(x + dx, y + dy)) {
+              const wgt = (dx === 0 || dy === 0) ? 2 : 1;
+              nx += dx * wgt;
+              ny += dy * wgt;
+            }
+          }
+        }
+        if (nx + ny > -2 || nx > 1 || ny > 1) continue;
+
+        // 輪郭色を50%白ブレンドした明るい同系色で上書き
+        dst[i]     = (src[i] + 255) >> 1;
+        dst[i + 1] = (src[i + 1] + 255) >> 1;
+        dst[i + 2] = (src[i + 2] + 255) >> 1;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
+  // --- HD Plump Animals（リムライト＋藍色半透明接地影対応） ---
+  function createChicken(frame = 0, noRim = false) {
     const c = makeCanvas(32, 32);
     const ctx = c.getContext('2d');
     const bob = frame ? -2 : 0;
-    pixelEllipse(ctx, 16, 27, 9, 3, 'rgba(20, 20, 12, 0.28)');
+    pixelEllipse(ctx, 16, 27, 9, 3, 'rgba(20, 28, 60, 0.35)');
     // Feet
     px(ctx, 12, 24, 2, 4, '#d97706'); px(ctx, 18, 24, 2, 4, '#d97706');
     // Plump feathered body
@@ -1211,14 +1258,14 @@ window.Sprites = (function () {
     px(ctx, 25, 14 + bob, 3, 2, '#f59e0b');
     px(ctx, 21, 12 + bob, 2, 2, '#241a14');
     px(ctx, 21, 12 + bob, 1, 1, '#ffffff');
-    return c;
+    return noRim ? c : applyRimLight(c);
   }
 
-  function createCow(frame = 0) {
+  function createCow(frame = 0, noRim = false) {
     const c = makeCanvas(44, 36);
     const ctx = c.getContext('2d');
     const bob = frame ? -2 : 0;
-    pixelEllipse(ctx, 22, 31, 16, 3, 'rgba(20, 20, 12, 0.28)');
+    pixelEllipse(ctx, 22, 31, 16, 3, 'rgba(20, 28, 60, 0.35)');
     [9, 15, 25, 31].forEach(lx => {
       px(ctx, lx, 24, 4, 8, '#2d2622');
       px(ctx, lx + 1, 24, 2, 5, '#f7f1e3');
@@ -1235,14 +1282,14 @@ window.Sprites = (function () {
     px(ctx, 31, 12 + bob, 2, 2, '#241a14'); px(ctx, 36, 12 + bob, 2, 2, '#241a14');
     px(ctx, 31, 12 + bob, 1, 1, '#ffffff'); px(ctx, 36, 12 + bob, 1, 1, '#ffffff');
     px(ctx, 29, 6 + bob, 2, 4, '#d4a373'); px(ctx, 36, 6 + bob, 2, 4, '#d4a373');
-    return c;
+    return noRim ? c : applyRimLight(c);
   }
 
-  function createDog(frame = 0) {
+  function createDog(frame = 0, noRim = false) {
     const c = makeCanvas(36, 32);
     const ctx = c.getContext('2d');
     const wag = frame ? 2 : 0;
-    pixelEllipse(ctx, 18, 27, 11, 3, 'rgba(20, 20, 12, 0.28)');
+    pixelEllipse(ctx, 18, 27, 11, 3, 'rgba(20, 28, 60, 0.35)');
     // Wagging tail
     px(ctx, 3, 12 - wag, 6, 7, '#3d220e');
     px(ctx, 4, 13 - wag, 4, 5, '#e09138');
@@ -1257,14 +1304,14 @@ window.Sprites = (function () {
     px(ctx, 19, 18, 9, 2, '#d63333');
     px(ctx, 26, 11, 2, 2, '#241a14'); px(ctx, 26, 11, 1, 1, '#ffffff');
     px(ctx, 31, 14, 2, 2, '#241a14');
-    return c;
+    return noRim ? c : applyRimLight(c);
   }
 
-  function createCat(frame = 0) {
+  function createCat(frame = 0, noRim = false) {
     const c = makeCanvas(36, 32);
     const ctx = c.getContext('2d');
     const wag = frame ? 2 : 0;
-    pixelEllipse(ctx, 18, 27, 10, 3, 'rgba(20, 20, 12, 0.28)');
+    pixelEllipse(ctx, 18, 27, 10, 3, 'rgba(20, 28, 60, 0.35)');
     // Curved calico tail
     px(ctx, 4, 10 - wag, 4, 10, '#3d2416');
     px(ctx, 5, 11 - wag, 2, 8, '#f5f0e4');
@@ -1283,14 +1330,14 @@ window.Sprites = (function () {
     px(ctx, 25, 19, 2, 2, '#f5cc45');
     px(ctx, 26, 13, 2, 2, '#2b4a26'); px(ctx, 26, 13, 1, 1, '#ffffff');
     px(ctx, 30, 15, 2, 1, '#f29ea6');
-    return c;
+    return noRim ? c : applyRimLight(c);
   }
 
-  function createTurtle(frame = 0) {
+  function createTurtle(frame = 0, noRim = false) {
     const c = makeCanvas(36, 32);
     const ctx = c.getContext('2d');
     const step = frame ? 1 : 0;
-    pixelEllipse(ctx, 18, 27, 11, 3, 'rgba(20, 20, 12, 0.28)');
+    pixelEllipse(ctx, 18, 27, 11, 3, 'rgba(20, 28, 60, 0.35)');
     // Legs
     px(ctx, 9 + step, 22, 4, 5, '#2b3d1e'); px(ctx, 10 + step, 23, 2, 3, '#72a854');
     px(ctx, 20 - step, 22, 4, 5, '#2b3d1e'); px(ctx, 21 - step, 23, 2, 3, '#72a854');
@@ -1304,7 +1351,7 @@ window.Sprites = (function () {
     // Head peeking out
     drawBlobCluster(ctx, [[27, 18 - step, 5, 4]], '#2b3d1e', '#7db55c');
     px(ctx, 28, 17 - step, 2, 2, '#1f2618'); px(ctx, 28, 17 - step, 1, 1, '#ffffff');
-    return c;
+    return noRim ? c : applyRimLight(c);
   }
 
   // --- 32x44 Octopath風2頭身チビキャラクター（案2採用：かわいい系48%／かっこいい系44%・4階調髪＆光の帯） ---
@@ -1314,15 +1361,15 @@ window.Sprites = (function () {
     const walk = frame === 1;
     const bob = walk ? -1 : 0;
 
-    // 左向きは右向きを左右反転
+    // 左向きは右向きをリムライト適用前に左右反転し、反転後に左上光源リムライトを適用
     if (dir === 'left') {
-      const tmp = createPerson(opts, 'right', frame);
+      const tmp = createPerson(Object.assign({}, opts, { _noRim: true }), 'right', frame);
       ctx.save();
       ctx.translate(32, 0);
       ctx.scale(-1, 1);
       ctx.drawImage(tmp, 0, 0);
       ctx.restore();
-      return c;
+      return opts._noRim ? c : applyRimLight(c);
     }
 
     const charId = opts.charId || null;
@@ -1362,20 +1409,26 @@ window.Sprites = (function () {
       H: opts.hair || '#6b4a2e',    // 髪下地
       L: opts.hairHi || '#966b47',  // 髪ハイライト帯（光の横帯）
       D: opts.hairSh || '#472e1a',  // 髪影（毛先締め）
-      C: opts.shirt || '#d44b38',
-      c: opts.shirtSh || '#962b1d',
-      T: opts.collar || '#fff6e4',
-      t: '#dfd1ba',
-      P: opts.pants || '#426ea8',
-      p: opts.pantsSh || '#284875',
-      G: '#f7d259',                 // 金バックル・ブローチ
-      b: '#4a2c18',                 // 革ベルト・帽子バンド
-      K: opts.bootColor || '#784627',
-      k: opts.bootDark || '#472512',
+      C: opts.shirt || '#d44b38',   // 上着・主役色
+      c: opts.shirtSh || '#962b1d', // 上着影
+      N: opts.innerColor || '#efe3ce', // 下地シャツ・インナー層
+      n: opts.innerSh || '#c9b79c', // 下地影
+      V: opts.apronColor || '#7d4a26', // 前掛け・ベスト等の重ね層
+      v: opts.apronSh || '#522e15',
+      T: opts.collar || '#fff6e4',  // 襟（2px帯）・ショール・白エプロン
+      t: opts.collarSh || '#d8c8b0',// 襟影・袖口カフス
+      P: opts.pants || '#426ea8',   // ズボン
+      p: opts.pantsSh || '#284875', // ズボン影
+      M: opts.pantsHem || lightenHex(opts.pants || '#426ea8', 34), // ズボンの裾折り返し
+      G: '#f7d259',                 // 金バックル・ブローチ（#f7d259）
+      b: opts.beltColor || '#3b2212', // 腰の1px暗色ベルト帯・サスペンダー
+      K: opts.bootColor || '#784627', // 色分け靴明
+      k: opts.bootDark || '#472512',  // 色分け靴暗
       A: opts.hat || opts.hair || '#e6bc58',
       a: opts.hatHi || opts.hairHi || '#fae48c',
       d: opts.hatSh || '#b58430',
-      R: opts.ribbon || opts.shirt || '#c94032',
+      R: opts.ribbon || opts.shirt || '#c94032', // リボン・ネッカチーフ
+      q: opts.hatBand || opts.ribbon || '#3e5a7a', // 帽子リボン帯
       r: '#ffd1e0'
     };
 
@@ -1410,7 +1463,7 @@ window.Sprites = (function () {
           '.....OOOOOOOOOOO.....',
           '...OOAAAaaaaaAAAOO...',
           '..OAAaaaaaaaaaaaAAO..',
-          '..OAAARRRRRRRRRAAAO..',
+          '..OAAAqqqqqqqqqAAAO..',
           '.OAAAaaaaaaaaaaaAAAO.',
           '.OdddddddddddddddddO.'
         ];
@@ -1418,7 +1471,7 @@ window.Sprites = (function () {
       if (hatStyle === 'cap') {
         // ゴランはキャップ縁中央に金のバックル1px(G)、チェンは金飾り帯
         const bandRow = charId === 'chen'
-          ? '..OAAARRRGGGRRRAAAO..'
+          ? '..OAAAqqqGGGqqqAAAO..'
           : '..OAAAbbbbGbbbbAAAO..';
         return [
           '.....OOOOOOOOOOO.....',
@@ -1454,6 +1507,15 @@ window.Sprites = (function () {
     const crownRows = buildCrown21();
 
     if (dir === 'down') {
+      // 0. 背負い鞄（チェンの行商リュックは胴体の背面に描き、袖に収めた手ポーズを邪魔しない）
+      if (opts.prop === 'pack') {
+        px(ctx, 5, 20 + bob, 4, 8, pal.O);
+        px(ctx, 6, 21 + bob, 2, 6, '#b57b3c');
+        px(ctx, 6, 21 + bob, 2, 2, '#e8bc72');
+        px(ctx, 23, 20 + bob, 4, 8, pal.O);
+        px(ctx, 24, 21 + bob, 2, 6, '#9c652d');
+      }
+
       // 1. 背面側の髪（リリアのセンター分けロング・リリィの外ハネ後部）
       if (hairKind === 'center_long') {
         drawGrid(ctx, [
@@ -1478,94 +1540,210 @@ window.Sprites = (function () {
         ], pal, ox21, headY + 11);
       }
 
-      // 2. 胴体＋脚・色分けブーツ（案2寸法：cool=19px / cute,mid=17px）
+      // 2. タスクB-2: 服の多層構造 bodyRows（下地→上着→ベルト/サスペンダー→2px襟/スカーフ→金バックル/ブローチ1px＋立ち差分ポーズ）
       let torsoRows;
-      if (isCool) {
+      if (charId === 'goran') {
+        // ゴラン：クリーム下地シャツ(N)＋茶上着(C)＋2px襟帯(T)＋襟金ボタン1px(G)＋サスペンダー(b+G)＋腰1pxベルト(b+G)＋立ちポーズは手を腰に！
+        torsoRows = walk ? [
+          '...OOCCTTTTTTTCCOO...',
+          '..OCCCCTTTTTTTCCCCO..',
+          '.OCCcbNNNTGTNNNbcCCO.',
+          '.OCCObGNNNNNNNGbOCCO.',
+          '.OCCtObNNNNNNNbOtCCO.',
+          '.OSSO.bbbbGbbbb.OSSO.',
+          '..OO.OPPPPPPPPPO.OO..',
+          '.....OPPPPpPPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ] : [
+          '...OOCCTTTTTTTCCOO...',
+          '..OCCCCTTTTTTTCCCCO..',
+          '.OCCcbNNNTGTNNNbcCCO.',
+          'OCCcObGNNNNNNNGbOcCCO',
+          'OCCtO.ObNNNNNbO.OtCCO',
+          '.OSSsObbbbGbbbbOsSSO.',
+          '..OO.OPPPPPPPPPO.OO..',
+          '.....OPPPPpPPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ];
+      } else if (charId === 'chen') {
+        // チェン：立たせた2pxスタンドカラー(T)＋金ブローチ留め1px(G)＋芥子外衣(C)と濃色下地(N)の2層＋腰1px帯ベルト(b+G)＋立ちポーズは手を広い袖に収める！
+        torsoRows = walk ? [
+          '..OOOTTTTTTTTTTTOOO..',
+          '..OCCCTTTTtTTTTCCCO..',
+          '.OCCccNNNTGTNNNccCCO.',
+          '.OCCtOcCNNNNNNCcOtCCO',
+          '.OSSO.OCCCCCCCCO.OSSO',
+          '..OO..ObbbbGbbbbO.OO.',
+          '....OCCNNNPNNNCCO....',
+          '....OCCpPPPPPpCCO....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ] : [
+          '..OOOTTTTTTTTTTTOOO..',
+          '..OCCCTTTTtTTTTCCCO..',
+          '.OCCccNNNTGTNNNccCCO.',
+          '.OCCCcCTSsSsSTCcCCCO.',
+          '..OCCCctTTTTTtcCCCO..',
+          '...OObbbbbGbbbbbOO...',
+          '....OCCNNNPNNNCCO....',
+          '....OCCpPPPPPpCCO....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ];
+      } else if (charId === 'ren') {
+        // レン：濃炭下地(N)＋朱赤上着(C)＋2px襟帯(T)+金リベット1px(G)＋鍛冶革前掛け(V)＋腕まくり素腕(S)＋腰1pxベルト(b+G)
+        torsoRows = [
+          '...OOCCTTTTTTTCCOO...',
+          '..OCCCCTTTTTTTCCCCO..',
+          '.OCCTONNNTGTNNNOTCCO.',
+          '.OSSsONVVVVVVVNOsSSO.',
+          '.OSSsOCVVvVvVVCOsSSO.',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOPPVVVVVPPOOO...',
+          '.....OPPVvvvVPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ];
+      } else if (charId === 'mirabelle') {
+        // ミラベル：丸シルエット・深緑ワンピ(C)＋2px白丸襟(T)＋ピンクタイ(R)＆金ブローチ1px(G)＋白エプロン(T)＋下地ペチコート裾(N)＋腰1pxベルト(b+G)
+        torsoRows = [
+          '....OOCCTTTTTCCOO....',
+          '...OCCCCTTTTTCCCCO...',
+          '..OCCcCCCRGRCCCcCCO..',
+          '..OCCtCCCTTTCCCtCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOCTTTTTTTCOOO...',
+          '...OCCCTTTTTTTCCCO...',
+          '...OCCcTTTTTTTcCCO...',
+          '...OCccctttttcccCO...',
+          '....OOONNNNNNNOOO....'
+        ];
+      } else if (charId === 'lily') {
+        // リリィ：紺セーラー上着(C)＋2px白セーラー襟(T)＋赤ネッカチーフ(R)＆金ブローチ1px(G)＋白インナー下地(N)＋白カフス(t)＋腰1pxベルト(b+G)＋マリン裾(M)
+        torsoRows = [
+          '...OOTTTTTTTTTTTOO...',
+          '..OOCTTTTTTTTTTTCOO..',
+          '..OCCOTTTRGRTTTOCCO..',
+          '..OCCtCCNNRNNCCtCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOPPPPPPPPPOOO...',
+          '.....OPPPPpPPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ];
+      } else if (charId === 'lilia') {
+        // リリア：藤色ローブ(C)＋薄若草の肩掛けショール(T/t)＋2px襟帯＆金ブローチ1px(G)＋生成りインナー層(N)＋腰1pxベルト(b+G)
+        torsoRows = [
+          '....OOTTTTTTTTTOO....',
+          '...OOTTTTTTTTTTTOO...',
+          '..OTTTtTTRGRTTtTTTO..',
+          '..OCCttCCNNNCCttCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOCCCNNNCCCOOO...',
+          '...OCCCCCNNNCCCCCO...',
+          '...OCCcCCNNNCCcCCO...',
+          '...OCcccNNNNNcccCO...',
+          '....OOONNNNNNNOOO....'
+        ];
+      } else if (isCool) {
         torsoRows = outfit === 'overalls' ? [
-          '...OOCCCTTTTCCCOO....',
-          '..OCCCCCTTTTCCCCCO...',
-          '.OCCOPCCCCCCCCPOCCO..',
-          '.OCCOGPPPPPPPPGOCCO..',
-          'OCCO.OPPPPPPPPO.OCCO.',
-          'OSSO.OPPPPPPPPO.OSSO.',
-          '.OO..ObbbbGbbbbO.OO..',
+          '...OOCCTTTTTTTCCOO...',
+          '..OCCCCTTTTTTTCCCCO..',
+          '.OCCOPCCCTGTCCCPOCCO.',
+          '.OCCOGPPPPPPPPPGOCCO.',
+          'OCCtO.OPPPPPPPPO.OtCC',
+          'OSSO..ObbbbGbbbbO.OSS',
+          '.OO...OPPPPPPPPPO..OO',
+          '.....OPPPPppPPPO.....',
+          '.....OPPPpOpPPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
+        ] : outfit === 'sailor' ? [
+          '...OOTTTTTTTTTTTOO...',
+          '..OOCTTTTTTTTTTTCOO..',
+          '.OCCOTTTRGRTTTCCOCCO.',
+          '.OSSOCCPPPPPPPCCOSSO.',
+          '.OcSO.OPPPPPPPPO.OScO',
+          '..OO..ObbbbGbbbbO.OO.',
           '.....OPPPPPPPPPO.....',
           '.....OPPPPppPPPO.....',
           '.....OPPPpOpPPPO.....',
           '.....OPPpO.OpPPO.....',
-          '.....OPPpO.OpPPO.....'
-        ] : outfit === 'sailor' ? [
-          '...OOCCCTTTTCCCOO....',
-          '..OCCCCcTTTTcCCCCO...',
-          '.OCCOCCCPPPPCCCOCCO..',
-          '.OSSOCCPPPPPPCCOSSO..',
-          '.OcSO.OPPPPPPPPO.OScO',
-          '..OO..ObbbbGbbbO..OO.',
-          '......OPPPPPPPPO.....',
-          '......OPPPppPPPO.....',
-          '......OPPpOpPPPO.....',
-          '......OPpO.OpPPO.....',
-          '......OPpO.OpPPO.....',
-          '......OppO.OppPO.....'
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
         ] : [
-          '...OOCCCTTTTCCCOO....',
-          '..OCCCCCTTTTCCCCCO...',
-          '.OCCOCCCTTTTCCCOCCO..',
-          '.OCCOCCCCGGCCCCOCCO..',
-          '.OCCOCCCCCCCCCCOCCO..',
-          '.OSSObbbbGGbbbbOSSO..',
+          '...OOCCTTTTTTTCCOO...',
+          '..OCCCCTTTTTTTCCCCO..',
+          '.OCCtCCNNTGTNNCCtCCO.',
+          '.OCCOCCCCNNNCCCCOCCO.',
+          '.OCCOCCCCNNNCCCCOCCO.',
+          '.OSSObbbbGbbbbbbOSSO.',
           '..OO.OPPPPPPPPPO.OO..',
           '.....OPPPPppPPPO.....',
           '.....OPPPpOpPPPO.....',
           '.....OPPpO.OpPPO.....',
           '.....OPPpO.OpPPO.....',
-          '.....OPppO.OppPO.....'
+          '.....OMMpO.OpMMO.....'
         ];
       } else {
         torsoRows = outfit === 'apron' ? [
-          '....OOCCTTTTCCOO.....',
-          '...OCCCTTTTTTCCCO....',
-          '..OCCOCCCTTGCCOCCO...',
-          '..OCCOCCCCCCCCOCCO...',
-          '..OCCObbbbGbbbOCCO...',
-          '..OSSOCTTTTTTCOSSO...',
-          '...OOCTTTTTTTTCOO....',
-          '...OCCTTTTTTTTCCO....',
-          '...OCcTTTTTTTTcCO....',
-          '...OccttttttttccO....'
+          '....OOCCTTTTTCCOO....',
+          '...OCCCCTTTTTCCCCO...',
+          '..OCCtCCCRGRCCCtCCO..',
+          '..OCCOCCCCTTTCCOCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOCTTTTTTTCOOO...',
+          '...OCCCTTTTTTTCCCO...',
+          '...OCCcTTTTTTTcCCO...',
+          '...OCccctttttcccCO...',
+          '....OOONNNNNNNOOO....'
         ] : outfit === 'sailor' ? [
-          '....OOTTTTTTTTOO.....',
-          '...OOTTTTTTTTTTOO....',
-          '..OCCOTTTTRRTTTOCCO..',
-          '..OCCOCCCGRGCCCOCCO..',
-          '..OCCOCCCCCCCCCOCCO..',
+          '...OOTTTTTTTTTTTOO...',
+          '..OOCTTTTTTTTTTTCOO..',
+          '..OCCOTTTRGRTTTOCCO..',
+          '..OCCtCCNNRNNCCtCCO..',
           '..OSSObbbbGbbbbOSSO..',
           '...OOOPPPPPPPPPOOO...',
           '.....OPPPPppPPPO.....',
           '.....OPPPpOpPPPO.....',
-          '.....OPPpO.OpPPO.....'
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
         ] : outfit === 'overalls' ? [
-          '....OOCCTTTTCCOO.....',
-          '...OCCCCTTTTCCCCO....',
-          '..OCCOPCCCCCCPOCCO...',
-          '..OCCOGPPPPPPGOCCO...',
-          '..OCCOPPPPPPPPOCCO...',
-          '..OSSObbbbGbbbOSSO...',
-          '...OOOPPPPPPPPOOO....',
+          '....OOCCTTTTTCCOO....',
+          '...OCCCCTTTTTCCCCO...',
+          '..OCCOPCCCGCCCPOCCO..',
+          '..OCCtGPPPPPPPGOtCO..',
+          '..OCCOPPPPPPPPPOCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOPPPPPPPPPOOO...',
           '.....OPPPPppPPPO.....',
           '.....OPPPpOpPPPO.....',
-          '.....OPPpO.OpPPO.....'
+          '.....OMMpO.OpMMO.....'
         ] : [
-          '....OOCCTTTTCCOO.....',
-          '...OCCCCTTTTCCCCO....',
-          '..OCCOCCTTTTCCOCCO...',
-          '..OCCOCCCGGCCCOCCO...',
-          '..OCCOCCCCCCCCOCCO...',
-          '..OSSObbbbGbbbOSSO...',
-          '...OOOPPPPPPPPOOO....',
+          '....OOCCTTTTTCCOO....',
+          '...OCCCCTTTTTCCCCO...',
+          '..OCCtCCNTGTNCCtCCO..',
+          '..OCCOCCCNNNCCCOCCO..',
+          '..OSSObbbbGbbbbOSSO..',
+          '...OOOPPPPPPPPPOOO...',
           '.....OPPPPppPPPO.....',
           '.....OPPPpOpPPPO.....',
-          '.....OPPpO.OpPPO.....'
+          '.....OPPpO.OpPPO.....',
+          '.....OMMpO.OpMMO.....'
         ];
       }
       drawGrid(ctx, torsoRows, pal, ox21, bodyY);
@@ -1852,18 +2030,14 @@ window.Sprites = (function () {
       drawGrid(ctx, sideCrown, pal, ox21, headY);
     }
 
-    // 固有シルエット小物（足元・腰位置を案2頭身に最適化）
+    // 固有シルエット小物（足元・腰位置を案2頭身＆多層衣装に最適化）
     if (opts.prop && dir === 'down') {
       const O2 = pal.O;
       if (opts.prop === 'belt') {
+        // ゴランの大工腰袋（手を腰に当てたポーズと干渉しないよう右腰脇に配置）
         px(ctx, 18, 28 + bob, 4, 4, O2);
-        px(ctx, 19, 29 + bob, 2, 2, '#facc15');
-      } else if (opts.prop === 'pack') {
-        px(ctx, 3, 21 + bob, 5, 10, O2);
-        px(ctx, 4, 22 + bob, 3, 8, '#b57b3c');
-        px(ctx, 24, 21 + bob, 5, 10, O2);
-        px(ctx, 25, 22 + bob, 3, 8, '#b57b3c');
-        px(ctx, 4, 23 + bob, 2, 2, '#e8bc72');
+        px(ctx, 19, 29 + bob, 2, 2, '#d99b26');
+        px(ctx, 19, 29 + bob, 1, 1, '#f7d259');
       } else if (opts.prop === 'bucket') {
         px(ctx, 22, 29 + bob, 6, 7, O2);
         px(ctx, 23, 30 + bob, 4, 5, '#cbd5e1');
@@ -1881,13 +2055,22 @@ window.Sprites = (function () {
         px(ctx, 24, 13 + bob, 3, 3, '#6ee7b7');
         px(ctx, 25, 13 + bob, 1, 1, '#ecfdf5');
       } else if (opts.prop === 'forge') {
-        px(ctx, 14, 27 + bob, 4, 5, O2);
-        px(ctx, 15, 28 + bob, 2, 3, '#f97316');
-        px(ctx, 15, 29 + bob, 2, 1, '#fef08a');
+        // レン：鍛冶前掛けの炉紋章＋立ちポーズで腕まくりの手に握る鍛冶ハンマー（5-3）
+        px(ctx, 14, 28 + bob, 4, 4, O2);
+        px(ctx, 15, 29 + bob, 2, 2, '#f97316');
+        px(ctx, 15, 29 + bob, 1, 1, '#fef08a');
+        if (!walk) {
+          // 手に握った鍛冶金槌（柄＋鋼の槌頭）
+          px(ctx, 5, 25, 3, 7, O2);
+          px(ctx, 6, 26, 1, 5, '#a66d38');
+          px(ctx, 3, 23, 7, 4, O2);
+          px(ctx, 4, 24, 5, 2, '#64748b');
+          px(ctx, 4, 24, 3, 1, '#e2e8f0');
+        }
       }
     }
 
-    return c;
+    return opts._noRim ? c : applyRimLight(c);
   }
 
   // --- 24x24 Crisp Stardew Pixel-Art UI Icons ---
@@ -1998,10 +2181,12 @@ window.Sprites = (function () {
     return c;
   }
 
-  // --- 64x64 Octopath風住人ポートレート（4階調髪＋光の横帯・6名固有ヘア・案2頭身整合・5表情差分） ---
-  function createPortrait(id, mood = 'normal') {
+  // --- 64x64 Octopath風住人ポートレート（4階調髪＋光の横帯・多層衣装・左上リムライト・5表情差分） ---
+  function createPortrait(id, mood = 'normal', noRim = false) {
     const c = makeCanvas(64, 64);
-    const ctx = c.getContext('2d');
+    const bgCtx = c.getContext('2d');
+    const charC = makeCanvas(64, 64);
+    const ctx = charC.getContext('2d');
 
     const cfgMap = {
       goran: {
@@ -2149,12 +2334,12 @@ window.Sprites = (function () {
       }
     }
 
-    // 1. 背景（チェッカー帯なし・上→下トーン＋後光）
-    px(ctx, 0, 0, 64, 34, cfg.bgTop);
-    px(ctx, 0, 34, 64, 30, cfg.bgBot);
-    pixelEllipse(ctx, 32, 27, 22, 18, cfg.bgGlow);
-    px(ctx, 0, 0, 64, 1, 'rgba(255,252,240,0.45)');
-    px(ctx, 0, 0, 1, 64, 'rgba(255,252,240,0.45)');
+    // 1. 背景（bgCtx 側に描き、キャラ層 charC の透明背景を保って applyRimLight を適用可能にする）
+    px(bgCtx, 0, 0, 64, 34, cfg.bgTop);
+    px(bgCtx, 0, 34, 64, 30, cfg.bgBot);
+    pixelEllipse(bgCtx, 32, 27, 22, 18, cfg.bgGlow);
+    px(bgCtx, 0, 0, 64, 1, 'rgba(255,252,240,0.45)');
+    px(bgCtx, 0, 0, 1, 64, 'rgba(255,252,240,0.45)');
 
     // 2. 背面側の髪レイヤー（backHairSpans を4階調で描画）
     if (cfg.hairKind === 'chen_spiky') {
@@ -2237,7 +2422,7 @@ window.Sprites = (function () {
       }
     }
 
-    // 3. 肩・胴体（既適用維持：肩3px内側スリム化・案2頭身と整合）
+    // 3. 肩・胴体（既適用維持：肩3px内側スリム化 ＋ タスクB-2 キャラ別多層構造＆金ブローチ/バックル）
     const bodySpans = [
       [23, 39], [20, 42], [18, 44], [16, 46], [15, 47], [14, 48],
       [13, 49], [12, 50], [12, 50], [11, 51], [11, 51], [11, 52],
@@ -2250,16 +2435,68 @@ window.Sprites = (function () {
     px(ctx, 35, 49, 9, 14, cfg.shirtHi);
     px(ctx, 45, 52, 6, 12, cfg.shirtSh);
 
-    // 襟・サスペンダー
-    px(ctx, 22, 46, 18, 6, O);
-    px(ctx, 23, 47, 16, 4, cfg.collar);
-    px(ctx, 27, 51, 8, 4, cfg.collar);
-    px(ctx, 29, 54, 4, 3, cfg.collar);
-    if (cfg.suspenders) {
+    if (id === 'goran') {
+      // ゴラン：クリーム下地シャツ＋白襟＋サスペンダー＋金留め具＆襟ボタン
+      px(ctx, 23, 50, 16, 14, '#e6d5b8');
+      px(ctx, 22, 46, 18, 5, O);
+      px(ctx, 23, 47, 16, 3, cfg.collar);
+      px(ctx, 30, 50, 2, 2, '#f7d259');
       px(ctx, 19, 49, 4, 15, cfg.suspenders);
       px(ctx, 39, 49, 4, 15, cfg.suspenders);
-      px(ctx, 20, 56, 2, 2, '#f7d259');
-      px(ctx, 40, 56, 2, 2, '#f7d259');
+      px(ctx, 20, 55, 2, 2, '#f7d259');
+      px(ctx, 40, 55, 2, 2, '#f7d259');
+    } else if (id === 'chen') {
+      // チェン：立たせた濃茶スタンドカラー＋深紅インナー下地＋芥子色外衣ラペル＋胸元金ブローチ
+      px(ctx, 25, 49, 12, 15, '#5e2b22');
+      px(ctx, 23, 49, 3, 15, '#8f6c34');
+      px(ctx, 36, 49, 3, 15, '#e6c380');
+      px(ctx, 22, 44, 18, 6, O);
+      px(ctx, 23, 45, 16, 4, cfg.collar);
+      px(ctx, 30, 50, 3, 3, O);
+      px(ctx, 31, 51, 1, 1, '#f7d259');
+    } else if (id === 'mirabelle') {
+      // ミラベル：深緑ワンピ＋生成り白丸襟＋白エプロン胸当て＆肩紐＋ピンクリボン＆金ブローチ
+      px(ctx, 21, 50, 3, 14, cfg.collar);
+      px(ctx, 38, 50, 3, 14, cfg.collar);
+      px(ctx, 23, 56, 16, 8, cfg.collar);
+      px(ctx, 22, 46, 18, 5, O);
+      px(ctx, 23, 47, 16, 3, cfg.collar);
+      px(ctx, 28, 50, 7, 3, cfg.ribbon);
+      px(ctx, 31, 50, 2, 2, '#f7d259');
+    } else if (id === 'lily') {
+      // リリィ：紺セーラー上着＋幅広白セーラー襟（紺ライン入り）＋赤ネッカチーフ＋金留めブローチ
+      px(ctx, 18, 46, 26, 8, O);
+      px(ctx, 19, 47, 24, 6, '#ffffff');
+      px(ctx, 20, 51, 22, 1, '#3e5a7a');
+      px(ctx, 27, 50, 8, 7, '#ffffff');
+      px(ctx, 28, 51, 6, 8, '#d9483b');
+      px(ctx, 30, 54, 2, 6, '#b83227');
+      px(ctx, 30, 52, 2, 2, '#f7d259');
+    } else if (id === 'lilia') {
+      // リリア：藤色ローブ＋薄若草の肩掛けショール＋胸元ローズリボン＆金ブローチ
+      const shawlSpans = [
+        [22, 40], [19, 43], [17, 45], [15, 47], [14, 48], [15, 47], [17, 45], [20, 42], [24, 38]
+      ];
+      outlineSpans(46, shawlSpans, O);
+      fillSpans(46, shawlSpans, cfg.collar);
+      px(ctx, 16, 51, 6, 3, '#c8e3c0');
+      px(ctx, 40, 51, 6, 3, '#c8e3c0');
+      px(ctx, 28, 50, 7, 3, cfg.ribbon);
+      px(ctx, 30, 50, 3, 2, '#f7d259');
+    } else if (id === 'ren') {
+      // レン：濃炭インナー下地＋朱赤上着＋明色襟＋厚革の鍛冶前掛け肩ベルト＆金リベット
+      px(ctx, 25, 49, 12, 15, '#2d313b');
+      px(ctx, 22, 46, 18, 5, O);
+      px(ctx, 23, 47, 16, 3, '#e8dcc8');
+      px(ctx, 21, 50, 4, 14, '#784421');
+      px(ctx, 37, 50, 4, 14, '#784421');
+      px(ctx, 24, 56, 14, 8, '#784421');
+      px(ctx, 22, 54, 2, 2, '#f7d259');
+      px(ctx, 38, 54, 2, 2, '#f7d259');
+    } else {
+      px(ctx, 22, 46, 18, 6, O);
+      px(ctx, 23, 47, 16, 4, cfg.collar);
+      px(ctx, 30, 51, 2, 2, '#f7d259');
     }
 
     // 4. 首（既適用維持：首10px細身化 x=27..36）
@@ -2583,9 +2820,9 @@ window.Sprites = (function () {
       // 頭頂暗部1px＋上1/3を横切る鮮やかな2〜3pxの光の横帯（天使の輪）
       px(ctx, 25, 9, 14, 1, cfg.hairSh);
       if (cfg.hairKind === 'lilia_center_long') {
-        // センター分けの谷（x=31..32）を挟んで左右対称に走る光の横帯
+        // センター分けの谷（x=31..32）を挟んで左右対称に走る光の横帯（透明抜きで背景後光を透過）
         px(ctx, 31, 9, 2, 7, cfg.hairSh);
-        px(ctx, 31, 8, 2, 1, cfg.bgGlow);
+        ctx.clearRect(31, 8, 2, 1);
         px(ctx, 30, 9, 1, 2, O); px(ctx, 33, 9, 1, 2, O);
         px(ctx, 20, 13, 10, 2, cfg.hairHi);
         px(ctx, 22, 12, 7, 1, cfg.hairHi);
@@ -2608,6 +2845,10 @@ window.Sprites = (function () {
       }
     }
 
+    if (!noRim) {
+      applyRimLight(charC);
+    }
+    bgCtx.drawImage(charC, 0, 0);
     return c;
   }
 
@@ -3277,12 +3518,31 @@ window.Sprites = (function () {
       turtle: [createTurtle(0), createTurtle(1)]
     },
     villagers: {
-      goran:     createPerson({ charId: 'goran',     outline: '#3e2a1a', skin: '#e5ae7d', skinSh: '#bd8355', skinHi: '#f8d7b0', skinO: '#734529', shirt: '#7a4a2e', shirtSh: '#4f2e1b', collar: '#efe3ce', pants: '#4f3e2e', pantsSh: '#33271d', bootColor: '#6b3e20', bootDark: '#3b200e', hair: '#6b4a2e', hairHi: '#a67953', hairSh: '#452b17', eyeColor: '#59361c', hat: '#5d753b', hatHi: '#8cb058', hatSh: '#3d4f25', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt' }, 'down', 0),
-      chen:      createPerson({ charId: 'chen',      outline: '#362418', skin: '#cf9363', skinSh: '#a36b41', skinHi: '#ebb98d', skinO: '#5e361e', shirt: '#c9a15e', shirtSh: '#8f6c34', collar: '#3b2416', pants: '#5e3b1f', pantsSh: '#3d2411', bootColor: '#59331a', bootDark: '#361d0d', hair: '#362c25', hairHi: '#6b5b4f', hairSh: '#1f1814', eyeColor: '#473624', hat: '#a84a3e', hatHi: '#d46e60', hatSh: '#752d24', ribbon: '#f5cc53', hatStyle: 'cap', outfit: 'tunic', glasses: true, prop: 'pack' }, 'down', 0),
-      mirabelle: createPerson({ charId: 'mirabelle', outline: '#5a3a20', skin: '#f5c9a0', skinSh: '#d99e72', skinHi: '#ffe7cb', skinO: '#8a5536', shirt: '#3f6b5a', shirtSh: '#26473a', collar: '#fff7e8', pants: '#2c4d40', pantsSh: '#1b332a', bootColor: '#824127', bootDark: '#4f2413', hair: '#ad783e', hairHi: '#e6b273', hairSh: '#734b20', eyeColor: '#266140', hat: null, hatStyle: null, ribbon: '#f56e98', outfit: 'apron', longHair: true, prop: 'bucket' }, 'down', 0),
-      lily:      createPerson({ charId: 'lily',      outline: '#5a4628', skin: '#e8b384', skinSh: '#c48a5c', skinHi: '#fae0c0', skinO: '#784b2c', shirt: '#3e5a7a', shirtSh: '#253952', collar: '#ffffff', pants: '#273852', pantsSh: '#182436', bootColor: '#6e472b', bootDark: '#422816', hair: '#c9a15e', hairHi: '#f2d99c', hairSh: '#8f692c', eyeColor: '#24588a', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', ribbon: '#3e5a7a', hatStyle: 'straw', outfit: 'sailor', longHair: false, prop: 'rod' }, 'down', 0),
-      lilia:     createPerson({ charId: 'lilia',     outline: '#4a3860', skin: '#f5cb9f', skinSh: '#d69d72', skinHi: '#ffe9cf', skinO: '#825238', shirt: '#8a6ba0', shirtSh: '#593f6e', collar: '#e8f7e4', pants: '#523c66', pantsSh: '#342442', bootColor: '#6b4d7d', bootDark: '#3f2b4d', hair: '#7a6a9a', hairHi: '#b4a3d9', hairSh: '#4a3b69', eyeColor: '#4f367d', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true, prop: 'staff' }, 'down', 0),
-      ren:       createPerson({ charId: 'ren',       outline: '#4a1e16', skin: '#e3ab7b', skinSh: '#ba8052', skinHi: '#f7d4ae', skinO: '#704127', shirt: '#a84a3e', shirtSh: '#6e2a22', collar: '#3b2416', pants: '#353945', pantsSh: '#20232b', bootColor: '#5c3322', bootDark: '#361b10', hair: '#8f3f2e', hairHi: '#c96a54', hairSh: '#541f15', eyeColor: '#7a4a2e', hat: null, hatStyle: null, ribbon: '#f5cc53', outfit: 'sailor', longHair: true, prop: 'forge' }, 'down', 0)
+      goran:     createPerson({ charId: 'goran',     outline: '#3e2a1a', skin: '#e5ae7d', skinSh: '#bd8355', skinHi: '#f8d7b0', skinO: '#734529', shirt: '#7a4a2e', shirtSh: '#4f2e1b', innerColor: '#e6d5b8', innerSh: '#bfa884', collar: '#fff7e8', collarSh: '#d4c3a8', beltColor: '#3b2212', pants: '#4f3e2e', pantsSh: '#33271d', pantsHem: '#755d47', bootColor: '#6b3e20', bootDark: '#3b200e', hair: '#6b4a2e', hairHi: '#a67953', hairSh: '#452b17', eyeColor: '#59361c', hat: '#5d753b', hatHi: '#8cb058', hatSh: '#3d4f25', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt' }, 'down', 0),
+      chen:      createPerson({ charId: 'chen',      outline: '#362418', skin: '#cf9363', skinSh: '#a36b41', skinHi: '#ebb98d', skinO: '#5e361e', shirt: '#c9a15e', shirtSh: '#8f6c34', innerColor: '#5e2b22', innerSh: '#3d1913', collar: '#3b2416', collarSh: '#6b472d', beltColor: '#331d10', pants: '#5e3b1f', pantsSh: '#3d2411', pantsHem: '#825634', bootColor: '#59331a', bootDark: '#361d0d', hair: '#362c25', hairHi: '#6b5b4f', hairSh: '#1f1814', eyeColor: '#473624', hat: '#a84a3e', hatHi: '#d46e60', hatSh: '#752d24', hatBand: '#f5cc53', ribbon: '#f5cc53', hatStyle: 'cap', outfit: 'tunic', glasses: true, prop: 'pack' }, 'down', 0),
+      mirabelle: createPerson({ charId: 'mirabelle', outline: '#5a3a20', skin: '#f5c9a0', skinSh: '#d99e72', skinHi: '#ffe7cb', skinO: '#8a5536', shirt: '#3f6b5a', shirtSh: '#26473a', innerColor: '#f5ead6', innerSh: '#d4c3a6', collar: '#fff7e8', collarSh: '#dfd0b8', beltColor: '#52321b', pants: '#2c4d40', pantsSh: '#1b332a', bootColor: '#824127', bootDark: '#4f2413', hair: '#ad783e', hairHi: '#e6b273', hairSh: '#734b20', eyeColor: '#266140', hat: null, hatStyle: null, ribbon: '#f56e98', outfit: 'apron', longHair: true, prop: 'bucket' }, 'down', 0),
+      lily:      createPerson({ charId: 'lily',      outline: '#5a4628', skin: '#e8b384', skinSh: '#c48a5c', skinHi: '#fae0c0', skinO: '#784b2c', shirt: '#3e5a7a', shirtSh: '#253952', innerColor: '#f4f7fb', innerSh: '#cbd5e1', collar: '#ffffff', collarSh: '#dce6f2', beltColor: '#472c18', pants: '#273852', pantsSh: '#182436', pantsHem: '#dce6f2', bootColor: '#6e472b', bootDark: '#422816', hair: '#c9a15e', hairHi: '#f2d99c', hairSh: '#8f692c', eyeColor: '#24588a', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', hatBand: '#3e5a7a', ribbon: '#d9483b', hatStyle: 'straw', outfit: 'sailor', longHair: false, prop: 'rod' }, 'down', 0),
+      lilia:     createPerson({ charId: 'lilia',     outline: '#4a3860', skin: '#f5cb9f', skinSh: '#d69d72', skinHi: '#ffe9cf', skinO: '#825238', shirt: '#8a6ba0', shirtSh: '#593f6e', innerColor: '#f3edf9', innerSh: '#cfc0e3', collar: '#e8f7e4', collarSh: '#bdd9b6', beltColor: '#432d59', pants: '#523c66', pantsSh: '#342442', bootColor: '#6b4d7d', bootDark: '#3f2b4d', hair: '#7a6a9a', hairHi: '#b4a3d9', hairSh: '#4a3b69', eyeColor: '#4f367d', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true, prop: 'staff' }, 'down', 0),
+      ren:       createPerson({ charId: 'ren',       outline: '#4a1e16', skin: '#e3ab7b', skinSh: '#ba8052', skinHi: '#f7d4ae', skinO: '#704127', shirt: '#a84a3e', shirtSh: '#6e2a22', innerColor: '#2d313b', innerSh: '#1b1e26', apronColor: '#784421', apronSh: '#4f2a12', collar: '#e8dcc8', collarSh: '#bfa98a', beltColor: '#301a0e', pants: '#353945', pantsSh: '#20232b', pantsHem: '#575e70', bootColor: '#5c3322', bootDark: '#361b10', hair: '#8f3f2e', hairHi: '#c96a54', hairSh: '#541f15', eyeColor: '#7a4a2e', hat: null, hatStyle: null, ribbon: '#f5cc53', outfit: 'sailor', longHair: true, prop: 'forge' }, 'down', 0)
+    },
+    _previewNoRim(kind, id) {
+      const vOpts = {
+        goran:     { charId: 'goran',     outline: '#3e2a1a', skin: '#e5ae7d', skinSh: '#bd8355', skinHi: '#f8d7b0', skinO: '#734529', shirt: '#7a4a2e', shirtSh: '#4f2e1b', innerColor: '#e6d5b8', innerSh: '#bfa884', collar: '#fff7e8', collarSh: '#d4c3a8', beltColor: '#3b2212', pants: '#4f3e2e', pantsSh: '#33271d', pantsHem: '#755d47', bootColor: '#6b3e20', bootDark: '#3b200e', hair: '#6b4a2e', hairHi: '#a67953', hairSh: '#452b17', eyeColor: '#59361c', hat: '#5d753b', hatHi: '#8cb058', hatSh: '#3d4f25', ribbon: '#3b2416', hatStyle: 'cap', outfit: 'overalls', overalls: true, beard: true, prop: 'belt', _noRim: true },
+        chen:      { charId: 'chen',      outline: '#362418', skin: '#cf9363', skinSh: '#a36b41', skinHi: '#ebb98d', skinO: '#5e361e', shirt: '#c9a15e', shirtSh: '#8f6c34', innerColor: '#5e2b22', innerSh: '#3d1913', collar: '#3b2416', collarSh: '#6b472d', beltColor: '#331d10', pants: '#5e3b1f', pantsSh: '#3d2411', pantsHem: '#825634', bootColor: '#59331a', bootDark: '#361d0d', hair: '#362c25', hairHi: '#6b5b4f', hairSh: '#1f1814', eyeColor: '#473624', hat: '#a84a3e', hatHi: '#d46e60', hatSh: '#752d24', hatBand: '#f5cc53', ribbon: '#f5cc53', hatStyle: 'cap', outfit: 'tunic', glasses: true, prop: 'pack', _noRim: true },
+        mirabelle: { charId: 'mirabelle', outline: '#5a3a20', skin: '#f5c9a0', skinSh: '#d99e72', skinHi: '#ffe7cb', skinO: '#8a5536', shirt: '#3f6b5a', shirtSh: '#26473a', innerColor: '#f5ead6', innerSh: '#d4c3a6', collar: '#fff7e8', collarSh: '#dfd0b8', beltColor: '#52321b', pants: '#2c4d40', pantsSh: '#1b332a', bootColor: '#824127', bootDark: '#4f2413', hair: '#ad783e', hairHi: '#e6b273', hairSh: '#734b20', eyeColor: '#266140', hat: null, hatStyle: null, ribbon: '#f56e98', outfit: 'apron', longHair: true, prop: 'bucket', _noRim: true },
+        lily:      { charId: 'lily',      outline: '#5a4628', skin: '#e8b384', skinSh: '#c48a5c', skinHi: '#fae0c0', skinO: '#784b2c', shirt: '#3e5a7a', shirtSh: '#253952', innerColor: '#f4f7fb', innerSh: '#cbd5e1', collar: '#ffffff', collarSh: '#dce6f2', beltColor: '#472c18', pants: '#273852', pantsSh: '#182436', pantsHem: '#dce6f2', bootColor: '#6e472b', bootDark: '#422816', hair: '#c9a15e', hairHi: '#f2d99c', hairSh: '#8f692c', eyeColor: '#24588a', hat: '#f7f2e6', hatHi: '#ffffff', hatSh: '#cfc4ad', hatBand: '#3e5a7a', ribbon: '#d9483b', hatStyle: 'straw', outfit: 'sailor', longHair: false, prop: 'rod', _noRim: true },
+        lilia:     { charId: 'lilia',     outline: '#4a3860', skin: '#f5cb9f', skinSh: '#d69d72', skinHi: '#ffe9cf', skinO: '#825238', shirt: '#8a6ba0', shirtSh: '#593f6e', innerColor: '#f3edf9', innerSh: '#cfc0e3', collar: '#e8f7e4', collarSh: '#bdd9b6', beltColor: '#432d59', pants: '#523c66', pantsSh: '#342442', bootColor: '#6b4d7d', bootDark: '#3f2b4d', hair: '#7a6a9a', hairHi: '#b4a3d9', hairSh: '#4a3b69', eyeColor: '#4f367d', hat: null, hatStyle: null, ribbon: '#f2a2c4', outfit: 'apron', longHair: true, prop: 'staff', _noRim: true },
+        ren:       { charId: 'ren',       outline: '#4a1e16', skin: '#e3ab7b', skinSh: '#ba8052', skinHi: '#f7d4ae', skinO: '#704127', shirt: '#a84a3e', shirtSh: '#6e2a22', innerColor: '#2d313b', innerSh: '#1b1e26', apronColor: '#784421', apronSh: '#4f2a12', collar: '#e8dcc8', collarSh: '#bfa98a', beltColor: '#301a0e', pants: '#353945', pantsSh: '#20232b', pantsHem: '#575e70', bootColor: '#5c3322', bootDark: '#361b10', hair: '#8f3f2e', hairHi: '#c96a54', hairSh: '#541f15', eyeColor: '#7a4a2e', hat: null, hatStyle: null, ribbon: '#f5cc53', outfit: 'sailor', longHair: true, prop: 'forge', _noRim: true }
+      };
+      if (kind === 'villager') return createPerson(vOpts[id] || vOpts.goran, 'down', 0);
+      if (kind === 'portrait') return createPortrait(id, 'normal', true);
+      if (kind === 'player') return createPerson(Object.assign({}, resolvePlayerStyle(), { _noRim: true }), id || 'down', 0);
+      if (kind === 'chicken') return createChicken(0, true);
+      if (kind === 'cow') return createCow(0, true);
+      if (kind === 'dog') return createDog(0, true);
+      if (kind === 'cat') return createCat(0, true);
+      if (kind === 'turtle') return createTurtle(0, true);
+      return null;
     },
     crops: {},
     uiIcons,
