@@ -622,6 +622,23 @@ function openHouseModal() {
 }
 
 // --- Better Shipping Bin Modal (選んで出荷＆取り戻し＆中身確認！) ---
+// 立ち絵フレームに金色のキラキラを 3〜5 個ふわっと浮かべる（登場・出荷演出）
+function spawnPortraitSparkles(frameEl) {
+  if (!frameEl) return;
+  frameEl.querySelectorAll('.sparkle').forEach(n => n.remove());
+  const n = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) {
+    const sp = document.createElement('span');
+    sp.className = 'sparkle';
+    sp.style.left = `${8 + Math.random() * 78}%`;
+    sp.style.top = `${15 + Math.random() * 65}%`;
+    sp.style.animationDelay = `${(i * 0.14 + Math.random() * 0.12).toFixed(2)}s`;
+    if (i % 2) sp.style.background = '#fffbeb';
+    sp.addEventListener('animationend', () => sp.remove());
+    frameEl.appendChild(sp);
+  }
+}
+
 function openShippingBinModal(tab = 'ship') {
   modalOpen = true;
   currentBinTab = tab;
@@ -672,6 +689,7 @@ function renderShippingBinContent() {
           state.shippedToday[e.key] = (state.shippedToday[e.key] || 0) + 1;
           binOpenTimer = 0.45;
           SoundFX.ship();
+          spawnPortraitSparkles(document.getElementById('shippingSparkleFrame'));
           updateHUD();
           saveState();
           renderShippingBinContent();
@@ -681,6 +699,7 @@ function renderShippingBinContent() {
           delete state.bag[e.key];
           binOpenTimer = 0.45;
           SoundFX.ship();
+          spawnPortraitSparkles(document.getElementById('shippingSparkleFrame'));
           updateHUD();
           saveState();
           renderShippingBinContent();
@@ -1502,6 +1521,7 @@ function checkAndTriggerHeartEvent(vId) {
         ${rewardText ? `<div class="summary-weather" style="margin-top:10px;background:#fef3c7;border-color:#f59e0b;color:#78350f;">✨ 記念ギフトを受け取った：${rewardText}</div>` : ''}
       `;
       document.getElementById('heartEventModal').classList.remove('hidden');
+      spawnPortraitSparkles(document.querySelector('#heartEventBody .portrait-frame'));
       SoundFX.fanfare();
       if (ev.rewardGold > 0) pulseGold();
       updateHUD();
@@ -1532,6 +1552,7 @@ function openVillagerModal(v, moodOverride = null) {
   const mood = moodOverride || (isBday ? 'happy' : hearts >= 4 ? 'blush' : 'normal');
   if (portraitEl) portraitEl.src = Sprites.portraitUrl(v.id, mood);
   if (portraitNameEl) portraitNameEl.textContent = v.name;
+  if (portraitEl) spawnPortraitSparkles(portraitEl.closest('.portrait-frame'));
 
   const line = `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
   const speechEl = document.getElementById('villagerSpeech');

@@ -809,7 +809,8 @@ function shipAllFromBag(wx, wy) {
     binOpenTimer = 0.55;
     SoundFX.ship();
     if (wx !== undefined) {
-      spawnParticles(wx, wy, '#fbbf24', 14);
+      spawnParticles(wx, wy, '#fbbf24', 10);
+      spawnParticles(wx, wy - 4, '#fffbeb', 4);
       spawnFloatText(wx, wy - 8, `出荷 +${est}G予定`, '#fde047');
     }
     showToast(`${count}個を出荷箱に入れた！（今夜 +${est}G）`);

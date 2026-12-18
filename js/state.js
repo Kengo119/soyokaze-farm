@@ -935,7 +935,7 @@ const raindrops = Array.from({ length: 56 }, () => ({
 }));
 
 // Stardew-style ambient seasonal particles (petals, fireflies, leaves, snow)
-const ambientParticles = Array.from({ length: 24 }, () => ({
+const ambientParticles = Array.from({ length: 16 }, () => ({
   x: Math.random() * MAP_W * TILE,
   y: Math.random() * MAP_H * TILE,
   vx: 6 + Math.random() * 10,
