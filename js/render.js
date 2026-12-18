@@ -330,8 +330,8 @@ function renderHouse() {
 
   // 7. 暖炉＆卓上ランプのぽかぽか光（HD-2D時は加算スクリーン発光でリッチなブルームに！）
   ctx.save();
-  if (hd) ctx.globalCompositeOperation = 'screen';
-  const glowAlpha = mins >= 1020 ? (hd ? 0.44 : 0.34) : (hd ? 0.26 : 0.16);
+  if (hd) ctx.globalCompositeOperation = 'lighter';
+  const glowAlpha = mins >= 1020 ? (hd ? 0.34 : 0.34) : (hd ? 0.20 : 0.16);
   const drawIndoorGlow = (gx, gy, r, a) => {
     const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
     grad.addColorStop(0, `rgba(255, 212, 125, ${a})`);
@@ -343,7 +343,7 @@ function renderHouse() {
     ctx.fill();
   };
   drawIndoorGlow(6 * TILE, 2.7 * TILE, 46 + Math.sin(animTime * 6) * 2.5, glowAlpha);
-  drawIndoorGlow(1.7 * TILE, 4.1 * TILE, 24, glowAlpha * 0.72);
+  drawIndoorGlow(1.7 * TILE, 4.1 * TILE, 24 + Math.sin(animTime * 7.7 + 2) * 1.5, glowAlpha * 0.72);
   ctx.restore();
 
   // パーティクル＆フロートテキスト
@@ -367,8 +367,11 @@ function renderHouse() {
 
   // 夜は室内も落ち着いた温かい夜トーンに
   if (mins >= 1140) {
-    ctx.fillStyle = 'rgba(24, 16, 44, 0.20)';
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgb(150, 158, 190)'; // #1a2340 を 45% 混ぜた藍の multiply
     ctx.fillRect(0, 0, viewW, viewH);
+    ctx.restore();
   }
 
   applyHd2dPostProcess(mins, true);
@@ -386,9 +389,13 @@ function render() {
   ctx.fillStyle = state.seasonIndex === 3 ? '#7c9eb5' : state.seasonIndex === 2 ? '#755322' : '#2a5926';
   ctx.fillRect(0, 0, viewW, viewH);
 
+  // 台風時の微小カメラシェイク（Math.sin で ±1.2px 程度）
+  const shakeX = state.weather === 'storm' ? Math.sin(animTime * 37) * 1.2 : 0;
+  const shakeY = state.weather === 'storm' ? Math.sin(animTime * 29 + 1.7) * 0.9 : 0;
+
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.translate(-Math.floor(camX), -Math.floor(camY));
+  ctx.translate(-Math.floor(camX) + shakeX, -Math.floor(camY) + shakeY);
 
   const waterFrames = (Sprites.waterBySeason && Sprites.waterBySeason[state.seasonIndex]) || Sprites.water;
   const waterFrame = Math.abs(Math.floor(animTime * 2.2)) % waterFrames.length;
@@ -598,7 +605,7 @@ function render() {
       if (!def) continue;
       const ratio = plot.crop.age / def.days;
       const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
-      const bob = stage === 3 ? Math.sin(animTime * 4.5 + x + y) * 0.6 : 0;
+      const bob = stage === 3 ? (Math.sin(animTime * 4.5 + x + y) > 0 ? -1 : 0) : 0; // 熟した作物は1pxぴょこぴょこ
       drawSpr(Sprites.crops[plot.crop.id][stage], x * TILE, y * TILE + bob);
       if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
         ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
@@ -952,8 +959,12 @@ function render() {
 
   // Weather Overlays (Rain + Storm wind leaves & micro shake)
   if (state.weather === 'rainy' || state.weather === 'storm') {
-    ctx.fillStyle = state.weather === 'storm' ? 'rgba(18, 28, 48, 0.30)' : 'rgba(28, 62, 102, 0.16)';
+    // 雨: 水色の multiply オーバーレイ（暗くなりすぎず青みだけ乗せる）
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = state.weather === 'storm' ? '#8fa6c8' : '#bcd8f2';
     ctx.fillRect(0, 0, viewW, viewH);
+    ctx.restore();
     ctx.strokeStyle = 'rgba(198, 232, 255, 0.68)';
     ctx.lineWidth = state.weather === 'storm' ? 2 : 1.3;
     ctx.beginPath();
@@ -965,11 +976,25 @@ function render() {
     if (state.weather === 'storm') {
       // 台風時の飛ぶ葉っぱ
       ctx.fillStyle = 'rgba(82, 148, 64, 0.78)';
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 9; i++) {
         const lx = (viewW - ((animTime * 190 + i * 97) % (viewW + 40))) + 20;
         const ly = ((i * 131 + Math.sin(animTime * 4 + i) * 30) % viewH + viewH) % viewH;
         ctx.fillRect(lx, ly, 5, 3);
       }
+    }
+    // 画面端に付く水滴（ゆっくり伸びて消える）
+    for (let i = 0; i < 12; i++) {
+      const ph = (animTime * 0.55 + i * 0.37) % 1;
+      const left = i % 2 === 0;
+      const dx = left ? 4 + (i * 7) % 14 : viewW - 5 - (i * 11) % 14;
+      const dy = ((i * 97) % Math.max(100, viewH - 40)) + 12;
+      const al = Math.sin(ph * Math.PI);
+      ctx.fillStyle = `rgba(214, 238, 255, ${0.55 * al})`;
+      ctx.beginPath();
+      ctx.ellipse(dx, dy + ph * 10, 2, 3 + ph * 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.7 * al})`;
+      ctx.fillRect(dx - 0.5, dy + ph * 10 - 1, 1, 1);
     }
   } else if (state.weather === 'cloudy') {
     ctx.fillStyle = 'rgba(130, 148, 168, 0.12)';
@@ -977,18 +1002,23 @@ function render() {
   }
 
   // Smooth Stardew-style Time-of-Day Lighting (G3: Indigo Night + Twinkling Stars + Flickering Additive Glow)
+  // 時間帯ライティングは multiply で統一（夜は黒ではなく藍 #1a2340 へ沈む）
+  const mulFill = (r, g, b, k) => {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `rgb(${Math.round(255 - (255 - r) * k)}, ${Math.round(255 - (255 - g) * k)}, ${Math.round(255 - (255 - b) * k)})`;
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.restore();
+  };
   if (mins < 480) {
     const t = 1 - Math.max(0, (mins - 360) / 120);
-    ctx.fillStyle = `rgba(255, 224, 150, ${0.09 * t})`;
-    ctx.fillRect(0, 0, viewW, viewH);
+    mulFill(255, 214, 150, 0.35 * t);
   } else if (mins >= 960 && mins < 1140) {
     const p = (mins - 960) / 180;
-    ctx.fillStyle = `rgba(${Math.round(235 - 55 * p)}, ${Math.round(115 - 50 * p)}, ${Math.round(35 + 45 * p)}, ${0.10 + p * 0.16})`;
-    ctx.fillRect(0, 0, viewW, viewH);
+    mulFill(255 - 20 * p, 170 - 40 * p, 110 + 30 * p, 0.25 + p * 0.45);
   } else if (mins >= 1140) {
     const nightDepth = Math.min(1, (mins - 1140) / 120);
-    ctx.fillStyle = `rgba(14, 22, 58, ${0.30 + nightDepth * 0.16})`;
-    ctx.fillRect(0, 0, viewW, viewH);
+    mulFill(0x1a, 0x23, 0x40, 0.55 + nightDepth * 0.40);
 
     // 深い夜の瞬く星（画面上部）
     for (let i = 0; i < 18; i++) {
@@ -1036,9 +1066,10 @@ function render() {
     ctx.fillRect(2 * TILE + 11, 1 * TILE + 26, 6, 6);
     ctx.fillRect(2 * TILE + 31, 1 * TILE + 26, 6, 6);
 
-    if (isHd2dEnabled()) ctx.globalCompositeOperation = 'screen';
-    const flicker = 1 + Math.sin(animTime * 5.2) * 0.05;
+    ctx.globalCompositeOperation = 'lighter';
     const drawGlow = (gx, gy, radius, alpha, inner = 'rgba(255, 226, 128, ') => {
+      // 光源ごとに位相をずらした Math.sin のゆらぎ
+      const flicker = 1 + Math.sin(animTime * 5.2 + gx * 0.31 + gy * 0.17) * 0.06 + Math.sin(animTime * 11.3 + gx) * 0.02;
       const r = radius * flicker * (isHd2dEnabled() ? 1.18 : 1);
       const a = alpha * (isHd2dEnabled() ? 1.15 : 1);
       const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, r);
@@ -1059,6 +1090,7 @@ function render() {
     LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.54));
     drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');
     drawGlow(state.player.x, state.player.y - 4, 24, 0.28);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
   }
 
