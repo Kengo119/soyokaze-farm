@@ -2334,10 +2334,18 @@ window.Sprites = (function () {
       }
     }
 
-    // 1. 背景（bgCtx 側に描き、キャラ層 charC の透明背景を保って applyRimLight を適用可能にする）
-    px(bgCtx, 0, 0, 64, 34, cfg.bgTop);
-    px(bgCtx, 0, 34, 64, 30, cfg.bgBot);
-    pixelEllipse(bgCtx, 32, 27, 22, 18, cfg.bgGlow);
+    // 1. タスクC-2: ctx.createLinearGradient による上→下グラデ背景＋拡大後光（半径+4px: rx=26, ry=22）
+    const bgGrad = bgCtx.createLinearGradient(0, 0, 0, 64);
+    bgGrad.addColorStop(0, cfg.bgTop);
+    bgGrad.addColorStop(1, cfg.bgBot);
+    bgCtx.fillStyle = bgGrad;
+    bgCtx.fillRect(0, 0, 64, 64);
+    bgCtx.save();
+    bgCtx.globalAlpha = 0.38;
+    pixelEllipse(bgCtx, 32, 28, 29, 25, cfg.bgGlow);
+    bgCtx.globalAlpha = 0.88;
+    pixelEllipse(bgCtx, 32, 27, 26, 22, cfg.bgGlow);
+    bgCtx.restore();
     px(bgCtx, 0, 0, 64, 1, 'rgba(255,252,240,0.45)');
     px(bgCtx, 0, 0, 1, 64, 'rgba(255,252,240,0.45)');
 
@@ -2556,76 +2564,96 @@ window.Sprites = (function () {
     px(ctx, 38, 30, 3, 2, skinHi);
     px(ctx, 34, 30, 1, 2, skinHi);
 
-    // 頬色
+    // タスクC-3: 前髪がかかるID（チェン・ミラベル・リリィ・リリア・レン）は眉・目位置を1px下げて表情崩れを防ぐ
+    const browDrop = (id === 'goran') ? 0 : 1;
+    const browY = 23 + browDrop;
+    const lidY = 25 + browDrop;
+    const eyeY = 26 + browDrop;
+
+    // 頬色（5表情連動）
     ctx.fillStyle = mood === 'blush'
-      ? 'rgba(235, 105, 130, 0.48)'
+      ? 'rgba(238, 96, 128, 0.52)'
       : mood === 'happy'
-        ? 'rgba(235, 125, 138, 0.34)'
+        ? 'rgba(238, 120, 136, 0.38)'
         : cfg.rosy ? 'rgba(235, 125, 138, 0.28)' : 'rgba(225, 125, 118, 0.14)';
-    ctx.fillRect(24, 31, 4, 2);
-    ctx.fillRect(38, 31, 4, 2);
+    ctx.fillRect(23, 30 + browDrop, 5, 2);
+    ctx.fillRect(37, 30 + browDrop, 5, 2);
     if (mood === 'blush') {
-      ctx.fillStyle = 'rgba(244, 114, 150, 0.35)';
-      ctx.fillRect(25, 32, 3, 2);
-      ctx.fillRect(38, 32, 3, 2);
+      ctx.fillStyle = 'rgba(244, 104, 146, 0.42)';
+      ctx.fillRect(24, 31 + browDrop, 4, 2);
+      ctx.fillRect(37, 31 + browDrop, 4, 2);
+      // 照れ線アクセント1px
+      px(ctx, 25, 31 + browDrop, 1, 1, 'rgba(225, 72, 112, 0.62)');
+      px(ctx, 39, 31 + browDrop, 1, 1, 'rgba(225, 72, 112, 0.62)');
     }
 
-    // 7. 眉＆目（既適用維持：まぶた線幅5px以内・右上統一ハイライト）
-    if (mood === 'angry') {
-      px(ctx, 24, 23, 3, 1, cfg.hairSh); px(ctx, 27, 24, 3, 1, cfg.hairSh);
-      px(ctx, 36, 24, 3, 1, cfg.hairSh); px(ctx, 39, 23, 3, 1, cfg.hairSh);
-    } else if (mood === 'sad') {
-      px(ctx, 24, 24, 3, 1, cfg.hairSh); px(ctx, 27, 23, 3, 1, cfg.hairSh);
-      px(ctx, 36, 23, 3, 1, cfg.hairSh); px(ctx, 39, 24, 3, 1, cfg.hairSh);
-    } else {
-      px(ctx, 25, 23, 5, 1, cfg.hairSh);
-      px(ctx, 36, 23, 5, 1, cfg.hairSh);
-    }
-
-    if (mood === 'happy') {
-      px(ctx, 25, 27, 1, 1, O); px(ctx, 26, 26, 3, 1, O); px(ctx, 29, 27, 1, 1, O);
-      px(ctx, 36, 27, 1, 1, O); px(ctx, 37, 26, 3, 1, O); px(ctx, 40, 27, 1, 1, O);
-    } else {
-      // 左目（まぶた線5px、右上白ハイライト統一）
-      px(ctx, 25, 25, 5, 1, O);
-      px(ctx, 25, 26, 5, 3, '#f7f4ec');
-      px(ctx, 26, 26, 4, 3, cfg.irisDark);
-      px(ctx, 26, 28, 4, 1, cfg.irisLight);
-      px(ctx, 28, 26, 2, 1, '#ffffff');
-      px(ctx, 26, 29, 4, 1, skinSh);
-
-      // 右目（まぶた線5px、右上白ハイライト統一）
-      px(ctx, 36, 25, 5, 1, O);
-      px(ctx, 36, 26, 5, 3, '#f7f4ec');
-      px(ctx, 37, 26, 3, 3, cfg.irisDark);
-      px(ctx, 37, 28, 3, 1, cfg.irisLight);
-      px(ctx, 39, 26, 2, 1, '#ffffff');
-      px(ctx, 37, 29, 3, 1, skinSh);
-
-      if (cfg.lashes) {
-        px(ctx, 24, 25, 1, 1, O);
-        px(ctx, 41, 25, 1, 1, O);
+    // 7. タスクC-1 & C-3: 眉（5表情）＆ 4×3pxの精緻な目（白目 #f7f4ec・虹彩2階調・右上2px白ハイライト・まぶた幅5px以内）
+    const drawBrows = () => {
+      const bCol = cfg.hairSh;
+      if (mood === 'angry') {
+        px(ctx, 25, browY - 1, 2, 1, bCol); px(ctx, 27, browY, 2, 1, bCol);
+        px(ctx, 36, browY, 2, 1, bCol);     px(ctx, 38, browY - 1, 2, 1, bCol);
+      } else if (mood === 'sad') {
+        px(ctx, 25, browY, 2, 1, bCol);     px(ctx, 27, browY - 1, 2, 1, bCol);
+        px(ctx, 36, browY - 1, 2, 1, bCol); px(ctx, 38, browY, 2, 1, bCol);
+      } else if (mood === 'happy') {
+        px(ctx, 25, browY, 1, 1, bCol); px(ctx, 26, browY - 1, 2, 1, bCol); px(ctx, 28, browY, 1, 1, bCol);
+        px(ctx, 36, browY, 1, 1, bCol); px(ctx, 37, browY - 1, 2, 1, bCol); px(ctx, 39, browY, 1, 1, bCol);
+      } else if (mood === 'blush') {
+        px(ctx, 25, browY, 3, 1, bCol);     px(ctx, 28, browY - 1, 1, 1, bCol);
+        px(ctx, 36, browY - 1, 1, 1, bCol); px(ctx, 37, browY, 3, 1, bCol);
+      } else if (id === 'goran' || id === 'chen' || id === 'ren') {
+        // かっこいい系：内向きに1px角度を持つ精悍な眉
+        px(ctx, 25, browY - 1, 2, 1, bCol); px(ctx, 27, browY, 2, 1, bCol);
+        px(ctx, 36, browY, 2, 1, bCol);     px(ctx, 38, browY - 1, 2, 1, bCol);
+      } else {
+        px(ctx, 25, browY, 4, 1, bCol);
+        px(ctx, 36, browY, 4, 1, bCol);
       }
-    }
+    };
+    drawBrows();
 
-    // 8. 鼻＆口
-    px(ctx, 34, 32, 1, 1, skinDeep);
-    px(ctx, 33, 33, 2, 1, skinSh);
-    if (mood === 'angry' || mood === 'sad') {
-      px(ctx, 31, 36, 4, 1, '#a85644');
-      px(ctx, 30, 37, 1, 1, '#c97e68');
-      px(ctx, 35, 37, 1, 1, '#c97e68');
-    } else if (mood === 'happy' || mood === 'blush') {
-      px(ctx, 29, 35, 1, 1, '#c97e68');
-      px(ctx, 30, 36, 5, 1, '#a85644');
-      px(ctx, 35, 35, 1, 1, '#c97e68');
-      px(ctx, 31, 37, 3, 1, '#ebb294');
-    } else {
-      px(ctx, 31, 36, 3, 1, '#a85644');
-      px(ctx, 32, 37, 2, 1, skinSh);
-    }
+    const drawRefinedEye4x3 = (lx, isRight) => {
+      // まぶたライン：基本4px、まつ毛ありでも合計5px以内を厳守
+      if (mood === 'happy') {
+        // 笑顔：柔らかなアーチまぶた（幅4〜5px以内）
+        px(ctx, lx, lidY, 1, 1, skinO);
+        px(ctx, lx + 1, lidY, 2, 1, O);
+        px(ctx, lx + 3, lidY, 1, 1, skinO);
+      } else {
+        px(ctx, lx, lidY, 4, 1, O);
+      }
+      if (cfg.lashes) {
+        px(ctx, isRight ? lx + 4 : lx - 1, lidY, 1, 1, O); // 合計幅5px！
+      }
 
-    // 9. ゴランのあごひげ（4階調対応）
+      // 横4×縦3px の目本体：白目 #f7f4ec ＋ 虹彩2階調（irisDark ＋ 下部1px irisLight）＋ 右上白ハイライト2px
+      px(ctx, lx, eyeY, 4, 3, '#f7f4ec');
+      px(ctx, lx + 1, eyeY, 3, 2, cfg.irisDark);
+      px(ctx, lx + 1, eyeY + 2, 3, 1, cfg.irisLight);
+      // 右上2pxの白ハイライト（全キャラ・全5表情で統一！）
+      px(ctx, lx + 2, eyeY, 2, 1, '#ffffff');
+
+      if (mood === 'happy') {
+        // 笑顔：頬がキュッと上がった明るい下まぶた感
+        px(ctx, lx, eyeY + 2, 1, 1, skinHi);
+        px(ctx, lx + 1, eyeY + 3, 3, 1, skinHi);
+      } else if (mood === 'sad') {
+        // 悲しみ：目尻にうるんだ涙のハイライト1px
+        px(ctx, lx, eyeY + 2, 1, 1, '#d8f3ff');
+        px(ctx, lx + 1, eyeY + 3, 3, 1, skinSh);
+      } else if (mood === 'angry') {
+        // 怒り：目頭側を1px引き締めつつ右上2px白ハイライトは維持
+        px(ctx, isRight ? lx : lx + 1, eyeY, 1, 1, O);
+        px(ctx, lx + 1, eyeY + 3, 3, 1, skinSh);
+      } else {
+        px(ctx, lx + 1, eyeY + 3, 3, 1, skinSh);
+      }
+    };
+    drawRefinedEye4x3(25, false);
+    drawRefinedEye4x3(36, true);
+
+    // 8. ゴランのあごひげ（口より先に描くことで5表情すべての口元変化を髭の上にも反映させる）
     if (cfg.beard) {
       const beardSpans = [
         [24, 26], [25, 39], [26, 38], [27, 37], [28, 36], [30, 35], [31, 34]
@@ -2646,22 +2674,47 @@ window.Sprites = (function () {
       }
       px(ctx, 29, 34, 7, 1, cfg.hair);
       px(ctx, 31, 34, 3, 1, cfg.hairHi);
-      px(ctx, 31, 36, 3, 1, '#8c4b39');
     }
 
-    // 10. チェンの細フレーム眼鏡
+    // 9. タスクC-4: 鼻 ＆ 口元（normal は1px、happy/blush は口角を上げた2pxの曲線）
+    px(ctx, 33, 32, 1, 1, skinDeep);
+    px(ctx, 32, 33, 1, 1, skinSh);
+    const mDark = cfg.beard ? '#6b3224' : '#9e4e3d';
+    const mMid = cfg.beard ? '#8f4936' : '#c77460';
+    if (mood === 'happy') {
+      // 口角をキュッと上げた2px高の笑顔曲線
+      px(ctx, 31, 35, 1, 1, mMid);
+      px(ctx, 32, 36, 2, 1, mDark);
+      px(ctx, 34, 35, 1, 1, mMid);
+    } else if (mood === 'blush') {
+      // 照れ笑い：控えめに口角を上げた2px曲線
+      px(ctx, 32, 36, 2, 1, mDark);
+      px(ctx, 34, 35, 1, 1, mMid);
+    } else if (mood === 'angry') {
+      px(ctx, 32, 36, 2, 1, mDark);
+      px(ctx, 31, 37, 1, 1, mMid);
+      px(ctx, 34, 37, 1, 1, mMid);
+    } else if (mood === 'sad') {
+      px(ctx, 32, 36, 2, 1, mMid);
+      px(ctx, 31, 37, 1, 1, mMid);
+    } else {
+      // normal: 1pxの繊細な口元
+      px(ctx, 32, 36, 1, 1, mDark);
+    }
+
+    // 10. チェンの細フレーム眼鏡（1px下げた眉がフレーム上に見え、4×3目がレンズ中央に収まる配置）
     if (cfg.glasses) {
       const drawLens = (lx, ly, lw, lh) => {
         px(ctx, lx, ly, lw, 1, '#5e3c24');
         px(ctx, lx, ly + lh - 1, lw, 1, '#5e3c24');
         px(ctx, lx, ly, 1, lh, '#5e3c24');
         px(ctx, lx + lw - 1, ly, 1, lh, '#5e3c24');
-        px(ctx, lx + 1, ly + 1, 2, 1, 'rgba(255, 255, 255, 0.55)');
+        px(ctx, lx + 1, ly + 1, 1, 1, 'rgba(255, 255, 255, 0.5)');
       };
-      drawLens(23, 24, 8, 7);
-      drawLens(35, 24, 8, 7);
-      px(ctx, 31, 26, 4, 1, '#5e3c24');
-      px(ctx, 20, 26, 3, 1, '#5e3c24');
+      drawLens(23, 25, 7, 7);
+      drawLens(35, 25, 7, 7);
+      px(ctx, 30, 27, 5, 1, '#5e3c24');
+      px(ctx, 20, 27, 3, 1, '#5e3c24');
     }
 
     // 11a. 帽子なし組（ミラベル・リリア・レン）の頭頂ベースを前髪より先に描き、下端輪郭線（帽子のような横線）を出さず前髪へシームレスに繋ぐ
@@ -2724,25 +2777,25 @@ window.Sprites = (function () {
       drawTaperedLock(38, 18, 4, 3, 1);
       drawTaperedLock(42, 18, 2, 6, 0);
     } else if (cfg.hairKind === 'chen_spiky') {
-      // チェン：キャップ下から斜めに跳ねるシャープな短髪前髪
+      // チェン：キャップ下から斜めに跳ねるシャープな短髪前髪（1px下げた眉が隠れない長さ）
       drawTaperedLock(18, 18, 4, 6, -1);
       drawTaperedLock(24, 18, 4, 4, -1);
       drawTaperedLock(31, 18, 4, 3, 1);
-      drawTaperedLock(38, 18, 5, 5, 2);
+      drawTaperedLock(38, 18, 5, 4, 2);
     } else if (cfg.hairKind === 'lilia_center_long') {
-      // リリア：額の中央をハの字に開ける左右対称センター分けロング前髪＋顔横の流麗なサイドロック
+      // リリア：額の中央をハの字に開ける左右対称センター分けロング前髪＋顔横の流麗なサイドロック（眉が見える絶妙な長さ）
       drawTaperedLock(17, 16, 5, 16, -1, true);
-      drawTaperedLock(21, 16, 6, 7, -2, true);
+      drawTaperedLock(21, 16, 6, 6, -2, true);
       drawTaperedLock(26, 16, 4, 4, -1, true);
       drawTaperedLock(34, 16, 4, 4, 1, true);
-      drawTaperedLock(37, 16, 6, 7, 2, true);
+      drawTaperedLock(37, 16, 6, 6, 2, true);
       drawTaperedLock(42, 16, 5, 16, 1, true);
     } else if (cfg.hairKind === 'ren_braid') {
       // レン：左耳側は短くタイトに収め（オカッパ防止！）、右こめかみから片肩前の太い三つ編みへ繋げる前髪
       drawTaperedLock(18, 16, 4, 7, 0, true); // 左もみあげは耳上で短く止める！
       drawTaperedLock(23, 16, 5, 5, -1, true);
       drawTaperedLock(30, 16, 5, 4, 1, true);
-      drawTaperedLock(36, 16, 5, 6, 1, true);
+      drawTaperedLock(36, 16, 5, 5, 1, true);
       drawTaperedLock(41, 16, 5, 11, 1, true); // 右側の束がそのまま右肩前の三つ編みへ合流！
 
       // 右肩の「前」に垂れる太い三つ編み束（5段の編み目段差＋顎ラインy=40より下で先細り！）
@@ -2770,9 +2823,9 @@ window.Sprites = (function () {
       // ミラベル・リリィ：軽やかに3束に割れたふんわり前髪＋頬横のサイド束
       const seamless = !cfg.hatStyle;
       drawTaperedLock(18, 16, 4, 11, 0, seamless);
-      drawTaperedLock(23, 16, 5, 6, -1, seamless);
-      drawTaperedLock(30, 16, 4, 5, 0, seamless);
-      drawTaperedLock(36, 16, 5, 6, 1, seamless);
+      drawTaperedLock(23, 16, 5, 5, -1, seamless);
+      drawTaperedLock(30, 16, 4, 4, 0, seamless);
+      drawTaperedLock(36, 16, 5, 5, 1, seamless);
       drawTaperedLock(41, 16, 5, 10, 0, seamless);
     }
 
@@ -3572,10 +3625,12 @@ window.Sprites = (function () {
       lib.houseInterior.wallTop = createHouseWall(false, d.wall || 'cream');
       lib.houseInterior.wallBot = createHouseWall(true, d.wall || 'cream');
     },
-    portraitCanvas(id) {
+    portraitCanvas(id, mood = 'normal') {
+      const m = mood || 'normal';
+      const key = m === 'normal' ? id : `${id}_${m}`;
       if (!lib._portraitCache) lib._portraitCache = {};
-      if (!lib._portraitCache[id]) lib._portraitCache[id] = createPortrait(id, 'normal');
-      return lib._portraitCache[id];
+      if (!lib._portraitCache[key]) lib._portraitCache[key] = createPortrait(id, m);
+      return lib._portraitCache[key];
     }
   };
 
