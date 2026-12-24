@@ -325,7 +325,8 @@ function renderHouse() {
     sortY: state.player.y + 4,
     draw: () => {
       const spr = Sprites.player[state.player.dir][walkFrame];
-      const lw = spr.width / SPR, lh = spr.height / SPR;
+      const lw = spr._ext ? spr._lw : spr.width / SPR;
+      const lh = spr._ext ? spr._lh : spr.height / SPR;
       drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6)));
     }
   });
@@ -767,8 +768,8 @@ function render() {
     });
   }
 
-  const treeLogW = treeSpr.width / SPR;
-  const treeLogH = treeSpr.height / SPR;
+  const treeLogW = treeSpr._ext ? treeSpr._lw : treeSpr.width / SPR;
+  const treeLogH = treeSpr._ext ? treeSpr._lh : treeSpr.height / SPR;
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
       if (staticMap[y][x] === 'tree') {
@@ -866,7 +867,8 @@ function render() {
     sortY: state.player.y + 4,
     draw: () => {
       const spr = Sprites.player[state.player.dir][walkFrame];
-      const lw = spr.width / SPR, lh = spr.height / SPR;
+      const lw = spr._ext ? spr._lw : spr.width / SPR;
+      const lh = spr._ext ? spr._lh : spr.height / SPR;
       const swingOffset = actionSwing > 0 ? -1.5 : 0;
       const ptx = Math.floor(state.player.x / TILE);
       const pty = Math.floor(state.player.y / TILE);

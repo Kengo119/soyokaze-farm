@@ -3621,10 +3621,24 @@ window.Sprites = (function () {
     },
     player: buildPlayerSet(),
     applyPlayerAppearance(appearance) {
-      lib.player = buildPlayerSet(appearance);
+      lib._lastAppearance = appearance;
+      const isCustom = appearance && (
+        (appearance.skin && appearance.skin !== 'light') ||
+        (appearance.hair && appearance.hair !== 'chestnut') ||
+        (appearance.shirt && appearance.shirt !== 'red') ||
+        (appearance.hat && appearance.hat !== 'straw')
+      );
+      lib.player = (!isCustom && lib._extHeroWalk) ? lib._extHeroWalk : buildPlayerSet(appearance);
       return lib.player;
     },
     playerPreviewUrl(appearance) {
+      const isCustom = appearance && (
+        (appearance.skin && appearance.skin !== 'light') ||
+        (appearance.hair && appearance.hair !== 'chestnut') ||
+        (appearance.shirt && appearance.shirt !== 'red') ||
+        (appearance.hat && appearance.hat !== 'straw')
+      );
+      if (!isCustom && lib._extHeroWalk) return lib._extHeroWalk.down[0].toDataURL();
       return createPerson(resolvePlayerStyle(appearance), 'down', 0).toDataURL();
     },
     applyHomeDecor(decor) {
@@ -3872,6 +3886,61 @@ window.Sprites = (function () {
       }
     };
     img.src = cfg.src;
+  });
+
+  // 主人公の外部HD-2D 3×3歩行シート
+  {
+    const himg = new Image();
+    himg.onload = () => {
+      const cw = Math.floor(himg.naturalWidth / 3);
+      const ch = Math.floor(himg.naturalHeight / 3);
+      const slice = (col, row, flipX = false) => {
+        const c = makeCanvas(cw, ch);
+        const cx = c.getContext('2d');
+        cx.imageSmoothingEnabled = false;
+        if (flipX) { cx.translate(cw, 0); cx.scale(-1, 1); }
+        cx.drawImage(himg, col * cw, row * ch, cw, ch, 0, 0, cw, ch);
+        c._ext = true; c._lw = 17; c._lh = 23;
+        return c;
+      };
+      lib._extHeroWalk = {
+        down:  [slice(0, 0), slice(1, 0), slice(2, 0)],
+        up:    [slice(0, 1), slice(1, 1), slice(2, 1)],
+        right: [slice(0, 2), slice(1, 2), slice(2, 2)],
+        left:  [slice(0, 2, true), slice(1, 2, true), slice(2, 2, true)]
+      };
+      lib.applyPlayerAppearance(lib._lastAppearance);
+    };
+    himg.src = 'assets/sprites/hero_walk.png';
+  }
+
+  // 季節の大樹4種（春・夏・秋・冬）
+  ['spring', 'summer', 'autumn', 'winter'].forEach((seasonName, idx) => {
+    const timg = new Image();
+    timg.onload = () => {
+      timg._ext = true;
+      timg._lw = 28;
+      timg._lh = 31;
+      lib.treeBySeason[idx] = timg;
+    };
+    timg.src = `assets/sprites/trees/${seasonName}.png`;
+  });
+
+  // 島の主要小物4種（出荷箱・掲示板・井戸・街灯）
+  [
+    { targets: ['shippingBin', 'shippingBinOpen'], src: 'assets/sprites/props/bin.png',   lw: 18, lh: 16 },
+    { targets: ['board'],                          src: 'assets/sprites/props/board.png', lw: 20, lh: 22 },
+    { targets: ['well'],                           src: 'assets/sprites/props/well.png',  lw: 20, lh: 23 },
+    { targets: ['lampDay', 'lampLit'],             src: 'assets/sprites/props/lamp.png',  lw: 15, lh: 25 }
+  ].forEach(cfg => {
+    const pimg = new Image();
+    pimg.onload = () => {
+      pimg._ext = true;
+      pimg._lw = cfg.lw;
+      pimg._lh = cfg.lh;
+      cfg.targets.forEach(t => { lib[t] = pimg; });
+    };
+    pimg.src = cfg.src;
   });
 
   return lib;
