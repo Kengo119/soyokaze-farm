@@ -100,7 +100,25 @@ function findAnimalNear(tx, ty) {
 }
 
 function findVillagerAt(tx, ty) {
-  return getActiveVillagers().find(v => v.tx === tx && v.ty === ty) || null;
+  const cx = tx * TILE + TILE / 2;
+  const cy = ty * TILE + TILE / 2;
+  return getActiveVillagers().find(v => {
+    const vs = getVillagerState(v);
+    return Math.hypot(vs.x - cx, vs.y - cy) < 15;
+  }) || null;
+}
+
+function faceVillagerTowardPlayer(v) {
+  const vs = getVillagerState(v);
+  const dx = state.player.x - vs.x;
+  const dy = state.player.y - vs.y;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    vs.dir = dx >= 0 ? 'right' : 'left';
+  } else {
+    vs.dir = dy >= 0 ? 'down' : 'up';
+  }
+  vs.moving = false;
+  vs.talkHold = 3.0;
 }
 
 function findHerbAt(tx, ty) {
@@ -509,6 +527,7 @@ function performAction(overrideTile = null) {
     }
     if (ctxInfo.type === 'villager') {
       SoundFX.click();
+      faceVillagerTowardPlayer(ctxInfo.villager);
       openVillagerModal(ctxInfo.villager);
       return;
     }
@@ -884,6 +903,7 @@ function startSleepSequence() {
 
       state.day++;
       state.timeMinutes = 360;
+      resetVillagerStates();
       if (state.day > 15) {
         state.day = 1;
         state.seasonIndex++;
@@ -1542,16 +1562,88 @@ function update(dt) {
   if (actionSwing > 0) actionSwing = Math.max(0, actionSwing - dt);
   if (binOpenTimer > 0) binOpenTimer = Math.max(0, binOpenTimer - dt);
 
-  // Gentle animal & pet dog roaming
+  // Gentle animal & pet dog roaming (track horizontal facing for sprite flip)
   state.animals.forEach((a, idx) => {
     if (Math.sin(animTime * 0.7 + idx * 2.1) > 0.6) {
+      const oldX = a.x;
       a.x = Math.max(12.2 * TILE, Math.min(14.7 * TILE, a.x + Math.cos(animTime + idx) * 6 * dt));
       a.y = Math.max(3.6 * TILE, Math.min(5.6 * TILE, a.y + Math.sin(animTime * 1.3 + idx) * 5 * dt));
+      const dx = a.x - oldX;
+      if (Math.abs(dx) > 0.01) a._facing = dx > 0 ? 'right' : 'left';
     }
   });
   if (state.dog && Math.sin(animTime * 0.9) > 0.5) {
+    const oldX = state.dog.x;
     state.dog.x = Math.max(2.2 * TILE, Math.min(5.4 * TILE, state.dog.x + Math.cos(animTime * 0.8) * 7 * dt));
     state.dog.y = Math.max(4.2 * TILE, Math.min(5.3 * TILE, state.dog.y + Math.sin(animTime * 1.1) * 4 * dt));
+    const dx = state.dog.x - oldX;
+    if (Math.abs(dx) > 0.01) state.dog._facing = dx > 0 ? 'right' : 'left';
+  }
+
+  // 住人のスケジュール歩行（時間帯ごとの目的地へゆっくり移動）
+  if (!isIndoors() && !modalOpen && !isSleeping && !onTitleScreen) {
+    const curMins = state.timeMinutes || 360;
+    const speed = 20;
+    getActiveVillagers().forEach(v => {
+      const vs = getVillagerState(v);
+      if (vs.talkHold > 0) {
+        vs.talkHold = Math.max(0, vs.talkHold - dt);
+        vs.moving = false;
+        return;
+      }
+      if (!v.schedule || !v.schedule.length) {
+        vs.moving = false;
+        return;
+      }
+      const spot = getVillagerTargetSpot(v, curMins);
+      const tx = spot.tx * TILE + TILE / 2;
+      const ty = spot.ty * TILE + TILE / 2;
+      const dx = tx - vs.x;
+      const dy = ty - vs.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1.2) {
+        vs.x = tx;
+        vs.y = ty;
+        vs.dir = spot.dir || 'down';
+        vs.moving = false;
+        return;
+      }
+      const step = Math.min(dist, speed * dt);
+      let mx = 0, my = 0;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        mx = Math.sign(dx) * step;
+        vs.dir = dx >= 0 ? 'right' : 'left';
+      } else {
+        my = Math.sign(dy) * step;
+        vs.dir = dy >= 0 ? 'down' : 'up';
+      }
+      const nx = vs.x + mx, ny = vs.y + my;
+      const ntx = Math.floor(nx / TILE), nty = Math.floor(ny / TILE);
+      const tileType = staticMap[nty] && staticMap[nty][ntx];
+      const walkable = tileType === 'grass' || tileType === 'path' || tileType === 'bridge' || tileType === 'pier' || tileType === 'plaza';
+      if (walkable) {
+        vs.x = nx;
+        vs.y = ny;
+        vs.moving = true;
+        vs.walkTime += dt;
+      } else {
+        // 障害物があればもう一方の軸を試す
+        const ax = mx === 0 ? Math.sign(dx) * step : 0;
+        const ay = my === 0 ? Math.sign(dy) * step : 0;
+        const atx = Math.floor((vs.x + ax) / TILE), aty = Math.floor((vs.y + ay) / TILE);
+        const aType = staticMap[aty] && staticMap[aty][atx];
+        if (aType === 'grass' || aType === 'path' || aType === 'bridge' || aType === 'pier' || aType === 'plaza') {
+          vs.x += ax;
+          vs.y += ay;
+          if (ax !== 0) vs.dir = ax > 0 ? 'right' : 'left';
+          else if (ay !== 0) vs.dir = ay > 0 ? 'down' : 'up';
+          vs.moving = true;
+          vs.walkTime += dt;
+        } else {
+          vs.moving = false;
+        }
+      }
+    });
   }
 
   // In-game clock progression (+10 mins every 4.5s while playing)

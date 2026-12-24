@@ -221,9 +221,10 @@ function isSolid(x, y) {
   if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
   const t = staticMap[y][x];
   if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza') return true;
-  // Check villagers
+  // Check villagers (live scheduled positions)
   for (const v of getActiveVillagers()) {
-    if (v.tx === x && v.ty === y) return true;
+    const vs = getVillagerState(v);
+    if (Math.floor(vs.x / TILE) === x && Math.floor(vs.y / TILE) === y) return true;
   }
   return false;
 }
@@ -474,6 +475,37 @@ function getDevPercent() {
 
 function getActiveVillagers() {
   return Object.values(D.VILLAGERS).filter(v => !v.unlockedBy || state.projects[v.unlockedBy]);
+}
+
+// 住人のランタイム位置・向き・歩行アニメ状態（セーブ形式は変更しない）
+const villagerStates = {};
+function getVillagerTargetSpot(v, mins) {
+  if (!v.schedule || !v.schedule.length) return { tx: v.tx, ty: v.ty, dir: 'down' };
+  if (state.weather === 'storm') return { tx: v.tx, ty: v.ty, dir: 'down' };
+  let target = v.schedule[0];
+  for (const entry of v.schedule) {
+    if (mins >= entry.min) target = entry;
+  }
+  return target;
+}
+function getVillagerState(v) {
+  let vs = villagerStates[v.id];
+  if (!vs) {
+    const spot = getVillagerTargetSpot(v, state.timeMinutes || 360);
+    vs = {
+      x: spot.tx * TILE + TILE / 2,
+      y: spot.ty * TILE + TILE / 2,
+      dir: spot.dir || 'down',
+      walkTime: 0,
+      moving: false,
+      talkHold: 0
+    };
+    villagerStates[v.id] = vs;
+  }
+  return vs;
+}
+function resetVillagerStates() {
+  Object.keys(villagerStates).forEach(k => delete villagerStates[k]);
 }
 
 // --- Phase 2 Helpers: 5 Skills, Birthdays, Mail, Automate ---
@@ -843,6 +875,7 @@ function setActiveSlot(slotIdx) {
 }
 
 function loadState(slotIdx = activeSlot) {
+  resetVillagerStates();
   setActiveSlot(slotIdx);
   try {
     const raw = getSlotRaw(activeSlot);
