@@ -3786,8 +3786,8 @@ window.Sprites = (function () {
     const img = new Image();
     img.onload = () => {
       img._ext = true;
-      img._lw = 17;
-      img._lh = 23;
+      img._lw = 14;
+      img._lh = 19;
       lib.villagers[id] = img;
     };
     img.src = src;
@@ -3795,11 +3795,11 @@ window.Sprites = (function () {
 
   // 動物・ペットの外部HD-2Dドット絵（2フレーム目は1pxぴょこんと跳ねるアニメを自動生成）
   const EXTERNAL_ANIMAL_SPRITES = {
-    dog:     { src: 'assets/sprites/animals/dog.png',     lw: 15, lh: 15 },
-    cat:     { src: 'assets/sprites/animals/cat.png',     lw: 14, lh: 14 },
-    turtle:  { src: 'assets/sprites/animals/turtle.png',  lw: 14, lh: 11 },
-    chicken: { src: 'assets/sprites/animals/chicken.png', lw: 13, lh: 13 },
-    cow:     { src: 'assets/sprites/animals/cow.png',     lw: 22, lh: 18 }
+    dog:     { src: 'assets/sprites/animals/dog.png',     lw: 13, lh: 13 },
+    cat:     { src: 'assets/sprites/animals/cat.png',     lw: 12, lh: 12 },
+    turtle:  { src: 'assets/sprites/animals/turtle.png',  lw: 12, lh: 9  },
+    chicken: { src: 'assets/sprites/animals/chicken.png', lw: 11, lh: 11 },
+    cow:     { src: 'assets/sprites/animals/cow.png',     lw: 20, lh: 16 }
   };
   Object.entries(EXTERNAL_ANIMAL_SPRITES).forEach(([id, cfg]) => {
     const img = new Image();
@@ -3844,8 +3844,8 @@ window.Sprites = (function () {
         }
         cx.drawImage(img, col * cw, row * ch, cw, ch, 0, 0, cw, ch);
         c._ext = true;
-        c._lw = 17;
-        c._lh = 23;
+        c._lw = 14;
+        c._lh = 19;
         return c;
       };
       lib.villagerWalk[id] = {
@@ -3858,17 +3858,17 @@ window.Sprites = (function () {
     img.src = src;
   });
 
-  // 島のメイン建物＆住人の家・工房の外部HD-2Dドット絵
+  // 島のメイン建物＆住人の家・工房の外部HD-2Dドット絵（正面ビュー＆自然な建築スケール）
   lib.cottages = {};
   const EXTERNAL_BUILDINGS = [
-    { target: 'house',     src: 'assets/sprites/buildings/house.png',       lw: 56, lh: 52 },
-    { target: 'barn',      src: 'assets/sprites/buildings/barn.png',        lw: 54, lh: 47 },
-    { target: 'shopStall', src: 'assets/sprites/buildings/shop.png',        lw: 38, lh: 35 },
-    { target: 'shrine',    src: 'assets/sprites/buildings/shrine.png',      lw: 34, lh: 34, frames: 2 },
-    { cottage: 'goran',    src: 'assets/sprites/buildings/goran_house.png', lw: 38, lh: 35 },
-    { cottage: 'lily',     src: 'assets/sprites/buildings/lily_house.png',  lw: 38, lh: 35 },
-    { cottage: 'lilia',    src: 'assets/sprites/buildings/lilia_house.png', lw: 38, lh: 35 },
-    { cottage: 'ren',      src: 'assets/sprites/buildings/ren_house.png',   lw: 38, lh: 35 }
+    { target: 'house',     src: 'assets/sprites/buildings/house.png',       lw: 60, lh: 56 },
+    { target: 'barn',      src: 'assets/sprites/buildings/barn.png',        lw: 58, lh: 52 },
+    { target: 'shopStall', src: 'assets/sprites/buildings/shop.png',        lw: 40, lh: 36 },
+    { target: 'shrine',    src: 'assets/sprites/buildings/shrine.png',      lw: 38, lh: 38, frames: 2 },
+    { cottage: 'goran',    src: 'assets/sprites/buildings/goran_house.png', lw: 38, lh: 36 },
+    { cottage: 'lily',     src: 'assets/sprites/buildings/lily_house.png',  lw: 38, lh: 36 },
+    { cottage: 'lilia',    src: 'assets/sprites/buildings/lilia_house.png', lw: 38, lh: 36 },
+    { cottage: 'ren',      src: 'assets/sprites/buildings/ren_house.png',   lw: 38, lh: 36 }
   ];
   EXTERNAL_BUILDINGS.forEach(cfg => {
     const img = new Image();
@@ -3900,7 +3900,7 @@ window.Sprites = (function () {
         cx.imageSmoothingEnabled = false;
         if (flipX) { cx.translate(cw, 0); cx.scale(-1, 1); }
         cx.drawImage(himg, col * cw, row * ch, cw, ch, 0, 0, cw, ch);
-        c._ext = true; c._lw = 17; c._lh = 23;
+        c._ext = true; c._lw = 14; c._lh = 19;
         return c;
       };
       lib._extHeroWalk = {
@@ -3919,8 +3919,8 @@ window.Sprites = (function () {
     const timg = new Image();
     timg.onload = () => {
       timg._ext = true;
-      timg._lw = 28;
-      timg._lh = 31;
+      timg._lw = 32;
+      timg._lh = 36;
       lib.treeBySeason[idx] = timg;
     };
     timg.src = `assets/sprites/trees/${seasonName}.png`;
@@ -3928,10 +3928,10 @@ window.Sprites = (function () {
 
   // 島の主要小物4種（出荷箱・掲示板・井戸・街灯）
   [
-    { targets: ['shippingBin', 'shippingBinOpen'], src: 'assets/sprites/props/bin.png',   lw: 18, lh: 16 },
-    { targets: ['board'],                          src: 'assets/sprites/props/board.png', lw: 20, lh: 22 },
-    { targets: ['well'],                           src: 'assets/sprites/props/well.png',  lw: 20, lh: 23 },
-    { targets: ['lampDay', 'lampLit'],             src: 'assets/sprites/props/lamp.png',  lw: 15, lh: 25 }
+    { targets: ['shippingBin', 'shippingBinOpen'], src: 'assets/sprites/props/bin.png',   lw: 16, lh: 14 },
+    { targets: ['board'],                          src: 'assets/sprites/props/board.png', lw: 17, lh: 19 },
+    { targets: ['well'],                           src: 'assets/sprites/props/well.png',  lw: 20, lh: 22 },
+    { targets: ['lampDay', 'lampLit'],             src: 'assets/sprites/props/lamp.png',  lw: 12, lh: 22 }
   ].forEach(cfg => {
     const pimg = new Image();
     pimg.onload = () => {

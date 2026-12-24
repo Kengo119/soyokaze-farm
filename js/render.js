@@ -662,7 +662,7 @@ function render() {
     sortY: 4 * TILE,
     draw: () => {
       const spr = Sprites.house;
-      if (spr && spr._ext) drawSpr(spr, 2 * TILE - 4, 1 * TILE - 6);
+      if (spr && spr._ext) drawSpr(spr, 2 * TILE - 6, 1 * TILE - 8);
       else drawSpr(spr, 2 * TILE, 1 * TILE - 4);
     }
   });
@@ -673,7 +673,7 @@ function render() {
       if (!spr) return;
       drawables.push({
         sortY: (c.ty + c.h) * TILE,
-        draw: () => drawSpr(spr, c.tx * TILE - 3, c.ty * TILE - 5)
+        draw: () => drawSpr(spr, c.tx * TILE - 3, c.ty * TILE - 4)
       });
     });
   }
