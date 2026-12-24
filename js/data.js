@@ -436,6 +436,13 @@ window.GameData = (function () {
       id: 'chen', name: 'チェン', role: '行商人',
       unlockedBy: null,
       tx: 10, ty: 3,
+      schedule: [
+        { min: 360,  tx: 10, ty: 3, dir: 'down' },
+        { min: 540,  tx: 8,  ty: 4, dir: 'down' },
+        { min: 720,  tx: 10, ty: 3, dir: 'down' },
+        { min: 900,  tx: 12, ty: 4, dir: 'right' },
+        { min: 1050, tx: 10, ty: 3, dir: 'down' }
+      ],
       birthday: { season: 1, day: 8 },
       favorites: ['turnip', 'strawberry', 'melon', 'diamond', 'star_wine'],
       lines: [
@@ -452,6 +459,13 @@ window.GameData = (function () {
       id: 'mirabelle', name: 'ミラ', role: '動物屋',
       unlockedBy: 'barn',
       tx: 13, ty: 3,
+      schedule: [
+        { min: 360,  tx: 13, ty: 3, dir: 'down' },
+        { min: 510,  tx: 12, ty: 5, dir: 'down' },
+        { min: 720,  tx: 10, ty: 4, dir: 'up' },
+        { min: 900,  tx: 13, ty: 5, dir: 'left' },
+        { min: 1050, tx: 13, ty: 3, dir: 'down' }
+      ],
       birthday: { season: 2, day: 12 },
       favorites: ['egg', 'milk', 'mayo', 'cheese', 'heart_herb'],
       lines: [
@@ -468,6 +482,13 @@ window.GameData = (function () {
       id: 'lily', name: 'リリィ', role: '釣り名人',
       unlockedBy: 'bridge',
       tx: 19, ty: 6,
+      schedule: [
+        { min: 360,  tx: 19, ty: 6, dir: 'down' },
+        { min: 510,  tx: 20, ty: 9, dir: 'right' },
+        { min: 750,  tx: 18, ty: 8, dir: 'left' },
+        { min: 900,  tx: 20, ty: 9, dir: 'right' },
+        { min: 1080, tx: 19, ty: 6, dir: 'down' }
+      ],
       birthday: { season: 1, day: 13 },
       favorites: ['tai', 'maguro', 'gold_ore', 'tomato', 'jam'],
       lines: [
@@ -484,6 +505,13 @@ window.GameData = (function () {
       id: 'lilia', name: 'リリア', role: '森の薬草師',
       unlockedBy: 'secret_woods',
       tx: 18, ty: 14,
+      schedule: [
+        { min: 360,  tx: 18, ty: 14, dir: 'down' },
+        { min: 510,  tx: 19, ty: 12, dir: 'up' },
+        { min: 720,  tx: 18, ty: 10, dir: 'left' },
+        { min: 900,  tx: 19, ty: 14, dir: 'right' },
+        { min: 1080, tx: 18, ty: 14, dir: 'down' }
+      ],
       birthday: { season: 0, day: 6 },
       favorites: ['forest_berry', 'truffle', 'heart_herb', 'relax_tea', 'strawberry'],
       lines: [
@@ -500,6 +528,13 @@ window.GameData = (function () {
       id: 'ren', name: 'レン', role: '鍛冶職人',
       unlockedBy: 'secret_woods',
       tx: 20, ty: 14,
+      schedule: [
+        { min: 360,  tx: 20, ty: 14, dir: 'down' },
+        { min: 510,  tx: 19, ty: 5,  dir: 'up' },
+        { min: 780,  tx: 18, ty: 9,  dir: 'left' },
+        { min: 930,  tx: 20, ty: 12, dir: 'down' },
+        { min: 1080, tx: 20, ty: 14, dir: 'down' }
+      ],
       birthday: { season: 3, day: 9 },
       favorites: ['gold_ore', 'diamond', 'silver_ore', 'truffle', 'grilled_fish'],
       lines: [
