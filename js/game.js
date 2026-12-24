@@ -104,6 +104,7 @@ function findVillagerAt(tx, ty) {
   const cy = ty * TILE + TILE / 2;
   return getActiveVillagers().find(v => {
     const vs = getVillagerState(v);
+    if (vs.atHome) return false;
     return Math.hypot(vs.x - cx, vs.y - cy) < 15;
   }) || null;
 }
@@ -1595,6 +1596,7 @@ function update(dt) {
         vs.moving = false;
         return;
       }
+      if (curMins < 1200 && vs.atHome) vs.atHome = false;
       const spot = getVillagerTargetSpot(v, curMins);
       const tx = spot.tx * TILE + TILE / 2;
       const ty = spot.ty * TILE + TILE / 2;
@@ -1604,8 +1606,9 @@ function update(dt) {
       if (dist < 1.2) {
         vs.x = tx;
         vs.y = ty;
-        vs.dir = spot.dir || 'down';
+        vs.dir = curMins >= 1200 ? 'up' : (spot.dir || 'down');
         vs.moving = false;
+        if (curMins >= 1200) vs.atHome = true;
         return;
       }
       const step = Math.min(dist, speed * dt);

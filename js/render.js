@@ -648,6 +648,7 @@ function render() {
     // 住人・動物・ペット・主人公の落ち影
     getActiveVillagers().forEach(v => {
       const vs = getVillagerState(v);
+      if (vs.atHome) return;
       drawGroundCastShadow(vs.x, vs.y + 6.4, 6.2, 18, sh);
     });
     state.animals.forEach(a => drawGroundCastShadow(a.x, a.y + 4.5, a.type === 'cow' ? 8.5 : 5.2, a.type === 'cow' ? 14 : 9, sh));
@@ -656,7 +657,25 @@ function render() {
   }
 
   const drawables = [];
-  drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.house, 2 * TILE, 1 * TILE - 4) });
+  drawables.push({
+    sortY: 4 * TILE,
+    draw: () => {
+      const spr = Sprites.house;
+      if (spr && spr._ext) drawSpr(spr, 2 * TILE - 4, 1 * TILE - 6);
+      else drawSpr(spr, 2 * TILE, 1 * TILE - 4);
+    }
+  });
+  // Villager Cottages & Workshops (Goran, Lily, Lilia, Ren)
+  if (Sprites.cottages) {
+    VILLAGER_COTTAGES.forEach(c => {
+      const spr = Sprites.cottages[c.spriteKey];
+      if (!spr) return;
+      drawables.push({
+        sortY: (c.ty + c.h) * TILE,
+        draw: () => drawSpr(spr, c.tx * TILE - 3, c.ty * TILE - 5)
+      });
+    });
+  }
   // Red Mailbox beside farmhouse (1,3) with bouncing unread mail icon
   drawables.push({
     sortY: 4 * TILE,
@@ -670,7 +689,14 @@ function render() {
       }
     }
   });
-  drawables.push({ sortY: 3 * TILE, draw: () => drawSpr(Sprites.shopStall, 9 * TILE, 1.5 * TILE - 2) });
+  drawables.push({
+    sortY: 3 * TILE,
+    draw: () => {
+      const spr = Sprites.shopStall;
+      if (spr && spr._ext) drawSpr(spr, 9 * TILE - 3, 1 * TILE - 2);
+      else drawSpr(spr, 9 * TILE, 1.5 * TILE - 2);
+    }
+  });
   drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.mine, 19 * TILE - 2, 2 * TILE - 4) });
   if (state.projects.hotspring && Sprites.hotSpring) {
     drawables.push({
@@ -695,7 +721,11 @@ function render() {
   // Mystical Forest Spirit Shrine (x=1, y=7..8)
   drawables.push({
     sortY: 9 * TILE,
-    draw: () => drawSpr(Sprites.shrine[shrineFrame], 0.5 * TILE, 7 * TILE)
+    draw: () => {
+      const spr = Sprites.shrine[shrineFrame];
+      if (spr && spr._ext) drawSpr(spr, 0.5 * TILE - 2, 6.8 * TILE);
+      else drawSpr(spr, 0.5 * TILE, 7 * TILE);
+    }
   });
   // Wooden Lampposts
   LAMP_SPOTS.forEach(([lx, ly]) => {
@@ -727,7 +757,14 @@ function render() {
   });
 
   if (state.projects.barn) {
-    drawables.push({ sortY: 3 * TILE, draw: () => drawSpr(Sprites.barn, 12 * TILE, 0.75 * TILE - 4) });
+    drawables.push({
+      sortY: 3 * TILE,
+      draw: () => {
+        const spr = Sprites.barn;
+        if (spr && spr._ext) drawSpr(spr, 12 * TILE - 3, 0.5 * TILE - 4);
+        else drawSpr(spr, 12 * TILE, 0.75 * TILE - 4);
+      }
+    });
   }
 
   const treeLogW = treeSpr.width / SPR;
@@ -755,10 +792,11 @@ function render() {
     }
   }
 
-  // Villagers (live scheduled position + 3x3 walk cycle + idle breathing)
+  // Villagers (live scheduled position + 3x3 walk cycle + idle breathing; hidden when indoors at night)
   const walkSeq = [0, 1, 0, 2];
   getActiveVillagers().forEach(v => {
     const vs = getVillagerState(v);
+    if (vs.atHome) return;
     drawables.push({
       sortY: vs.y + 4,
       draw: () => {
@@ -1093,10 +1131,12 @@ function render() {
     ctx.scale(scale, scale);
     ctx.translate(-Math.floor(camX), -Math.floor(camY));
 
-    // Lit farmhouse windows
-    ctx.fillStyle = 'rgba(255, 232, 130, 0.90)';
-    ctx.fillRect(2 * TILE + 11, 1 * TILE + 26, 6, 6);
-    ctx.fillRect(2 * TILE + 31, 1 * TILE + 26, 6, 6);
+    // Lit farmhouse windows (only needed for procedural fallback)
+    if (!Sprites.house || !Sprites.house._ext) {
+      ctx.fillStyle = 'rgba(255, 232, 130, 0.90)';
+      ctx.fillRect(2 * TILE + 11, 1 * TILE + 26, 6, 6);
+      ctx.fillRect(2 * TILE + 31, 1 * TILE + 26, 6, 6);
+    }
 
     ctx.globalCompositeOperation = 'lighter';
     const drawGlow = (gx, gy, radius, alpha, inner = 'rgba(255, 226, 128, ') => {
@@ -1114,10 +1154,12 @@ function render() {
       ctx.fill();
     };
 
-    // Warm radial halos for house, mine, lampposts, Spirit Shrine & player
+    // Warm radial halos for house, villager cottages, mine, lampposts, Spirit Shrine & player
     drawGlow(2 * TILE + 14, 1 * TILE + 29, 18, 0.48);
     drawGlow(2 * TILE + 34, 1 * TILE + 29, 18, 0.48);
-    drawGlow(2 * TILE + 17, 1 * TILE + 30, 14, 0.42);
+    VILLAGER_COTTAGES.forEach(c => {
+      drawGlow(c.lightX, c.lightY, c.forge ? 24 : 20, c.forge ? 0.54 : 0.46, c.forge ? 'rgba(255, 168, 86, ' : 'rgba(255, 226, 128, ');
+    });
     drawGlow(19 * TILE + 16, 2 * TILE + 12, 16, 0.45);
     LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.54));
     drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');

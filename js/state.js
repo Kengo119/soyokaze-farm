@@ -123,8 +123,19 @@ function rebuildMap(projects, autoChestUnlocked = false) {
   staticMap[8][1] = 'shrine';
 
   // Wooden Lampposts (auto-lit at dusk & night!)
-  [[6, 2], [11, 2], [15, 7], [18, 7]].forEach(([lx, ly]) => {
+  [[1, 4], [11, 2], [15, 7], [18, 7]].forEach(([lx, ly]) => {
     if (staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
+  });
+
+  // Villager Cottages & Workshops (2x2 footprint each)
+  VILLAGER_COTTAGES.forEach(c => {
+    for (let dy = 0; dy < c.h; dy++) {
+      for (let dx = 0; dx < c.w; dx++) {
+        if (staticMap[c.ty + dy] && staticMap[c.ty + dy][c.tx + dx] !== undefined) {
+          staticMap[c.ty + dy][c.tx + dx] = 'cottage';
+        }
+      }
+    }
   });
 
   // East Island Mine Cave (x = 19..20, y = 2..3) & Hot Spring (x = 17..18, y = 2..3)
@@ -191,7 +202,13 @@ const TALL_GRASS_SPOTS = [
 ];
 
 // Lamp coordinates for warm night glows
-const LAMP_SPOTS = [[6, 2], [11, 2], [15, 7], [18, 7]];
+const LAMP_SPOTS = [[1, 4], [11, 2], [15, 7], [18, 7]];
+const VILLAGER_COTTAGES = [
+  { id: 'goran', spriteKey: 'goran', tx: 6,  ty: 1,  w: 2, h: 2, lightX: 6.75 * TILE,  lightY: 2.3 * TILE },
+  { id: 'lily',  spriteKey: 'lily',  tx: 20, ty: 5,  w: 2, h: 2, lightX: 21.1 * TILE,  lightY: 6.2 * TILE },
+  { id: 'lilia', spriteKey: 'lilia', tx: 17, ty: 15, w: 2, h: 2, lightX: 18.2 * TILE,  lightY: 16.2 * TILE },
+  { id: 'ren',   spriteKey: 'ren',   tx: 20, ty: 15, w: 2, h: 2, lightX: 21.25 * TILE, lightY: 16.3 * TILE, forge: true }
+];
 
 function isIndoors() {
   return state && state.location === 'house';
@@ -221,9 +238,10 @@ function isSolid(x, y) {
   if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
   const t = staticMap[y][x];
   if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza') return true;
-  // Check villagers (live scheduled positions)
+  // Check villagers (live scheduled positions; skip if indoors at night)
   for (const v of getActiveVillagers()) {
     const vs = getVillagerState(v);
+    if (vs.atHome) continue;
     if (Math.floor(vs.x / TILE) === x && Math.floor(vs.y / TILE) === y) return true;
   }
   return false;
@@ -491,14 +509,16 @@ function getVillagerTargetSpot(v, mins) {
 function getVillagerState(v) {
   let vs = villagerStates[v.id];
   if (!vs) {
-    const spot = getVillagerTargetSpot(v, state.timeMinutes || 360);
+    const mins = state.timeMinutes || 360;
+    const spot = getVillagerTargetSpot(v, mins);
     vs = {
       x: spot.tx * TILE + TILE / 2,
       y: spot.ty * TILE + TILE / 2,
       dir: spot.dir || 'down',
       walkTime: 0,
       moving: false,
-      talkHold: 0
+      talkHold: 0,
+      atHome: mins >= 1200
     };
     villagerStates[v.id] = vs;
   }

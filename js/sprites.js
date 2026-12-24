@@ -3629,7 +3629,9 @@ window.Sprites = (function () {
     },
     applyHomeDecor(decor) {
       const d = decor || {};
-      lib.house = createHouse(d.roof || 'terracotta');
+      lib.house = (lib._extHouse && (!d.roof || d.roof === 'terracotta'))
+        ? lib._extHouse
+        : createHouse(d.roof || 'terracotta');
       lib.houseInterior.floor = createHouseFloor(d.floor || 'oak');
       lib.houseInterior.rug = createHouseRug(d.rug || 'terracotta');
       lib.houseInterior.wallTop = createHouseWall(false, d.wall || 'cream');
@@ -3840,6 +3842,36 @@ window.Sprites = (function () {
       };
     };
     img.src = src;
+  });
+
+  // 島のメイン建物＆住人の家・工房の外部HD-2Dドット絵
+  lib.cottages = {};
+  const EXTERNAL_BUILDINGS = [
+    { target: 'house',     src: 'assets/sprites/buildings/house.png',       lw: 56, lh: 52 },
+    { target: 'barn',      src: 'assets/sprites/buildings/barn.png',        lw: 54, lh: 47 },
+    { target: 'shopStall', src: 'assets/sprites/buildings/shop.png',        lw: 38, lh: 35 },
+    { target: 'shrine',    src: 'assets/sprites/buildings/shrine.png',      lw: 34, lh: 34, frames: 2 },
+    { cottage: 'goran',    src: 'assets/sprites/buildings/goran_house.png', lw: 38, lh: 35 },
+    { cottage: 'lily',     src: 'assets/sprites/buildings/lily_house.png',  lw: 38, lh: 35 },
+    { cottage: 'lilia',    src: 'assets/sprites/buildings/lilia_house.png', lw: 38, lh: 35 },
+    { cottage: 'ren',      src: 'assets/sprites/buildings/ren_house.png',   lw: 38, lh: 35 }
+  ];
+  EXTERNAL_BUILDINGS.forEach(cfg => {
+    const img = new Image();
+    img.onload = () => {
+      img._ext = true;
+      img._lw = cfg.lw;
+      img._lh = cfg.lh;
+      if (cfg.cottage) {
+        lib.cottages[cfg.cottage] = img;
+      } else if (cfg.frames === 2) {
+        lib[cfg.target] = [img, img];
+      } else {
+        if (cfg.target === 'house') lib._extHouse = img;
+        lib[cfg.target] = img;
+      }
+    };
+    img.src = cfg.src;
   });
 
   return lib;
