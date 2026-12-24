@@ -3806,7 +3806,12 @@ window.Sprites = (function () {
   // 住人の3×3歩行スプライトシート（行0:下, 行1:上, 行2:右, 左は右を自動反転）
   lib.villagerWalk = {};
   const EXTERNAL_VILLAGER_WALK_SHEETS = {
-    goran: 'assets/sprites/villagers/goran_walk.png'
+    goran: 'assets/sprites/villagers/goran_walk.png',
+    chen: 'assets/sprites/villagers/chen_walk.png',
+    mirabelle: 'assets/sprites/villagers/mirabelle_walk.png',
+    lily: 'assets/sprites/villagers/lily_walk.png',
+    lilia: 'assets/sprites/villagers/lilia_walk.png',
+    ren: 'assets/sprites/villagers/ren_walk.png'
   };
   Object.entries(EXTERNAL_VILLAGER_WALK_SHEETS).forEach(([id, src]) => {
     const img = new Image();
