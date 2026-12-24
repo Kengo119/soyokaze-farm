@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soyokaze-island-v24';
+const CACHE_NAME = 'soyokaze-island-v25';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,8 @@ const ASSETS = [
   './assets/portraits/lily.jpg',
   './assets/portraits/lilia.jpg',
   './assets/portraits/ren.jpg',
+  './assets/sprites/villagers/goran.png',
+  './assets/sprites/villagers/lilia.png',
   './js/sound.js',
   './js/data.js',
   './js/sprites.js',

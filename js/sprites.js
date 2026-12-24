@@ -3757,5 +3757,21 @@ window.Sprites = (function () {
     return cached;
   };
 
+  // 外部HD-2Dドット絵スプライトの非同期読み込み（未登録・読込前はプロシージャルで即表示）
+  const EXTERNAL_VILLAGER_SPRITES = {
+    goran: 'assets/sprites/villagers/goran.png',
+    lilia: 'assets/sprites/villagers/lilia.png'
+  };
+  Object.entries(EXTERNAL_VILLAGER_SPRITES).forEach(([id, src]) => {
+    const img = new Image();
+    img.onload = () => {
+      img._ext = true;
+      img._lw = 17;
+      img._lh = 23;
+      lib.villagers[id] = img;
+    };
+    img.src = src;
+  });
+
   return lib;
 })();
