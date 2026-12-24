@@ -14,6 +14,10 @@ function isHd2dEnabled() {
 
 function drawSpr(spr, wx, wy) {
   if (!spr) return;
+  if (spr._ext) {
+    ctx.drawImage(spr, wx, wy, spr._lw, spr._lh);
+    return;
+  }
   const hd = isHd2dEnabled();
   const src = (hd && Sprites.getClearSprite) ? Sprites.getClearSprite(spr) : spr;
   ctx.drawImage(src, wx, wy, spr.width / SPR, spr.height / SPR);
@@ -310,8 +314,9 @@ function renderHouse() {
       sortY: 3.8 * TILE,
       draw: () => {
         const spr = Sprites.villagers[state.spouse];
-        const lh = spr.height / SPR;
-        drawSpr(spr, 7 * TILE, 3 * TILE - (lh - TILE));
+        const lh = spr._ext ? spr._lh : spr.height / SPR;
+        const lw = spr._ext ? spr._lw : spr.width / SPR;
+        drawSpr(spr, 7 * TILE - (lw - TILE) / 2, 3 * TILE - (lh - TILE));
       }
     });
   }
@@ -753,8 +758,9 @@ function render() {
       sortY: v.ty * TILE + 12,
       draw: () => {
         const spr = Sprites.villagers[v.id];
-        const logH = spr.height / SPR;
-        drawSpr(spr, v.tx * TILE, v.ty * TILE - (logH - TILE));
+        const logH = spr._ext ? spr._lh : spr.height / SPR;
+        const logW = spr._ext ? spr._lw : spr.width / SPR;
+        drawSpr(spr, v.tx * TILE - (logW - TILE) / 2, v.ty * TILE - (logH - TILE));
       }
     });
   });
