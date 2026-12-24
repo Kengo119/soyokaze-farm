@@ -3803,5 +3803,39 @@ window.Sprites = (function () {
     img.src = cfg.src;
   });
 
+  // 住人の3×3歩行スプライトシート（行0:下, 行1:上, 行2:右, 左は右を自動反転）
+  lib.villagerWalk = {};
+  const EXTERNAL_VILLAGER_WALK_SHEETS = {
+    goran: 'assets/sprites/villagers/goran_walk.png'
+  };
+  Object.entries(EXTERNAL_VILLAGER_WALK_SHEETS).forEach(([id, src]) => {
+    const img = new Image();
+    img.onload = () => {
+      const cw = Math.floor(img.naturalWidth / 3);
+      const ch = Math.floor(img.naturalHeight / 3);
+      const slice = (col, row, flipX = false) => {
+        const c = makeCanvas(cw, ch);
+        const cx = c.getContext('2d');
+        cx.imageSmoothingEnabled = false;
+        if (flipX) {
+          cx.translate(cw, 0);
+          cx.scale(-1, 1);
+        }
+        cx.drawImage(img, col * cw, row * ch, cw, ch, 0, 0, cw, ch);
+        c._ext = true;
+        c._lw = 17;
+        c._lh = 23;
+        return c;
+      };
+      lib.villagerWalk[id] = {
+        down:  [slice(0, 0), slice(1, 0), slice(2, 0)],
+        up:    [slice(0, 1), slice(1, 1), slice(2, 1)],
+        right: [slice(0, 2), slice(1, 2), slice(2, 2)],
+        left:  [slice(0, 2, true), slice(1, 2, true), slice(2, 2, true)]
+      };
+    };
+    img.src = src;
+  });
+
   return lib;
 })();

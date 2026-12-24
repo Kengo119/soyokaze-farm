@@ -646,7 +646,10 @@ function render() {
       }
     }
     // 住人・動物・ペット・主人公の落ち影
-    getActiveVillagers().forEach(v => drawGroundCastShadow(v.tx * TILE + 8, (v.ty + 0.9) * TILE, 6.2, 18, sh));
+    getActiveVillagers().forEach(v => {
+      const vs = getVillagerState(v);
+      drawGroundCastShadow(vs.x, vs.y + 6.4, 6.2, 18, sh);
+    });
     state.animals.forEach(a => drawGroundCastShadow(a.x, a.y + 4.5, a.type === 'cow' ? 8.5 : 5.2, a.type === 'cow' ? 14 : 9, sh));
     if (state.dog) drawGroundCastShadow(state.dog.x, state.dog.y + 4.5, 5.5, 10, sh);
     drawGroundCastShadow(state.player.x, state.player.y + 4.5, 6.4, 18, sh);
@@ -752,18 +755,39 @@ function render() {
     }
   }
 
-  // Villagers
+  // Villagers (live scheduled position + 3x3 walk cycle + idle breathing)
+  const walkSeq = [0, 1, 0, 2];
   getActiveVillagers().forEach(v => {
+    const vs = getVillagerState(v);
     drawables.push({
-      sortY: v.ty * TILE + 12,
+      sortY: vs.y + 4,
       draw: () => {
-        const spr = Sprites.villagers[v.id];
+        const walkSet = Sprites.villagerWalk && Sprites.villagerWalk[v.id];
+        let spr;
+        let bob = 0;
+        if (walkSet && walkSet[vs.dir]) {
+          const frame = vs.moving ? walkSeq[Math.floor(vs.walkTime * 6.5) % 4] : 0;
+          spr = walkSet[vs.dir][frame];
+        } else {
+          spr = Sprites.villagers[v.id];
+          bob = Math.sin(animTime * 2.2 + v.tx) > 0.65 ? -0.5 : 0;
+        }
         const logH = spr._ext ? spr._lh : spr.height / SPR;
         const logW = spr._ext ? spr._lw : spr.width / SPR;
-        drawSpr(spr, v.tx * TILE - (logW - TILE) / 2, v.ty * TILE - (logH - TILE));
+        drawSpr(spr, Math.round(vs.x - logW / 2), Math.round(vs.y + 8 - logH + bob));
       }
     });
   });
+
+  // Helper to draw sprite optionally flipped horizontally around center
+  const drawSprFlipped = (spr, wx, wy, lw, flipX) => {
+    if (!flipX) { drawSpr(spr, wx, wy); return; }
+    ctx.save();
+    ctx.translate(wx + lw / 2, 0);
+    ctx.scale(-1, 1);
+    drawSpr(spr, -lw / 2, wy);
+    ctx.restore();
+  };
 
   // Animals
   const aFrame = Math.abs(Math.floor(animTime * 2.5)) % 2;
@@ -774,7 +798,7 @@ function render() {
         const spr = Sprites.animals[a.type][aFrame];
         const lw = spr._ext ? spr._lw : spr.width / SPR;
         const lh = spr._ext ? spr._lh : spr.height / SPR;
-        drawSpr(spr, Math.round(a.x - lw / 2), Math.round(a.y - lh / 2));
+        drawSprFlipped(spr, Math.round(a.x - lw / 2), Math.round(a.y - lh / 2), lw, a._facing === 'right');
         if (a.hasProduct) {
           ctx.fillStyle = '#3b2212';
           ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 12 + Math.sin(animTime * 6)), 5, 5);
@@ -794,7 +818,7 @@ function render() {
         const spr = petFrames[aFrame];
         const lw = spr._ext ? spr._lw : spr.width / SPR;
         const lh = spr._ext ? spr._lh : spr.height / SPR;
-        drawSpr(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2));
+        drawSprFlipped(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2), lw, state.dog._facing === 'right');
       }
     });
   }

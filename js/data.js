@@ -413,6 +413,13 @@ window.GameData = (function () {
       id: 'goran', name: 'ゴラン', role: '大工',
       unlockedBy: null,
       tx: 7, ty: 3,
+      schedule: [
+        { min: 360,  tx: 7,  ty: 3, dir: 'down' },
+        { min: 480,  tx: 9,  ty: 4, dir: 'down' },
+        { min: 660,  tx: 11, ty: 5, dir: 'right' },
+        { min: 840,  tx: 7,  ty: 5, dir: 'down' },
+        { min: 1020, tx: 7,  ty: 3, dir: 'down' }
+      ],
       birthday: { season: 0, day: 10 },
       favorites: ['copper_ore', 'silver_ore', 'gold_ore', 'corn', 'cheese'],
       lines: [
