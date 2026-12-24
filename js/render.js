@@ -772,7 +772,8 @@ function render() {
       sortY: a.y + 4,
       draw: () => {
         const spr = Sprites.animals[a.type][aFrame];
-        const lw = spr.width / SPR, lh = spr.height / SPR;
+        const lw = spr._ext ? spr._lw : spr.width / SPR;
+        const lh = spr._ext ? spr._lh : spr.height / SPR;
         drawSpr(spr, Math.round(a.x - lw / 2), Math.round(a.y - lh / 2));
         if (a.hasProduct) {
           ctx.fillStyle = '#3b2212';
@@ -791,7 +792,8 @@ function render() {
       draw: () => {
         const petFrames = Sprites.animals[state.activePet || 'dog'] || Sprites.animals.dog;
         const spr = petFrames[aFrame];
-        const lw = spr.width / SPR, lh = spr.height / SPR;
+        const lw = spr._ext ? spr._lw : spr.width / SPR;
+        const lh = spr._ext ? spr._lh : spr.height / SPR;
         drawSpr(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2));
       }
     });

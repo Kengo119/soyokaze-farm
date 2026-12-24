@@ -3760,7 +3760,11 @@ window.Sprites = (function () {
   // 外部HD-2Dドット絵スプライトの非同期読み込み（未登録・読込前はプロシージャルで即表示）
   const EXTERNAL_VILLAGER_SPRITES = {
     goran: 'assets/sprites/villagers/goran.png',
-    lilia: 'assets/sprites/villagers/lilia.png'
+    chen: 'assets/sprites/villagers/chen.png',
+    mirabelle: 'assets/sprites/villagers/mirabelle.png',
+    lily: 'assets/sprites/villagers/lily.png',
+    lilia: 'assets/sprites/villagers/lilia.png',
+    ren: 'assets/sprites/villagers/ren.png'
   };
   Object.entries(EXTERNAL_VILLAGER_SPRITES).forEach(([id, src]) => {
     const img = new Image();
@@ -3771,6 +3775,32 @@ window.Sprites = (function () {
       lib.villagers[id] = img;
     };
     img.src = src;
+  });
+
+  // 動物・ペットの外部HD-2Dドット絵（2フレーム目は1pxぴょこんと跳ねるアニメを自動生成）
+  const EXTERNAL_ANIMAL_SPRITES = {
+    dog:     { src: 'assets/sprites/animals/dog.png',     lw: 15, lh: 15 },
+    cat:     { src: 'assets/sprites/animals/cat.png',     lw: 14, lh: 14 },
+    turtle:  { src: 'assets/sprites/animals/turtle.png',  lw: 14, lh: 11 },
+    chicken: { src: 'assets/sprites/animals/chicken.png', lw: 13, lh: 13 },
+    cow:     { src: 'assets/sprites/animals/cow.png',     lw: 22, lh: 18 }
+  };
+  Object.entries(EXTERNAL_ANIMAL_SPRITES).forEach(([id, cfg]) => {
+    const img = new Image();
+    img.onload = () => {
+      img._ext = true;
+      img._lw = cfg.lw;
+      img._lh = cfg.lh;
+      const hop = makeCanvas(img.naturalWidth, img.naturalHeight);
+      const hctx = hop.getContext('2d');
+      hctx.imageSmoothingEnabled = false;
+      hctx.drawImage(img, 0, -2, img.naturalWidth, img.naturalHeight);
+      hop._ext = true;
+      hop._lw = cfg.lw;
+      hop._lh = cfg.lh;
+      lib.animals[id] = [img, hop];
+    };
+    img.src = cfg.src;
   });
 
   return lib;
