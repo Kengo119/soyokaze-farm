@@ -1512,7 +1512,7 @@ function checkAndTriggerHeartEvent(vId) {
       const evMood = m >= 5 ? 'blush' : 'happy';
       document.getElementById('heartEventBody').innerHTML = `
         <div class="dialogue-stage">
-          <div class="portrait-frame">
+          <div class="portrait-frame" data-mood="${evMood}">
             <img class="portrait-img" src="${Sprites.portraitUrl(v.id, evMood)}" alt="${v.name}" />
             <div class="portrait-name">${v.name}</div>
           </div>
@@ -1550,9 +1550,15 @@ function openVillagerModal(v, moodOverride = null) {
   const portraitEl = document.getElementById('villagerPortrait');
   const portraitNameEl = document.getElementById('villagerPortraitName');
   const mood = moodOverride || (isBday ? 'happy' : hearts >= 4 ? 'blush' : 'normal');
-  if (portraitEl) portraitEl.src = Sprites.portraitUrl(v.id, mood);
+  if (portraitEl) {
+    portraitEl.src = Sprites.portraitUrl(v.id, mood);
+    const frame = portraitEl.closest('.portrait-frame');
+    if (frame) {
+      frame.dataset.mood = mood;
+      spawnPortraitSparkles(frame);
+    }
+  }
   if (portraitNameEl) portraitNameEl.textContent = v.name;
-  if (portraitEl) spawnPortraitSparkles(portraitEl.closest('.portrait-frame'));
 
   const line = `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
   const speechEl = document.getElementById('villagerSpeech');

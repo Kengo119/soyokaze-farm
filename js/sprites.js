@@ -3490,6 +3490,15 @@ window.Sprites = (function () {
     return c;
   }
 
+  // オクトパストラベラー風 水彩ポートレート（外部PNG/JPG・未登録IDはプロシージャルへフォールバック）
+  const WATERCOLOR_PORTRAITS = {
+    goran: 'assets/portraits/goran.jpg',
+    chen: 'assets/portraits/chen.jpg',
+    mirabelle: 'assets/portraits/mirabelle.jpg',
+    lily: 'assets/portraits/lily.jpg',
+    lilia: 'assets/portraits/lilia.jpg',
+    ren: 'assets/portraits/ren.jpg'
+  };
   const portraitUrls = {};
   ['goran', 'chen', 'mirabelle', 'lily', 'lilia', 'ren'].forEach(id => {
     portraitUrls[id] = createPortrait(id).toDataURL();
@@ -3601,6 +3610,7 @@ window.Sprites = (function () {
     uiIcons,
     uiIconUrl(id) { return uiIconUrls[id] || ''; },
     portraitUrl(id, mood = 'normal') {
+      if (WATERCOLOR_PORTRAITS[id]) return WATERCOLOR_PORTRAITS[id];
       const m = mood || 'normal';
       if (m === 'normal' && portraitUrls[id]) return portraitUrls[id];
       const key = `${id}_${m}`;
