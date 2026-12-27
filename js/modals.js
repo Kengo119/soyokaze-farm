@@ -913,6 +913,35 @@ function placeScarecrowInFront() {
   saveState();
 }
 
+function placePropInFront(propId) {
+  if (!state.propBag || (state.propBag[propId] || 0) <= 0) return;
+  const f = getFacingTile();
+  const p = getPlayerTile();
+  const canPut = (tx, ty) => {
+    if (isIndoors() || !staticMap[ty] || staticMap[ty][tx] !== 'grass') return false;
+    const k = `${tx},${ty}`;
+    if ((state.placedProps && state.placedProps[k]) || (state.sprinklers && state.sprinklers[k]) || (state.scarecrows && state.scarecrows[k]) || (state.debris && state.debris[k])) return false;
+    if (state.plots[k] && state.plots[k].crop) return false;
+    return true;
+  };
+  const target = canPut(f.tx, f.ty) ? f : canPut(p.tx, p.ty) ? p : null;
+  if (!target) {
+    SoundFX.error();
+    showToast('空いている草地・牧場マスに立って設置しよう！');
+    return;
+  }
+  const key = `${target.tx},${target.ty}`;
+  state.propBag[propId]--;
+  if (!state.placedProps) state.placedProps = {};
+  state.placedProps[key] = propId;
+  SoundFX.click();
+  spawnParticles(target.tx * TILE + 8, target.ty * TILE + 8, propId === 'torch' ? '#facc15' : '#d6a16c', 10);
+  showToast(`${D.CRAFTS[propId].emoji} ${D.CRAFTS[propId].name.replace(/\s*\(.*\)/, '')}を設置したよ！（残り ${state.propBag[propId]}）`);
+  closeAllModals();
+  updateHUD();
+  saveState();
+}
+
 function renderCraftContent() {
   const sub = document.getElementById('craftSubbar');
   const list = document.getElementById('craftList');
@@ -933,6 +962,19 @@ function renderCraftContent() {
       scRow.querySelector('.placeScBtn').addEventListener('click', () => placeScarecrowInFront());
       list.appendChild(scRow);
     }
+    ['wood_fence', 'stone_fence', 'wood_path', 'stone_path', 'torch'].forEach(pid => {
+      const held = (state.propBag && state.propBag[pid]) || 0;
+      if (held > 0) {
+        const cDef = D.CRAFTS[pid];
+        const pRow = document.createElement('div');
+        pRow.className = 'item-row';
+        pRow.style.background = '#f7efe2';
+        pRow.style.borderColor = '#a67542';
+        pRow.innerHTML = `<div class="item-info"><div style="font-size:24px;width:34px;text-align:center;">${cDef.emoji}</div><div><div class="item-title">${cDef.name.replace(/\s*\(.*\)/, '')}（所持 ${held}個）</div><div class="item-meta">好きなマスの前で押すと設置！タップで回収できます</div></div></div><button class="mini-btn eat-btn placePropBtn" type="button">📍 設置</button>`;
+        pRow.querySelector('.placePropBtn').addEventListener('click', () => placePropInFront(pid));
+        list.appendChild(pRow);
+      }
+    });
     ['sprinkler', 'quality_sprinkler', 'iridium_sprinkler'].forEach(spId => {
       const held = (state.sprinklerBag && state.sprinklerBag[spId]) || 0;
       if (held > 0) {
@@ -977,6 +1019,8 @@ function renderCraftContent() {
               ? (state.casks || 0)
               : c.kind === 'tapper'
                 ? ((state.tapperBag || 0) + Object.keys(state.tappers || {}).length)
+                : c.kind === 'prop'
+                  ? ((state.propBag && state.propBag[c.id]) || 0) + Object.values(state.placedProps || {}).filter(x => x === c.id).length
                 : c.kind === 'scarecrow'
                   ? ((state.scarecrowBag || 0) + Object.keys(state.scarecrows || {}).length)
                 : c.kind === 'machine'
@@ -1026,6 +1070,9 @@ function renderCraftContent() {
             state.autoGrabberUnlocked = true;
           } else if (c.kind === 'tapper') {
             state.tapperBag = (state.tapperBag || 0) + 1;
+          } else if (c.kind === 'prop') {
+            if (!state.propBag) state.propBag = {};
+            state.propBag[c.id] = (state.propBag[c.id] || 0) + (c.batchQty || 1);
           } else if (c.kind === 'scarecrow') {
             state.scarecrowBag = (state.scarecrowBag || 0) + 1;
           } else if (c.kind === 'machine') {

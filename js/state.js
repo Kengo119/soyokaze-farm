@@ -169,7 +169,7 @@ function rebuildMap(projects, autoChestUnlocked = false) {
 
   // Unexpanded field boulders (cleared when projects.field is true)
   if (!projects.field) {
-    [[3, 13], [5, 14], [7, 13], [9, 14], [11, 13], [4, 15], [8, 15], [10, 15]].forEach(([x, y]) => {
+    [[3, 17], [5, 18], [7, 17], [9, 18], [11, 17], [4, 19], [8, 19], [10, 19]].forEach(([x, y]) => {
       staticMap[y][x] = 'rock';
     });
   }
@@ -222,14 +222,15 @@ function isFarmZone(x, y) {
   if (isIndoors()) return false;
   if (!staticMap[y] || staticMap[y][x] !== 'grass') return false;
   if (state.projects.field) {
-    return x >= 2 && x <= 12 && y >= 6 && y <= 15;
+    return x >= 2 && x <= 14 && y >= 6 && y <= 21;
   }
-  return x >= 3 && x <= 11 && y >= 6 && y <= 12;
+  return x >= 2 && x <= 12 && y >= 6 && y <= 15;
 }
 
 function isFarmable(x, y) {
   if (!isFarmZone(x, y)) return false;
   if (state.debris && state.debris[`${x},${y}`]) return false;
+  if (state.placedProps && state.placedProps[`${x},${y}`]) return false;
   return true;
 }
 
@@ -246,6 +247,8 @@ function isSolid(x, y) {
   if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza') return true;
   const deb = state.debris && state.debris[`${x},${y}`];
   if (deb && deb !== 'weed') return true;
+  const pp = state.placedProps && state.placedProps[`${x},${y}`];
+  if (pp === 'wood_fence' || pp === 'stone_fence') return true;
   // Check villagers (live scheduled positions; skip if indoors at night)
   for (const v of getActiveVillagers()) {
     const vs = getVillagerState(v);
@@ -342,6 +345,8 @@ function createInitialState() {
     debris: null, // null=未初期化、オブジェクトで開拓状況を保存
     scarecrows: {}, // { 'x,y': true }
     scarecrowBag: 0,
+    placedProps: {}, // { 'x,y': 'wood_fence'|'stone_fence'|'wood_path'|'stone_path'|'torch' }
+    propBag: { wood_fence: 0, stone_fence: 0, wood_path: 0, stone_path: 0, torch: 0 },
     animals: [], // [{ uid, type, x, y, hearts, petted, fed, hasProduct }]
     hearts: { goran: 0, chen: 0, mirabelle: 0, lily: 0, lilia: 0, ren: 0 },
     heartEventsSeen: {},
@@ -789,13 +794,13 @@ function spawnDailyHerbs() {
 function spawnFarmDebris(count, includeStumps = false) {
   if (!state.debris || typeof state.debris !== 'object') state.debris = {};
   const existing = Object.keys(state.debris).length;
-  const maxDebris = state.projects.field ? 34 : 22;
+  const maxDebris = state.projects.field ? 48 : 30;
   let toAdd = Math.min(count, Math.max(0, maxDebris - existing));
   if (toAdd <= 0) return;
   const candidates = [];
-  const minX = state.projects.field ? 2 : 3;
-  const maxX = state.projects.field ? 12 : 11;
-  const maxY = state.projects.field ? 15 : 12;
+  const minX = 2;
+  const maxX = state.projects.field ? 14 : 12;
+  const maxY = state.projects.field ? 21 : 15;
   for (let y = 6; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
       // 主人公の初期位置と初期カブ畑の周りは空けておく
@@ -904,6 +909,8 @@ function sanitizeState(parsed) {
   if (!Array.isArray(merged.herbs)) merged.herbs = [];
   if (!merged.scarecrows || typeof merged.scarecrows !== 'object') merged.scarecrows = {};
   if (typeof merged.scarecrowBag !== 'number') merged.scarecrowBag = 0;
+  if (!merged.placedProps || typeof merged.placedProps !== 'object') merged.placedProps = {};
+  merged.propBag = Object.assign({ wood_fence: 0, stone_fence: 0, wood_path: 0, stone_path: 0, torch: 0 }, merged.propBag || {});
   if (merged.sprinklerBag && typeof merged.sprinklerBag.iridium_sprinkler !== 'number') merged.sprinklerBag.iridium_sprinkler = 0;
   if (merged.debris !== null && (typeof merged.debris !== 'object' || Array.isArray(merged.debris))) merged.debris = null;
   if (!Array.isArray(merged.animals)) merged.animals = [];
