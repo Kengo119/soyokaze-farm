@@ -218,13 +218,19 @@ function getMapBounds() {
   return isIndoors() ? { w: HOUSE_W, h: HOUSE_H } : { w: MAP_W, h: MAP_H };
 }
 
-function isFarmable(x, y) {
+function isFarmZone(x, y) {
   if (isIndoors()) return false;
   if (!staticMap[y] || staticMap[y][x] !== 'grass') return false;
   if (state.projects.field) {
     return x >= 2 && x <= 12 && y >= 6 && y <= 15;
   }
   return x >= 3 && x <= 11 && y >= 6 && y <= 12;
+}
+
+function isFarmable(x, y) {
+  if (!isFarmZone(x, y)) return false;
+  if (state.debris && state.debris[`${x},${y}`]) return false;
+  return true;
 }
 
 function isSolid(x, y) {
@@ -238,6 +244,8 @@ function isSolid(x, y) {
   if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
   const t = staticMap[y][x];
   if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza') return true;
+  const deb = state.debris && state.debris[`${x},${y}`];
+  if (deb && deb !== 'weed') return true;
   // Check villagers (live scheduled positions; skip if indoors at night)
   for (const v of getActiveVillagers()) {
     const vs = getVillagerState(v);
@@ -331,6 +339,7 @@ function createInitialState() {
     dog: { x: 4.5 * TILE, y: 4.5 * TILE, petted: false },
     plots,
     herbs: [], // [{ tx, ty, id }]
+    debris: null, // null=未初期化、オブジェクトで開拓状況を保存
     animals: [], // [{ uid, type, x, y, hearts, petted, fed, hasProduct }]
     hearts: { goran: 0, chen: 0, mirabelle: 0, lily: 0, lilia: 0, ren: 0 },
     heartEventsSeen: {},
@@ -754,6 +763,43 @@ function spawnDailyHerbs() {
   }
 }
 
+// スタバレ風：牧場の未開拓オブジェクト（雑草・小枝・小石・切り株）の初期配置＆毎朝の自然発生
+function spawnFarmDebris(count, includeStumps = false) {
+  if (!state.debris || typeof state.debris !== 'object') state.debris = {};
+  const existing = Object.keys(state.debris).length;
+  const maxDebris = state.projects.field ? 34 : 22;
+  let toAdd = Math.min(count, Math.max(0, maxDebris - existing));
+  if (toAdd <= 0) return;
+  const candidates = [];
+  const minX = state.projects.field ? 2 : 3;
+  const maxX = state.projects.field ? 12 : 11;
+  const maxY = state.projects.field ? 15 : 12;
+  for (let y = 6; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      // 主人公の初期位置と初期カブ畑の周りは空けておく
+      if (x >= 5 && x <= 7 && y >= 6 && y <= 9) continue;
+      const key = `${x},${y}`;
+      if (staticMap[y] && staticMap[y][x] === 'grass' && !state.plots[key] && !state.debris[key] && !(state.sprinklers && state.sprinklers[key])) {
+        candidates.push(key);
+      }
+    }
+  }
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  let stumpsLeft = includeStumps ? 3 : 0;
+  for (let i = 0; i < Math.min(toAdd, candidates.length); i++) {
+    const r = Math.random();
+    let kind;
+    if (stumpsLeft > 0 && r < 0.16) { kind = 'stump'; stumpsLeft--; }
+    else if (r < 0.48) kind = 'weed';
+    else if (r < 0.76) kind = 'twig';
+    else kind = 'stone';
+    state.debris[candidates[i]] = kind;
+  }
+}
+
 // セーブデータ破損時の安全補完・後方互換マージ
 function sanitizeState(parsed) {
   const init = createInitialState();
@@ -834,6 +880,7 @@ function sanitizeState(parsed) {
   if (typeof merged.weeklyWantDoneWeek !== 'string') merged.weeklyWantDoneWeek = '';
   if (typeof merged.timeMinutes !== 'number' || Number.isNaN(merged.timeMinutes)) merged.timeMinutes = 360;
   if (!Array.isArray(merged.herbs)) merged.herbs = [];
+  if (merged.debris !== null && (typeof merged.debris !== 'object' || Array.isArray(merged.debris))) merged.debris = null;
   if (!Array.isArray(merged.animals)) merged.animals = [];
   if (typeof merged.fullness !== 'number' || Number.isNaN(merged.fullness)) merged.fullness = MAX_FULLNESS;
   if (typeof merged.stamina !== 'number' || Number.isNaN(merged.stamina)) merged.stamina = MAX_STAMINA;
@@ -903,6 +950,8 @@ function loadState(slotIdx = activeSlot) {
       state = createInitialState();
       rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
       spawnDailyHerbs();
+      state.debris = {};
+      spawnFarmDebris(18, true);
       if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
       if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
       return false;
@@ -915,6 +964,7 @@ function loadState(slotIdx = activeSlot) {
   }
   rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
   if (state.herbs.length === 0) spawnDailyHerbs();
+  if (state.debris === null) { state.debris = {}; spawnFarmDebris(18, true); }
   if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
   if (Sprites.applyHomeDecor) Sprites.applyHomeDecor(state.homeDecor);
   return true;

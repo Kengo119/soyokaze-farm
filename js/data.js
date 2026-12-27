@@ -59,6 +59,10 @@ window.GameData = (function () {
     funa:       { id: 'funa',       name: 'フナ',       category: 'fish',   sellPrice: 55,  eatStamina: 15, eatFull: 18, emoji: '🐟', desc: '池や川でよく釣れる魚' },
     tai:        { id: 'tai',        name: 'マダイ',     category: 'fish',   sellPrice: 170, eatStamina: 28, eatFull: 32, emoji: '🐠', desc: '海辺で釣れるおめでたい魚！' },
     maguro:     { id: 'maguro',     name: 'マグロ',     category: 'fish',   sellPrice: 380, eatStamina: 45, eatFull: 50, emoji: '🦈', desc: '東の桟橋で釣れる大物！' },
+    // Farm clearing & craft materials (Stardew Phase 1)
+    wood:       { id: 'wood',       name: '木材',       category: 'ore',    sellPrice: 5,   eatStamina: 0,  eatFull: 0,  emoji: '🪵', desc: '牧場の小枝や切り株から採れる木材。開拓やクラフトの基本素材！' },
+    stone:      { id: 'stone',      name: '石材',       category: 'ore',    sellPrice: 5,   eatStamina: 0,  eatFull: 0,  emoji: '🪨', desc: '牧場の小石を砕いて採れる石材。柵や道のクラフト素材になる！' },
+    fiber:      { id: 'fiber',      name: 'せんい',     category: 'ore',    sellPrice: 3,   eatStamina: 0,  eatFull: 0,  emoji: '🌿', desc: '雑草を刈ると手に入る丈夫な繊維。カカシやロープ作りに大活躍！' },
     // Mine ores
     copper_ore: { id: 'copper_ore', name: '銅鉱石',     category: 'ore',    sellPrice: 70,  eatStamina: 0,  eatFull: 0,  emoji: '🪨', desc: '鉱山で採れる鉱石。クラフト素材になる！' },
     silver_ore: { id: 'silver_ore', name: '銀鉱石',     category: 'ore',    sellPrice: 150, eatStamina: 0,  eatFull: 0,  emoji: '🥈', desc: 'キラキラ光る銀の鉱石。高性能クラフトに！' },
