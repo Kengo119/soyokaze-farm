@@ -652,7 +652,8 @@ function render() {
       const ratio = plot.crop.age / def.days;
       const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
       const bob = stage === 3 ? (Math.sin(animTime * 4.5 + x + y) > 0 ? -1 : 0) : 0; // 熟した作物は1pxぴょこぴょこ
-      drawSpr(Sprites.crops[plot.crop.id][stage], x * TILE, y * TILE + bob);
+      const cropSpr = Sprites.crops[plot.crop.id][stage];
+      ctx.drawImage(cropSpr, x * TILE + 1.5, y * TILE + 1.5 + bob, 13, 13);
       if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
         ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
         ctx.fillRect(x * TILE + 11, y * TILE + 2, 1.5, 1.5);
@@ -1223,7 +1224,7 @@ function handleResize() {
   canvas.width = Math.floor(viewW * dpr);
   canvas.height = Math.floor(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const baseScale = Math.max(1.75, Math.min(3.6, viewW / 206));
-  const zoomMult = appSettings.zoom === 'wide' ? 0.85 : appSettings.zoom === 'close' ? 1.28 : 1.0;
-  scale = Math.max(1.5, Math.min(4.4, baseScale * zoomMult));
+  const baseScale = Math.max(1.45, Math.min(3.2, viewW / 252));
+  const zoomMult = appSettings.zoom === 'wide' ? 0.86 : appSettings.zoom === 'close' ? 1.30 : 1.0;
+  scale = Math.max(1.25, Math.min(4.0, baseScale * zoomMult));
 }
