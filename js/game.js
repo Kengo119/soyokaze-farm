@@ -301,6 +301,18 @@ function getTargetContext(tx, ty) {
     return { type: 'fish', isOcean: tx >= 20, icon: '🎣', label: 'つり', hint: tx >= 20 ? '東の海桟橋：大物を狙って釣りをする！' : '池：タイミングよく魚を釣る！' };
   }
 
+  // 4a. Farm Debris (weed, twig, stone, stump — Stardew clearing!)
+  const debKind = state.debris && state.debris[`${tx},${ty}`];
+  if (debKind) {
+    const info = {
+      weed:  { icon: '🌿', label: '刈る', hint: '雑草：カマで刈って「せんい」を手に入れよう（体力消費なし）' },
+      twig:  { icon: '🪵', label: '割る', hint: '小枝：オノで割って「木材」を手に入れよう（体力-1）' },
+      stone: { icon: '🪨', label: '砕く', hint: '小石：ツルハシで砕いて「石材」を手に入れよう（体力-1）' },
+      stump: { icon: '🪓', label: '伐る', hint: '切り株：オノで伐って「木材×3」を手に入れよう（体力-2）' }
+    }[debKind];
+    if (info) return { type: 'debris', kind: debKind, icon: info.icon, label: info.label, hint: info.hint };
+  }
+
   // 4b. Placed Sprinkler (tap to pick up back to bag)
   if (state.sprinklers && state.sprinklers[`${tx},${ty}`]) {
     const spKind = state.sprinklers[`${tx},${ty}`];
@@ -613,6 +625,42 @@ function performAction(overrideTile = null) {
     if (ctxInfo.type === 'mine') { SoundFX.click(); openMineModal(); return; }
     if (ctxInfo.type === 'fish_pond') { SoundFX.click(); openFishPondModal(); return; }
     if (ctxInfo.type === 'fish') { startFishing(wx, wy, ctxInfo.isOcean); return; }
+    if (ctxInfo.type === 'debris') {
+      const kind = ctxInfo.kind;
+      const cost = kind === 'weed' ? 0 : kind === 'stump' ? 2 : 1;
+      if (cost > 0 && state.stamina < cost) {
+        SoundFX.error();
+        showToast('体力が足りないよ！何か食べよう');
+        return;
+      }
+      if (cost > 0) state.stamina = Math.max(0, state.stamina - cost);
+      delete state.debris[`${tx},${ty}`];
+      actionSwing = 0.22;
+      actionSwingTool = 'hoe';
+      SoundFX.hoe();
+      const dropMap = {
+        weed:  { id: 'fiber', qty: 1, col: '#86efac', label: 'せんい' },
+        twig:  { id: 'wood',  qty: 1, col: '#d6a16c', label: '木材' },
+        stone: { id: 'stone', qty: 1, col: '#cbd5e1', label: '石材' },
+        stump: { id: 'wood',  qty: 3, col: '#b87b44', label: '木材' }
+      }[kind];
+      if (dropMap) {
+        const bKey = makeItemKey(dropMap.id, 1);
+        state.bag[bKey] = (state.bag[bKey] || 0) + dropMap.qty;
+        spawnParticles(wx, wy, dropMap.col, kind === 'stump' ? 14 : 9);
+        spawnFloatText(wx, wy - 6, `+${dropMap.qty} ${dropMap.label}`, dropMap.col);
+      }
+      if (kind === 'weed' && Math.random() < 0.18) {
+        const sIds = Object.values(D.CROPS).filter(c => c.seasons.includes(state.seasonIndex)).map(c => c.id);
+        const sid = sIds[Math.floor(Math.random() * sIds.length)] || 'turnip';
+        state.seeds[sid] = (state.seeds[sid] || 0) + 1;
+        showToast(`🌿 雑草から「${D.CROPS[sid].name}の種」を見つけた！`);
+      }
+      if (typeof gainSkillXp === 'function') gainSkillXp('foraging', kind === 'stump' ? 8 : 3);
+      updateHUD();
+      saveState();
+      return;
+    }
     if (ctxInfo.type === 'pickup_sprinkler') {
       delete state.sprinklers[`${tx},${ty}`];
       state.sprinklerBag[ctxInfo.spKind] = (state.sprinklerBag[ctxInfo.spKind] || 0) + 1;
@@ -991,6 +1039,7 @@ function startSleepSequence() {
 
       // Respawn daily wild herbs, bulletin quest & reset villager/mail/hotspring daily flags
       spawnDailyHerbs();
+      spawnFarmDebris(state.day === 1 ? 8 : 3, state.day === 1);
       state.dailyQuest = generateDailyQuest(state);
       state.talkedToday = {};
       state.giftedToday = {};

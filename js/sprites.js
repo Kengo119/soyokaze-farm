@@ -3504,11 +3504,87 @@ window.Sprites = (function () {
     portraitUrls[id] = createPortrait(id).toDataURL();
   });
 
+  // スタバレ風：温かみのある牧場グラウンド（季節別×3バリエーション）
+  function createFarmGround(seasonIdx, variant) {
+    const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    ctx.scale(PIXEL_RATIO, PIXEL_RATIO);
+    const pals = [
+      { base: '#dcb46c', hi: '#e8c782', sh: '#c79952', speck: '#b5843f', grass: '#7ab648' },
+      { base: '#e0b15e', hi: '#edc578', sh: '#ca9646', speck: '#b47f36', grass: '#66a83a' },
+      { base: '#c98a4b', hi: '#db9f5e', sh: '#b07136', speck: '#945b28', grass: '#c87d2e' },
+      { base: '#d6e3ec', hi: '#eaf3f9', sh: '#baccd9', speck: '#9eb4c4', grass: '#b6ccd8' }
+    ];
+    const p = pals[seasonIdx] || pals[0];
+    px(ctx, 0, 0, 16, 16, p.base);
+    [[2,3],[7,2],[12,4],[4,9],[10,8],[14,12],[2,13],[8,14]].forEach(([x, y], i) => {
+      const ox = (x + variant * 5) % 15;
+      const oy = (y + variant * 3) % 15;
+      px(ctx, ox, oy, 1, 1, (i + variant) % 3 === 0 ? p.hi : p.sh);
+    });
+    if (variant === 0) { px(ctx, 3, 5, 2, 1, p.hi); px(ctx, 11, 11, 1, 1, p.speck); }
+    else if (variant === 1) { px(ctx, 6, 10, 2, 1, p.sh); px(ctx, 12, 3, 1, 1, p.grass); }
+    else { px(ctx, 9, 5, 1, 1, p.speck); px(ctx, 4, 12, 2, 1, p.hi); }
+    return c;
+  }
+
+  // スタバレ風：未開拓オブジェクト（雑草・小枝・小石・切り株）
+  function createFarmDebris(kind) {
+    const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    ctx.scale(PIXEL_RATIO, PIXEL_RATIO);
+    if (kind === 'weed') {
+      px(ctx, 3, 12, 10, 2, 'rgba(42, 26, 14, 0.25)');
+      px(ctx, 4, 9, 8, 4, '#366928');
+      px(ctx, 3, 7, 3, 5, '#4c8c34');
+      px(ctx, 6, 5, 4, 7, '#64ad3f');
+      px(ctx, 10, 7, 3, 5, '#4c8c34');
+      px(ctx, 5, 6, 2, 3, '#8dd455');
+      px(ctx, 9, 8, 2, 2, '#8dd455');
+      px(ctx, 7, 4, 2, 2, '#a8e66e');
+      px(ctx, 4, 10, 8, 2, '#2d5721');
+    } else if (kind === 'twig') {
+      px(ctx, 3, 12, 10, 2, 'rgba(42, 26, 14, 0.24)');
+      px(ctx, 3, 10, 10, 2, '#5c361c');
+      px(ctx, 4, 9, 8, 2, '#8f5a32');
+      px(ctx, 5, 9, 6, 1, '#b57b4a');
+      px(ctx, 9, 6, 2, 4, '#6e4223');
+      px(ctx, 10, 6, 1, 3, '#a66d3f');
+      px(ctx, 2, 9, 2, 2, '#452612');
+    } else if (kind === 'stone') {
+      px(ctx, 3, 12, 10, 2, 'rgba(42, 26, 14, 0.28)');
+      px(ctx, 4, 6, 8, 7, '#4f5560');
+      px(ctx, 3, 8, 10, 4, '#5e6673');
+      px(ctx, 4, 7, 8, 4, '#8b95a6');
+      px(ctx, 5, 7, 5, 2, '#b4bece');
+      px(ctx, 6, 7, 2, 1, '#d8e0ec');
+      px(ctx, 4, 11, 8, 2, '#3d434d');
+    } else {
+      px(ctx, 2, 12, 12, 2, 'rgba(42, 26, 14, 0.30)');
+      px(ctx, 3, 7, 10, 6, '#59341b');
+      px(ctx, 4, 8, 8, 5, '#7d4d2a');
+      px(ctx, 2, 11, 2, 2, '#59341b');
+      px(ctx, 12, 11, 2, 2, '#59341b');
+      px(ctx, 4, 5, 8, 3, '#d6aa72');
+      px(ctx, 5, 6, 6, 1, '#b8864f');
+      px(ctx, 6, 6, 4, 1, '#ebd0a2');
+      px(ctx, 3, 9, 2, 2, '#5c9e38');
+    }
+    return c;
+  }
+
   const lib = {
     PIXEL_RATIO,
     APPEARANCE_PRESETS,
     palettes: SEASON_PALETTES,
     grassBySeason: [0, 1, 2, 3].map(s => [createGrass(s, 0), createGrass(s, 1), createGrass(s, 0), createGrass(s, 1), createGrass(s, 2)]),
+    farmGroundBySeason: [0, 1, 2, 3].map(s => [0, 1, 2].map(v => createFarmGround(s, v))),
+    debris: {
+      weed: createFarmDebris('weed'),
+      twig: createFarmDebris('twig'),
+      stone: createFarmDebris('stone'),
+      stump: createFarmDebris('stump')
+    },
     tallGrassBySeason: [0, 1, 2, 3].map(s => [createTallGrass(s, 0), createTallGrass(s, 1)]),
     treeBySeason: [0, 1, 2, 3].map(s => createTree(s)),
     waterBySeason: [0, 1, 2, 3].map(s => [createWater(0, s), createWater(1, s), createWater(2, s)]),

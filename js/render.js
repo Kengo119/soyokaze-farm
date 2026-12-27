@@ -494,6 +494,29 @@ function render() {
         drawSpr(Sprites.bridgeBroken, px, py);
       } else if (t === 'pier') {
         drawSpr(Sprites.pier, px, py);
+      } else if (isFarmZone(x, y) && Sprites.farmGroundBySeason) {
+        const fgSet = Sprites.farmGroundBySeason[state.seasonIndex] || Sprites.farmGroundBySeason[0];
+        drawSpr(fgSet[grassVariants[y][x] % fgSet.length], px, py);
+        // 周囲の緑の草地が牧場土へやわらかくかぶさるスタバレ風フチ取り
+        const gEdge = pal.base || '#7bb544';
+        const gDark = pal.dark || '#4f822b';
+        if (!isFarmZone(x, y - 1)) {
+          ctx.fillStyle = gDark; ctx.fillRect(px, py + 1.5, TILE, 1);
+          ctx.fillStyle = gEdge; ctx.fillRect(px, py, TILE, 1.5);
+          ctx.fillRect(px + 2, py + 1.5, 4, 1); ctx.fillRect(px + 10, py + 1.5, 4, 1);
+        }
+        if (!isFarmZone(x, y + 1)) {
+          ctx.fillStyle = gDark; ctx.fillRect(px, py + TILE - 2.5, TILE, 1);
+          ctx.fillStyle = gEdge; ctx.fillRect(px, py + TILE - 1.5, TILE, 1.5);
+        }
+        if (!isFarmZone(x - 1, y)) {
+          ctx.fillStyle = gDark; ctx.fillRect(px + 1.5, py, 1, TILE);
+          ctx.fillStyle = gEdge; ctx.fillRect(px, py, 1.5, TILE);
+        }
+        if (!isFarmZone(x + 1, y)) {
+          ctx.fillStyle = gDark; ctx.fillRect(px + TILE - 2.5, py, 1, TILE);
+          ctx.fillStyle = gEdge; ctx.fillRect(px + TILE - 1.5, py, 1.5, TILE);
+        }
       } else {
         drawSpr(grassSet[grassVariants[y][x]], px, py);
       }
@@ -502,9 +525,10 @@ function render() {
       if (plot && plot.tilled) {
         drawSpr(plot.watered ? Sprites.soilWet : Sprites.soilDry, px, py);
         // Seamless HD Stardew autotile connection between adjacent tilled plots
-        const fillCol = plot.watered ? '#542f19' : '#a46936';
-        const furCol = plot.watered ? '#3d1f10' : '#804d24';
-        const ridgeCol = plot.watered ? '#6d4127' : '#c4884d';
+        const fillCol = plot.watered ? '#4a2612' : '#a86b35';
+        const furCol = plot.watered ? '#34180a' : '#804b20';
+        const ridgeCol = plot.watered ? '#66381e' : '#cc8f52';
+        const rimCol = plot.watered ? '#2c1308' : '#6e3f1b';
         const pN = state.plots[`${x},${y - 1}`];
         const pS = state.plots[`${x},${y + 1}`];
         const pW = state.plots[`${x - 1},${y}`];
@@ -525,6 +549,12 @@ function render() {
             ctx.fillStyle = furCol; ctx.fillRect(px + 14, py + fy + 0.5, 2, 1);
           }
         }
+        // 未接続の辺にだけ濃い土フチを描いてスタバレ風オートタイル畑に
+        ctx.fillStyle = rimCol;
+        if (!(pN && pN.tilled)) ctx.fillRect(px + 1, py + 1, TILE - 2, 1);
+        if (!(pS && pS.tilled)) ctx.fillRect(px + 1, py + TILE - 2, TILE - 2, 1);
+        if (!(pW && pW.tilled)) ctx.fillRect(px + 1, py + 1, 1, TILE - 2);
+        if (!(pE && pE.tilled)) ctx.fillRect(px + TILE - 2, py + 1, 1, TILE - 2);
         // Fill inner 2x2 corners for seamless farm blocks
         ctx.fillStyle = fillCol;
         if (pN && pN.tilled && pW && pW.tilled && state.plots[`${x - 1},${y - 1}`] && state.plots[`${x - 1},${y - 1}`].tilled) ctx.fillRect(px, py, 2, 2);
@@ -563,6 +593,16 @@ function render() {
       if (staticMap[gy] && staticMap[gy][gx] === 'grass' && !state.plots[`${gx},${gy}`] && !findHerbAt(gx, gy)) {
         drawSpr(tallGrassSet[(grassSway + gx + gy) % 2], gx * TILE, gy * TILE);
       }
+    });
+  }
+
+  // 1c. Farm Clearing Debris (weed, twig, stone, stump)
+  if (state.debris && Sprites.debris) {
+    Object.entries(state.debris).forEach(([k, kind]) => {
+      const [dx, dy] = k.split(',').map(Number);
+      if (dx < startX || dx > endX || dy < startY || dy > endY) return;
+      const spr = Sprites.debris[kind];
+      if (spr) drawSpr(spr, dx * TILE, dy * TILE);
     });
   }
 
