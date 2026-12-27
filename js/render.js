@@ -703,7 +703,7 @@ function render() {
     sortY: 4 * TILE,
     draw: () => {
       const spr = Sprites.house;
-      if (spr && spr._ext) drawSpr(spr, 2 * TILE - 6, 1 * TILE - 8);
+      if (spr && spr._ext) drawSpr(spr, 3.5 * TILE - spr._lw / 2, 4 * TILE - spr._lh);
       else drawSpr(spr, 2 * TILE, 1 * TILE - 4);
     }
   });
@@ -714,7 +714,7 @@ function render() {
       if (!spr) return;
       drawables.push({
         sortY: (c.ty + c.h) * TILE,
-        draw: () => drawSpr(spr, c.tx * TILE - 3, c.ty * TILE - 4)
+        draw: () => drawSpr(spr, (c.tx + c.w / 2) * TILE - spr._lw / 2, (c.ty + c.h) * TILE - spr._lh)
       });
     });
   }
@@ -735,7 +735,7 @@ function render() {
     sortY: 3 * TILE,
     draw: () => {
       const spr = Sprites.shopStall;
-      if (spr && spr._ext) drawSpr(spr, 9 * TILE - 3, 1 * TILE - 2);
+      if (spr && spr._ext) drawSpr(spr, 10 * TILE - spr._lw / 2, 3 * TILE - spr._lh);
       else drawSpr(spr, 9 * TILE, 1.5 * TILE - 2);
     }
   });
@@ -765,7 +765,7 @@ function render() {
     sortY: 9 * TILE,
     draw: () => {
       const spr = Sprites.shrine[shrineFrame];
-      if (spr && spr._ext) drawSpr(spr, 0.5 * TILE - 2, 6.8 * TILE);
+      if (spr && spr._ext) drawSpr(spr, 1.5 * TILE - spr._lw / 2, 9 * TILE - spr._lh);
       else drawSpr(spr, 0.5 * TILE, 7 * TILE);
     }
   });
@@ -803,7 +803,7 @@ function render() {
       sortY: 3 * TILE,
       draw: () => {
         const spr = Sprites.barn;
-        if (spr && spr._ext) drawSpr(spr, 12 * TILE - 3, 0.5 * TILE - 4);
+        if (spr && spr._ext) drawSpr(spr, 13.5 * TILE - spr._lw / 2, 3 * TILE - spr._lh);
         else drawSpr(spr, 12 * TILE, 0.75 * TILE - 4);
       }
     });
