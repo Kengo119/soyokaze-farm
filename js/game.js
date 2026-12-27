@@ -331,6 +331,13 @@ function getTargetContext(tx, ty) {
     if (info) return { type: 'debris', kind: debKind, icon: info.icon, label: info.label, hint: info.hint };
   }
 
+  // 4b-00. Placed Farm Prop (fence / path / torch — tap to pick up)
+  if (state.placedProps && state.placedProps[`${tx},${ty}`]) {
+    const pk = state.placedProps[`${tx},${ty}`];
+    const pDef = D.CRAFTS[pk];
+    return { type: 'pickup_prop', propKind: pk, icon: pDef ? pDef.emoji : '🪵', label: '回収', hint: `${pDef ? pDef.name.replace(/\s*\(.*\)/, '') : '設置物'}：タップで回収できます` };
+  }
+
   // 4b-0. Placed Scarecrow (tap to pick up back to bag)
   if (state.scarecrows && state.scarecrows[`${tx},${ty}`]) {
     return { type: 'pickup_scarecrow', icon: '🎃', label: '回収', hint: 'カカシ：半径6マスの作物をカラスから守る（タップで回収）' };
@@ -680,6 +687,18 @@ function performAction(overrideTile = null) {
         showToast(`🌿 雑草から「${D.CROPS[sid].name}の種」を見つけた！`);
       }
       if (typeof gainSkillXp === 'function') gainSkillXp('foraging', kind === 'stump' ? 8 : 3);
+      updateHUD();
+      saveState();
+      return;
+    }
+    if (ctxInfo.type === 'pickup_prop') {
+      const pk = ctxInfo.propKind;
+      delete state.placedProps[`${tx},${ty}`];
+      if (!state.propBag) state.propBag = {};
+      state.propBag[pk] = (state.propBag[pk] || 0) + 1;
+      SoundFX.click();
+      spawnParticles(wx, wy, '#d6a16c', 8);
+      showToast('📦 設置物を回収したよ！（🛠️クラフトから再設置できます）');
       updateHUD();
       saveState();
       return;

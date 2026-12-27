@@ -3528,6 +3528,50 @@ window.Sprites = (function () {
     return c;
   }
 
+  // 箱庭クラフト小物（Phase 3: 木の柵・石の柵・木の道・石畳・たいまつ）
+  function createPlacedProp(kind, frame = 0) {
+    const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    if (kind === 'wood_fence') {
+      r(8, 25, 16, 4, 'rgba(38, 22, 10, 0.25)');
+      r(11, 7, 10, 20, '#5c341a');
+      r(12, 8, 8, 18, '#965d33');
+      r(13, 8, 4, 17, '#b87a4a');
+      r(11, 6, 10, 2, '#d49b66');
+    } else if (kind === 'stone_fence') {
+      r(7, 25, 18, 4, 'rgba(32, 28, 36, 0.28)');
+      r(8, 9, 16, 18, '#4a505c');
+      r(9, 10, 14, 16, '#7a8494');
+      r(10, 10, 6, 6, '#9ea8b8');
+      r(17, 11, 5, 5, '#8f99a8');
+      r(10, 17, 7, 7, '#6b7485');
+      r(18, 18, 4, 6, '#8f99a8');
+      r(9, 9, 14, 2, '#b8c2d1');
+    } else if (kind === 'wood_path') {
+      r(1, 2, 30, 28, '#6e4223');
+      r(2, 3, 28, 8, '#a66b3c'); r(3, 4, 26, 2, '#c48652');
+      r(2, 12, 28, 8, '#996033'); r(3, 13, 26, 2, '#b87a48');
+      r(2, 21, 28, 8, '#a66b3c'); r(3, 22, 26, 2, '#c48652');
+      r(15, 3, 1, 8, '#6e4223'); r(9, 12, 1, 8, '#6e4223'); r(21, 21, 1, 8, '#6e4223');
+    } else if (kind === 'stone_path') {
+      r(2, 2, 13, 12, '#626a78'); r(3, 3, 11, 10, '#9aa4b4'); r(4, 4, 8, 3, '#bcc6d6');
+      r(17, 2, 13, 10, '#626a78'); r(18, 3, 11, 8, '#8d97a8'); r(19, 4, 7, 2, '#b0bac9');
+      r(2, 16, 11, 14, '#626a78'); r(3, 17, 9, 12, '#8d97a8'); r(4, 18, 6, 3, '#b0bac9');
+      r(15, 14, 15, 16, '#626a78'); r(16, 15, 13, 14, '#9aa4b4'); r(17, 16, 9, 3, '#bcc6d6');
+    } else if (kind === 'torch') {
+      r(11, 26, 10, 3, 'rgba(38, 22, 10, 0.25)');
+      r(14, 14, 4, 14, '#5c341a');
+      r(15, 14, 2, 13, '#8f5830');
+      r(12, 11, 8, 4, '#3d281a');
+      const fy = frame ? -1 : 0;
+      r(12, 5 + fy, 8, 7, '#f97316');
+      r(13, 4 + fy, 6, 6, '#facc15');
+      r(14, 6 + fy, 4, 3, '#fef9c3');
+    }
+    return c;
+  }
+
   // カカシ＆星のスプリンクラー（Phase 2）
   function createScarecrow() {
     const c = makeCanvas(16 * PIXEL_RATIO, 22 * PIXEL_RATIO);
@@ -3617,6 +3661,13 @@ window.Sprites = (function () {
     grassBySeason: [0, 1, 2, 3].map(s => [createGrass(s, 0), createGrass(s, 1), createGrass(s, 0), createGrass(s, 1), createGrass(s, 2)]),
     farmGroundBySeason: [0, 1, 2, 3].map(s => [0, 1, 2].map(v => createFarmGround(s, v))),
     scarecrow: createScarecrow(),
+    placedProps: {
+      wood_fence: createPlacedProp('wood_fence'),
+      stone_fence: createPlacedProp('stone_fence'),
+      wood_path: createPlacedProp('wood_path'),
+      stone_path: createPlacedProp('stone_path'),
+      torch: [createPlacedProp('torch', 0), createPlacedProp('torch', 1)]
+    },
     iridiumSprinkler: createIridiumSprinkler(),
     debris: {
       weed: createFarmDebris('weed'),

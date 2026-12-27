@@ -137,6 +137,56 @@ window.GameData = (function () {
       ingredients: [{ id: 'wood', qty: 6 }, { id: 'fiber', qty: 4 }],
       desc: '半径6マスの作物を夜中のカラスから守る！（設置型）'
     },
+    wood_fence: {
+      id: 'wood_fence',
+      name: '木の柵 (×4)',
+      kind: 'prop',
+      batchQty: 4,
+      emoji: '🪵',
+      gold: 0,
+      ingredients: [{ id: 'wood', qty: 2 }],
+      desc: '牧場に自由に並べて畑や動物を囲える木の柵（4個）'
+    },
+    stone_fence: {
+      id: 'stone_fence',
+      name: '石の柵 (×4)',
+      kind: 'prop',
+      batchQty: 4,
+      emoji: '🧱',
+      gold: 0,
+      ingredients: [{ id: 'stone', qty: 2 }],
+      desc: '丈夫で見栄えのいい石積みの柵（4個）'
+    },
+    wood_path: {
+      id: 'wood_path',
+      name: '木の道 (×4)',
+      kind: 'prop',
+      batchQty: 4,
+      emoji: '🟫',
+      gold: 0,
+      ingredients: [{ id: 'wood', qty: 1 }],
+      desc: '上を歩くと移動が少し速くなる木の板道（4枚）'
+    },
+    stone_path: {
+      id: 'stone_path',
+      name: '石畳 (×4)',
+      kind: 'prop',
+      batchQty: 4,
+      emoji: '⬜',
+      gold: 0,
+      ingredients: [{ id: 'stone', qty: 1 }],
+      desc: '上を歩くと移動が少し速くなるおしゃれな石畳（4枚）'
+    },
+    torch: {
+      id: 'torch',
+      name: 'たいまつ (×2)',
+      kind: 'prop',
+      batchQty: 2,
+      emoji: '🔥',
+      gold: 0,
+      ingredients: [{ id: 'wood', qty: 1 }, { id: 'fiber', qty: 1 }],
+      desc: '夜の牧場を暖かく照らす設置型たいまつ（2本）'
+    },
     tapper: {
       id: 'tapper',
       name: '樹液タップ',

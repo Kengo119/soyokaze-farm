@@ -596,6 +596,17 @@ function render() {
     });
   }
 
+  // 1b2. Placed Farm Paths (wood_path / stone_path — drawn cleanly under crops/entities)
+  if (state.placedProps && Sprites.placedProps) {
+    Object.entries(state.placedProps).forEach(([k, kind]) => {
+      if (kind !== 'wood_path' && kind !== 'stone_path') return;
+      const [pxt, pyt] = k.split(',').map(Number);
+      if (pxt < startX || pxt > endX || pyt < startY || pyt > endY) return;
+      const spr = Sprites.placedProps[kind];
+      if (spr) drawSpr(spr, pxt * TILE, pyt * TILE);
+    });
+  }
+
   // 1c. Farm Clearing Debris (weed, twig, stone, stump)
   if (state.debris && Sprites.debris) {
     Object.entries(state.debris).forEach(([k, kind]) => {
@@ -616,6 +627,33 @@ function render() {
     const spr = kind === 'iridium_sprinkler' ? Sprites.iridiumSprinkler : kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
     if (spr) drawSpr(spr, sx * TILE, sy * TILE);
   });
+
+  // 2a. Placed Fences (with auto-connecting rails) & Flickering Torches
+  if (state.placedProps && Sprites.placedProps) {
+    const torchFrame = Math.abs(Math.floor(animTime * 6)) % 2;
+    Object.entries(state.placedProps).forEach(([k, kind]) => {
+      if (kind === 'wood_path' || kind === 'stone_path') return;
+      const [fx, fy] = k.split(',').map(Number);
+      if (fx < startX || fx > endX || fy < startY || fy > endY) return;
+      const wx = fx * TILE, wy = fy * TILE;
+      if (kind === 'wood_fence' || kind === 'stone_fence') {
+        const rightSame = state.placedProps[`${fx + 1},${fy}`] === kind;
+        const downSame = state.placedProps[`${fx},${fy + 1}`] === kind;
+        if (rightSame) {
+          ctx.fillStyle = kind === 'wood_fence' ? '#7d4a26' : '#6c7585';
+          ctx.fillRect(wx + 8, wy + 5, TILE, 2.5);
+          ctx.fillRect(wx + 8, wy + 10, TILE, 2.5);
+        }
+        if (downSame) {
+          ctx.fillStyle = kind === 'wood_fence' ? '#7d4a26' : '#6c7585';
+          ctx.fillRect(wx + 6.5, wy + 8, 3, TILE);
+        }
+        drawSpr(Sprites.placedProps[kind], wx, wy);
+      } else if (kind === 'torch') {
+        drawSpr(Sprites.placedProps.torch[torchFrame], wx, wy);
+      }
+    });
+  }
 
   // 2b. Placed Scarecrows
   if (state.scarecrows && Sprites.scarecrow) {
@@ -1223,6 +1261,11 @@ function render() {
     });
     drawGlow(19 * TILE + 16, 2 * TILE + 12, 16, 0.45);
     LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.54));
+    Object.entries(state.placedProps || {}).forEach(([k, kind]) => {
+      if (kind !== 'torch') return;
+      const [tx, ty] = k.split(',').map(Number);
+      drawGlow(tx * TILE + 8, ty * TILE + 4, 22, 0.52, 'rgba(255, 200, 96, ');
+    });
     drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');
     drawGlow(state.player.x, state.player.y - 4, 24, 0.28);
     ctx.globalCompositeOperation = 'source-over';
