@@ -1223,7 +1223,7 @@ function handleResize() {
   canvas.width = Math.floor(viewW * dpr);
   canvas.height = Math.floor(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const baseScale = Math.max(2.5, Math.min(4.5, viewW / 148));
-  const zoomMult = appSettings.zoom === 'wide' ? 0.84 : appSettings.zoom === 'close' ? 1.22 : 1.0;
-  scale = Math.max(2.0, Math.min(5.2, baseScale * zoomMult));
+  const baseScale = Math.max(1.75, Math.min(3.6, viewW / 206));
+  const zoomMult = appSettings.zoom === 'wide' ? 0.85 : appSettings.zoom === 'close' ? 1.28 : 1.0;
+  scale = Math.max(1.5, Math.min(4.4, baseScale * zoomMult));
 }
