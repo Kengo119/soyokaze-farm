@@ -3528,6 +3528,43 @@ window.Sprites = (function () {
     return c;
   }
 
+  // カカシ＆星のスプリンクラー（Phase 2）
+  function createScarecrow() {
+    const c = makeCanvas(16 * PIXEL_RATIO, 22 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    r(9, 40, 14, 3, 'rgba(38, 22, 10, 0.28)');
+    r(14, 24, 4, 17, '#6b3e1e');
+    r(15, 24, 2, 17, '#8f5830');
+    r(5, 21, 22, 3, '#6b3e1e');
+    r(9, 20, 14, 11, '#b84232');
+    r(11, 21, 10, 8, '#d95b43');
+    r(14, 21, 4, 8, '#8f3024');
+    r(10, 10, 12, 10, '#e8902c');
+    r(11, 11, 10, 8, '#f5a638');
+    r(12, 14, 2, 2, '#3d1e0c'); r(18, 14, 2, 2, '#3d1e0c');
+    r(13, 17, 6, 1, '#3d1e0c');
+    r(6, 8, 20, 3, '#c48d3b');
+    r(10, 4, 12, 5, '#deb054');
+    r(10, 7, 12, 2, '#9e3329');
+    return c;
+  }
+
+  function createIridiumSprinkler() {
+    const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    r(8, 24, 16, 4, 'rgba(30, 18, 44, 0.30)');
+    r(9, 12, 14, 13, '#4c2a7a');
+    r(10, 13, 12, 10, '#7c4dff');
+    r(12, 9, 8, 5, '#d9a441');
+    r(14, 7, 4, 4, '#fde047');
+    r(6, 16, 4, 3, '#d9a441');
+    r(22, 16, 4, 3, '#d9a441');
+    r(13, 16, 6, 4, '#b388ff');
+    return c;
+  }
+
   // スタバレ風：未開拓オブジェクト（32×32精細ドット・1マス内に余白を残すコンパクトサイズ）
   function createFarmDebris(kind) {
     const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
@@ -3579,6 +3616,8 @@ window.Sprites = (function () {
     palettes: SEASON_PALETTES,
     grassBySeason: [0, 1, 2, 3].map(s => [createGrass(s, 0), createGrass(s, 1), createGrass(s, 0), createGrass(s, 1), createGrass(s, 2)]),
     farmGroundBySeason: [0, 1, 2, 3].map(s => [0, 1, 2].map(v => createFarmGround(s, v))),
+    scarecrow: createScarecrow(),
+    iridiumSprinkler: createIridiumSprinkler(),
     debris: {
       weed: createFarmDebris('weed'),
       twig: createFarmDebris('twig'),
