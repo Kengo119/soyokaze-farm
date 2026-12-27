@@ -340,6 +340,8 @@ function createInitialState() {
     plots,
     herbs: [], // [{ tx, ty, id }]
     debris: null, // null=未初期化、オブジェクトで開拓状況を保存
+    scarecrows: {}, // { 'x,y': true }
+    scarecrowBag: 0,
     animals: [], // [{ uid, type, x, y, hearts, petted, fed, hasProduct }]
     hearts: { goran: 0, chen: 0, mirabelle: 0, lily: 0, lilia: 0, ren: 0 },
     heartEventsSeen: {},
@@ -715,9 +717,19 @@ function applySprinklers() {
   const entries = Object.entries(state.sprinklers || {});
   entries.forEach(([key, kind]) => {
     const [sx, sy] = key.split(',').map(Number);
-    const offsets = kind === 'quality_sprinkler'
-      ? [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]]
-      : [[0,-1],[-1,0],[1,0],[0,1]];
+    let offsets;
+    if (kind === 'iridium_sprinkler') {
+      offsets = [];
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx !== 0 || dy !== 0) offsets.push([dx, dy]);
+        }
+      }
+    } else if (kind === 'quality_sprinkler') {
+      offsets = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+    } else {
+      offsets = [[0,-1],[-1,0],[1,0],[0,1]];
+    }
     offsets.forEach(([dx, dy]) => {
       const pk = `${sx + dx},${sy + dy}`;
       if (state.plots[pk] && state.plots[pk].tilled) {
@@ -726,6 +738,16 @@ function applySprinklers() {
     });
   });
 }
+
+function isProtectedByScarecrow(tx, ty) {
+  return Object.keys(state.scarecrows || {}).some(k => {
+    const [sx, sy] = k.split(',').map(Number);
+    return Math.hypot(tx - sx, ty - sy) <= 6.2;
+  });
+}
+
+// 長押しチャージのランタイム状態（セーブ不要）
+const toolCharge = { active: false, time: 0, level: 0 };
 
 function spawnDailyHerbs() {
   state.herbs = [];
@@ -880,6 +902,9 @@ function sanitizeState(parsed) {
   if (typeof merged.weeklyWantDoneWeek !== 'string') merged.weeklyWantDoneWeek = '';
   if (typeof merged.timeMinutes !== 'number' || Number.isNaN(merged.timeMinutes)) merged.timeMinutes = 360;
   if (!Array.isArray(merged.herbs)) merged.herbs = [];
+  if (!merged.scarecrows || typeof merged.scarecrows !== 'object') merged.scarecrows = {};
+  if (typeof merged.scarecrowBag !== 'number') merged.scarecrowBag = 0;
+  if (merged.sprinklerBag && typeof merged.sprinklerBag.iridium_sprinkler !== 'number') merged.sprinklerBag.iridium_sprinkler = 0;
   if (merged.debris !== null && (typeof merged.debris !== 'object' || Array.isArray(merged.debris))) merged.debris = null;
   if (!Array.isArray(merged.animals)) merged.animals = [];
   if (typeof merged.fullness !== 'number' || Number.isNaN(merged.fullness)) merged.fullness = MAX_FULLNESS;

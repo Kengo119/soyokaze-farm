@@ -32,7 +32,7 @@ window.GameData = (function () {
     potato:     { id: 'potato',     name: 'ジャガイモ',   seedName: 'ジャガイモの種',   seasons: [0],    seedPrice: 40,  sellPrice: 130, days: 4, regrow: 0, eatStamina: 16, eatFull: 20, desc: '4日で育つホクホク芋（春）' },
     strawberry: { id: 'strawberry', name: 'イチゴ',       seedName: 'イチゴの種',       seasons: [0],    seedPrice: 80,  sellPrice: 190, days: 5, regrow: 3, eatStamina: 20, eatFull: 18, desc: '3日ごとに実る人気果物（春）' },
     tomato:     { id: 'tomato',     name: 'トマト',       seedName: 'トマトの種',       seasons: [1],    seedPrice: 70,  sellPrice: 170, days: 4, regrow: 2, eatStamina: 18, eatFull: 16, desc: '2日ごとに実る夏野菜（夏）' },
-    corn:       { id: 'corn',       name: 'トウモロコシ', seedName: 'トウモロコシの種', seasons: [1],    seedPrice: 100, sellPrice: 310, days: 6, regrow: 0, eatStamina: 24, eatFull: 28, desc: '高く売れる黄金の恵み（夏）' },
+    corn:       { id: 'corn',       name: 'トウモロコシ', seedName: 'トウモロコシの種', seasons: [1, 2], seedPrice: 100, sellPrice: 280, days: 6, regrow: 3, eatStamina: 24, eatFull: 28, desc: '夏〜秋にまたがり3日ごとに実る黄金の恵み！' },
     melon:      { id: 'melon',      name: 'メロン',       seedName: 'メロンの種',       seasons: [1],    seedPrice: 180, sellPrice: 520, days: 6, regrow: 0, eatStamina: 35, eatFull: 30, desc: '極上なら1,144Gの高級品！（夏）' },
     pumpkin:    { id: 'pumpkin',    name: 'カボチャ',     seedName: 'カボチャの種',     seasons: [2],    seedPrice: 90,  sellPrice: 290, days: 5, regrow: 0, eatStamina: 25, eatFull: 32, desc: '秋の味覚！ずっしり高値（秋）' },
     yam:        { id: 'yam',        name: 'サツマイモ',   seedName: 'サツマイモの種',   seasons: [2],    seedPrice: 60,  sellPrice: 160, days: 3, regrow: 2, eatStamina: 22, eatFull: 30, desc: '2日ごとに採れる秋の稼ぎ頭（秋）' },
@@ -118,6 +118,24 @@ window.GameData = (function () {
       gold: 200,
       ingredients: [{ id: 'silver_ore', qty: 2 }, { id: 'gold_ore', qty: 1 }],
       desc: '畑に置くと毎朝、周囲8マスを自動水やり！'
+    },
+    iridium_sprinkler: {
+      id: 'iridium_sprinkler',
+      name: '星のスプリンクラー',
+      kind: 'sprinkler',
+      emoji: '🌌',
+      gold: 350,
+      ingredients: [{ id: 'gold_ore', qty: 2 }, { id: 'stone', qty: 6 }],
+      desc: '畑に置くと毎朝、周囲24マス（5×5）を自動水やり！'
+    },
+    scarecrow: {
+      id: 'scarecrow',
+      name: 'カカシ',
+      kind: 'scarecrow',
+      emoji: '🎃',
+      gold: 0,
+      ingredients: [{ id: 'wood', qty: 6 }, { id: 'fiber', qty: 4 }],
+      desc: '半径6マスの作物を夜中のカラスから守る！（設置型）'
     },
     tapper: {
       id: 'tapper',

@@ -881,6 +881,38 @@ function placeSprinklerInFront(kind) {
   saveState();
 }
 
+function placeScarecrowInFront() {
+  if ((state.scarecrowBag || 0) <= 0) return;
+  const f = getFacingTile();
+  const p = getPlayerTile();
+  const target = isFarmable(f.tx, f.ty) ? f : isFarmable(p.tx, p.ty) ? p : null;
+  if (!target) {
+    SoundFX.error();
+    showToast('空いている畑エリアに立って設置しよう！');
+    return;
+  }
+  const key = `${target.tx},${target.ty}`;
+  if ((state.scarecrows && state.scarecrows[key]) || (state.sprinklers && state.sprinklers[key])) {
+    SoundFX.error();
+    showToast('ここにはすでに設置物があるよ');
+    return;
+  }
+  if (state.plots[key] && state.plots[key].crop) {
+    SoundFX.error();
+    showToast('作物が植わっていないマスに置こう！');
+    return;
+  }
+  state.scarecrowBag--;
+  if (!state.scarecrows) state.scarecrows = {};
+  state.scarecrows[key] = true;
+  SoundFX.fanfare();
+  spawnParticles(target.tx * TILE + 8, target.ty * TILE + 8, '#fde047', 14);
+  showToast('🎃 カカシを設置！半径6マスの作物をカラスから守るよ！');
+  closeAllModals();
+  updateHUD();
+  saveState();
+}
+
 function renderCraftContent() {
   const sub = document.getElementById('craftSubbar');
   const list = document.getElementById('craftList');
@@ -888,11 +920,20 @@ function renderCraftContent() {
 
   if (currentCraftTab === 'craft') {
     sub.innerHTML = `
-      <span>銅:${countItemInBag('copper_ore')} / 銀:${countItemInBag('silver_ore')} / 金:${countItemInBag('gold_ore')}</span>
+      <span>木:${countItemInBag('wood')} 石:${countItemInBag('stone')} 繊維:${countItemInBag('fiber')} / 銅:${countItemInBag('copper_ore')} 銀:${countItemInBag('silver_ore')} 金:${countItemInBag('gold_ore')}</span>
       <span>所持金: <strong>${state.gold.toLocaleString()} G</strong></span>
     `;
     // Placed / bagged sprinklers quick-place section
-    ['sprinkler', 'quality_sprinkler'].forEach(spId => {
+    if ((state.scarecrowBag || 0) > 0) {
+      const scRow = document.createElement('div');
+      scRow.className = 'item-row';
+      scRow.style.background = '#fef3c7';
+      scRow.style.borderColor = '#d97706';
+      scRow.innerHTML = `<div class="item-info"><div style="font-size:26px;width:34px;text-align:center;">🎃</div><div><div class="item-title">カカシ（所持 ${state.scarecrowBag}体）</div><div class="item-meta">畑に設置すると半径6マスの作物をカラスから守る！</div></div></div><button class="mini-btn eat-btn placeScBtn" type="button">📍 設置</button>`;
+      scRow.querySelector('.placeScBtn').addEventListener('click', () => placeScarecrowInFront());
+      list.appendChild(scRow);
+    }
+    ['sprinkler', 'quality_sprinkler', 'iridium_sprinkler'].forEach(spId => {
       const held = (state.sprinklerBag && state.sprinklerBag[spId]) || 0;
       if (held > 0) {
         const cDef = D.CRAFTS[spId];
@@ -936,6 +977,8 @@ function renderCraftContent() {
               ? (state.casks || 0)
               : c.kind === 'tapper'
                 ? ((state.tapperBag || 0) + Object.keys(state.tappers || {}).length)
+                : c.kind === 'scarecrow'
+                  ? ((state.scarecrowBag || 0) + Object.keys(state.scarecrows || {}).length)
                 : c.kind === 'machine'
                   ? (state.machines[c.id] || 0)
                   : ((state.sprinklerBag[c.id] || 0) + Object.values(state.sprinklers || {}).filter(x => x === c.id).length);
@@ -983,6 +1026,8 @@ function renderCraftContent() {
             state.autoGrabberUnlocked = true;
           } else if (c.kind === 'tapper') {
             state.tapperBag = (state.tapperBag || 0) + 1;
+          } else if (c.kind === 'scarecrow') {
+            state.scarecrowBag = (state.scarecrowBag || 0) + 1;
           } else if (c.kind === 'machine') {
             state.machines[c.id] = (state.machines[c.id] || 0) + 1;
           } else {

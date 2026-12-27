@@ -613,9 +613,17 @@ function render() {
   });
   Object.entries(state.sprinklers || {}).forEach(([k, kind]) => {
     const [sx, sy] = k.split(',').map(Number);
-    const spr = kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
+    const spr = kind === 'iridium_sprinkler' ? Sprites.iridiumSprinkler : kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
     if (spr) drawSpr(spr, sx * TILE, sy * TILE);
   });
+
+  // 2b. Placed Scarecrows
+  if (state.scarecrows && Sprites.scarecrow) {
+    Object.keys(state.scarecrows).forEach(k => {
+      const [sx, sy] = k.split(',').map(Number);
+      drawSpr(Sprites.scarecrow, sx * TILE, sy * TILE - 6);
+    });
+  }
 
   // 3. Stardew-style Tile Target Highlight (high-contrast corner brackets)
   const hlTiles = getToolTargetTiles();
@@ -623,7 +631,8 @@ function render() {
   hlTiles.forEach(t => {
     const bx = t.tx * TILE;
     const by = t.ty * TILE;
-    ctx.fillStyle = `rgba(255, 245, 180, ${0.15 * pulse})`;
+    const chg = toolCharge && toolCharge.active && toolCharge.level > 0;
+    ctx.fillStyle = chg ? `rgba(253, 224, 71, ${0.30 * pulse})` : `rgba(255, 245, 180, ${0.15 * pulse})`;
     ctx.fillRect(bx + 1, by + 1, TILE - 2, TILE - 2);
     ctx.fillStyle = `rgba(58, 22, 10, ${0.85 * pulse})`;
     ctx.fillRect(bx, by, 4.5, 1.5); ctx.fillRect(bx, by, 1.5, 4.5);
@@ -924,6 +933,15 @@ function render() {
         ctx.restore();
       }
       drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6) + swingOffset));
+      if (toolCharge && toolCharge.active && toolCharge.time > 0.12) {
+        const pct = Math.min(1, toolCharge.time / 0.85);
+        const bx = Math.round(state.player.x - 9);
+        const by = Math.round(state.player.y - lh + 1);
+        ctx.fillStyle = '#3b1e0a';
+        ctx.fillRect(bx, by, 18, 3.5);
+        ctx.fillStyle = toolCharge.level >= 2 ? '#fb923c' : toolCharge.level >= 1 ? '#fde047' : '#a3e635';
+        ctx.fillRect(bx + 1, by + 0.8, Math.round(16 * pct), 1.9);
+      }
       if (actionSwing > 0 && (actionSwingTool === 'hoe' || actionSwingTool === 'water')) {
         const tSpr = Sprites.toolSwing[actionSwingTool];
         if (tSpr) {

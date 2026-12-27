@@ -17,6 +17,24 @@ function getFacingTile() {
 function getToolTargetTiles(centerTile) {
   const c = centerTile || getFacingTile();
   if (state.tool !== 'hoe' && state.tool !== 'water') return [c];
+  // 長押しチャージ：Lv2(0.85s)=3×3一括、Lv1(0.35s)=正面1×3直線
+  if (toolCharge.active && toolCharge.level >= 2) {
+    const tiles = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = c.tx + dx, ny = c.ty + dy;
+        if (nx >= 0 && ny >= 0 && nx < MAP_W && ny < MAP_H) tiles.push({ tx: nx, ty: ny });
+      }
+    }
+    return tiles;
+  }
+  if (toolCharge.active && toolCharge.level === 1) {
+    const d = state.player.dir;
+    const dx = d === 'right' ? 1 : d === 'left' ? -1 : 0;
+    const dy = d === 'down' ? 1 : d === 'up' ? -1 : 0;
+    return [0, 1, 2].map(i => ({ tx: c.tx + dx * i, ty: c.ty + dy * i }))
+      .filter(t => t.tx >= 0 && t.ty >= 0 && t.tx < MAP_W && t.ty < MAP_H);
+  }
   if (state.wonderfuls.blue) {
     const tiles = [];
     for (let dy = -1; dy <= 1; dy++) {
@@ -311,6 +329,11 @@ function getTargetContext(tx, ty) {
       stump: { icon: '🪓', label: '伐る', hint: '切り株：オノで伐って「木材×3」を手に入れよう（体力-2）' }
     }[debKind];
     if (info) return { type: 'debris', kind: debKind, icon: info.icon, label: info.label, hint: info.hint };
+  }
+
+  // 4b-0. Placed Scarecrow (tap to pick up back to bag)
+  if (state.scarecrows && state.scarecrows[`${tx},${ty}`]) {
+    return { type: 'pickup_scarecrow', icon: '🎃', label: '回収', hint: 'カカシ：半径6マスの作物をカラスから守る（タップで回収）' };
   }
 
   // 4b. Placed Sprinkler (tap to pick up back to bag)
@@ -661,6 +684,16 @@ function performAction(overrideTile = null) {
       saveState();
       return;
     }
+    if (ctxInfo.type === 'pickup_scarecrow') {
+      delete state.scarecrows[`${tx},${ty}`];
+      state.scarecrowBag = (state.scarecrowBag || 0) + 1;
+      SoundFX.click();
+      spawnParticles(wx, wy, '#fde047', 8);
+      showToast('🎃 カカシを回収したよ！（🛠️クラフトから再設置できます）');
+      updateHUD();
+      saveState();
+      return;
+    }
     if (ctxInfo.type === 'pickup_sprinkler') {
       delete state.sprinklers[`${tx},${ty}`];
       state.sprinklerBag[ctxInfo.spKind] = (state.sprinklerBag[ctxInfo.spKind] || 0) + 1;
@@ -993,6 +1026,19 @@ function startSleepSequence() {
 
       // Automatic Morning Sprinklers & Tree Tappers!
       applySprinklers();
+      // スタバレ風：カラス襲来チェック（植わっている作物が6株以上で、カカシ範囲外の作物を1株狙う）
+      const plantedKeys = Object.keys(state.plots).filter(k => state.plots[k] && state.plots[k].crop);
+      if (plantedKeys.length >= 6 && Math.random() < 0.35) {
+        const vulnerable = plantedKeys.filter(k => {
+          const [cx, cy] = k.split(',').map(Number);
+          return !isProtectedByScarecrow(cx, cy);
+        });
+        if (vulnerable.length > 0) {
+          const pick = vulnerable[Math.floor(Math.random() * vulnerable.length)];
+          state.plots[pick].crop = null;
+          setTimeout(() => showToast('🐦 夜中にカラスが作物を1つ食べてしまった！カカシを置いて守ろう'), 900);
+        }
+      }
       Object.values(state.tappers || {}).forEach(tap => {
         if (!tap.ready) {
           tap.daysLeft = Math.max(0, (tap.daysLeft || 1) - 1);
@@ -1446,12 +1492,33 @@ function setupControls() {
   elActionBtn.addEventListener('pointerdown', e => {
     e.preventDefault();
     elActionBtn.classList.add('pressed');
-    performAction();
+    const f = getFacingTile();
+    const canCharge = !isIndoors() && !modalOpen && !isSleeping && !fishing && (state.tool === 'hoe' || state.tool === 'water') && !getTargetContext(f.tx, f.ty);
+    if (canCharge) {
+      toolCharge.active = true;
+      toolCharge.time = 0;
+      toolCharge.level = 0;
+    } else {
+      performAction();
+    }
   });
-  const rel = () => elActionBtn.classList.remove('pressed');
-  elActionBtn.addEventListener('pointerup', rel);
-  elActionBtn.addEventListener('pointercancel', rel);
-  elActionBtn.addEventListener('pointerleave', rel);
+  const rel = (fire) => {
+    elActionBtn.classList.remove('pressed');
+    if (toolCharge.active) {
+      const lv = toolCharge.level;
+      if (fire) {
+        performAction();
+        if (lv === 1) spawnFloatText(state.player.x, state.player.y - 16, '⚡ チャージ3マス！', '#fde047');
+        else if (lv >= 2) spawnFloatText(state.player.x, state.player.y - 16, '⚡ チャージ3×3！', '#fb923c');
+      }
+      toolCharge.active = false;
+      toolCharge.time = 0;
+      toolCharge.level = 0;
+    }
+  };
+  elActionBtn.addEventListener('pointerup', () => rel(true));
+  elActionBtn.addEventListener('pointercancel', () => rel(false));
+  elActionBtn.addEventListener('pointerleave', () => rel(false));
 
   // Virtual Joystick
   const joyZone = document.getElementById('joystickZone');
@@ -1610,6 +1677,15 @@ function tryMove(dx, dy) {
 function update(dt) {
   animTime += dt;
   if (actionSwing > 0) actionSwing = Math.max(0, actionSwing - dt);
+  if (toolCharge.active) {
+    toolCharge.time += dt;
+    const prevLv = toolCharge.level;
+    toolCharge.level = toolCharge.time >= 0.85 ? 2 : toolCharge.time >= 0.35 ? 1 : 0;
+    if (toolCharge.level > prevLv) {
+      SoundFX.click();
+      spawnParticles(state.player.x, state.player.y - 6, toolCharge.level >= 2 ? '#fb923c' : '#fde047', 6);
+    }
+  }
   if (binOpenTimer > 0) binOpenTimer = Math.max(0, binOpenTimer - dt);
 
   // Gentle animal & pet dog roaming (track horizontal facing for sprite flip)
