@@ -3528,6 +3528,86 @@ window.Sprites = (function () {
     return c;
   }
 
+  // キミと育つ島風：南の砂浜タイル・岩山タイル・ヤシの木
+  function createSandTile(variant) {
+    const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    r(0, 0, 32, 32, '#f2d99b');
+    // やわらかな砂紋と小粒
+    [[4,6],[14,4],[24,8],[8,16],[20,18],[6,26],[18,28],[28,24]].forEach(([x, y], i) => {
+      const ox = (x + variant * 7) % 30;
+      const oy = (y + variant * 5) % 30;
+      r(ox, oy, 2, 1, (i + variant) % 2 === 0 ? '#fae8b8' : '#dfc07c');
+    });
+    if (variant === 0) {
+      // 小さなピンクの貝殻
+      r(10, 12, 3, 2, '#f4a4b4'); r(11, 11, 2, 1, '#ffd6df');
+    } else if (variant === 2) {
+      // 小さなヒトデ風アクセント
+      r(20, 20, 3, 1, '#e8956b'); r(21, 19, 1, 3, '#e8956b');
+    }
+    return c;
+  }
+
+  function createMountainTile(variant) {
+    const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    r(0, 0, 32, 32, '#9a8f7e');
+    [[3,5],[13,3],[23,7],[7,15],[19,17],[11,25],[25,23]].forEach(([x, y], i) => {
+      const ox = (x + variant * 6) % 29;
+      const oy = (y + variant * 4) % 29;
+      r(ox, oy, 3, 2, (i + variant) % 2 === 0 ? '#b2a794' : '#7f7566');
+    });
+    return c;
+  }
+
+  function createPalmTree() {
+    const c = makeCanvas(28 * PIXEL_RATIO, 32 * PIXEL_RATIO);
+    const ctx = c.getContext('2d');
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    // 砂上のやわらかな影
+    r(18, 56, 22, 5, 'rgba(54, 38, 18, 0.22)');
+    r(21, 55, 16, 7, 'rgba(54, 38, 18, 0.14)');
+    // しなる幹（緩やかにカーブ＋年輪節）
+    for (let i = 0; i < 30; i++) {
+      const yy = 28 + i;
+      const curve = Math.round(Math.sin(i / 28 * Math.PI) * 2.2);
+      const w = i > 22 ? 8 : i > 12 ? 7 : 6;
+      const tx = 25 + curve;
+      r(tx, yy, w, 1, '#6e3f1f');
+      r(tx + 1, yy, w - 2, 1, '#9c6236');
+      r(tx + 2, yy, Math.max(1, w - 4), 1, '#be814c');
+      if (i % 5 === 3) r(tx, yy, w, 1, '#522c14');
+    }
+    // 弧を描くヤシの葉（6方向へ放射＋垂れ下がる先端）
+    const drawFrond = (pts, dark, mid, hi) => {
+      pts.forEach(([x, y, w, h], idx) => {
+        r(x, y + 1, w, h, dark);
+        r(x, y, w, Math.max(1, h - 1), mid);
+        if (idx < pts.length - 1) r(x + 1, y, Math.max(1, w - 2), 1, hi);
+      });
+    };
+    // 左下へ垂れる葉
+    drawFrond([[22,19,8,4],[14,20,9,4],[7,22,8,4],[3,25,6,4],[1,29,4,3]], '#2e6622', '#4c9434', '#7ac74e');
+    // 右下へ垂れる葉
+    drawFrond([[27,19,8,4],[34,20,9,4],[42,22,8,4],[48,25,6,4],[51,29,4,3]], '#2e6622', '#4c9434', '#7ac74e');
+    // 左上へ広がる葉
+    drawFrond([[22,16,7,4],[15,13,8,4],[9,12,7,4],[5,14,5,3]], '#387828', '#5ca83d', '#8ed95b');
+    // 右上へ広がる葉
+    drawFrond([[28,16,7,4],[34,13,8,4],[41,12,7,4],[47,14,5,3]], '#387828', '#5ca83d', '#8ed95b');
+    // 中央上に伸びる葉
+    drawFrond([[24,13,8,4],[21,8,7,5],[29,8,7,5],[19,5,5,3],[33,5,5,3]], '#387828', '#68b846', '#9de368');
+    // 中心クラウン
+    r(24, 16, 8, 5, '#4c9434'); r(25, 17, 6, 3, '#7ac74e');
+    // ココナッツ3粒
+    r(22, 22, 5, 5, '#593017'); r(23, 22, 2, 2, '#8c532c');
+    r(28, 23, 5, 5, '#66381c'); r(29, 23, 2, 2, '#9c6036');
+    r(25, 25, 4, 4, '#4d2812');
+    return c;
+  }
+
   // 箱庭クラフト小物（Phase 3: 木の柵・石の柵・木の道・石畳・たいまつ）
   function createPlacedProp(kind, frame = 0) {
     const c = makeCanvas(16 * PIXEL_RATIO, 16 * PIXEL_RATIO);
@@ -3659,6 +3739,9 @@ window.Sprites = (function () {
     APPEARANCE_PRESETS,
     palettes: SEASON_PALETTES,
     grassBySeason: [0, 1, 2, 3].map(s => [createGrass(s, 0), createGrass(s, 1), createGrass(s, 0), createGrass(s, 1), createGrass(s, 2)]),
+    sandTiles: [0, 1, 2].map(v => createSandTile(v)),
+    mountainTiles: [0, 1, 2].map(v => createMountainTile(v)),
+    palmTree: createPalmTree(),
     farmGroundBySeason: [0, 1, 2, 3].map(s => [0, 1, 2].map(v => createFarmGround(s, v))),
     scarecrow: createScarecrow(),
     placedProps: {

@@ -50,19 +50,33 @@ function parseItemKey(key) {
 const staticMap = [];
 const grassVariants = [];
 
-function rebuildMap(projects, autoChestUnlocked = false) {
+function rebuildMap(projects = (typeof state !== 'undefined' && state && state.projects) || {}, autoChestUnlocked = false) {
   for (let y = 0; y < MAP_H; y++) {
     staticMap[y] = [];
     grassVariants[y] = [];
     for (let x = 0; x < MAP_W; x++) {
       grassVariants[y][x] = (x * 7 + y * 13) % 5;
-      if (y === 0 || y === MAP_H - 1 || x === 0 || x === MAP_W - 1) {
+      if (y >= MAP_H - 3) {
+        // 南の海（はじまりの浜辺の沖合）
+        staticMap[y][x] = 'water';
+      } else if (y >= MAP_H - 5 && x > 0 && x < MAP_W - 1) {
+        // 南の砂浜（キミと育つ島風・はじまりのビーチ）
+        staticMap[y][x] = 'sand';
+      } else if (y === 0 || x === 0 || x === MAP_W - 1) {
         staticMap[y][x] = x === MAP_W - 1 ? 'water' : ((x + y) % 2 === 0 ? 'tree' : 'fence');
       } else {
         staticMap[y][x] = 'grass';
       }
     }
   }
+  // 南の砂浜から伸びる釣り桟橋＆南国のヤシの木
+  staticMap[MAP_H - 3][7] = 'pier';
+  staticMap[MAP_H - 3][8] = 'pier';
+  staticMap[MAP_H - 2][7] = 'pier';
+  staticMap[MAP_H - 2][8] = 'pier';
+  [[2, MAP_H - 5], [13, MAP_H - 5], [19, MAP_H - 5]].forEach(([px, py]) => {
+    staticMap[py][px] = 'tree';
+  });
 
   // River dividing West & East Island (x = 16)
   for (let y = 1; y < MAP_H - 1; y++) {
@@ -174,25 +188,38 @@ function rebuildMap(projects, autoChestUnlocked = false) {
     });
   }
 
-  // Festival Plaza (x = 6..8, y = 4)
-  if (projects.plaza) {
-    staticMap[4][6] = 'plaza';
-    staticMap[4][7] = 'plaza';
-    staticMap[4][8] = 'plaza';
+  // 西の「精霊（女神）の泉」：祠の足元に神秘的な泉を配置
+  staticMap[9][1] = 'water';
+
+  // 北東の岩山・鉱山＆温泉エリアの地面（山岳ゾーン）
+  for (let y = 1; y <= 4; y++) {
+    for (let x = 17; x <= 21; x++) {
+      if (staticMap[y][x] === 'grass') staticMap[y][x] = 'mountain';
+    }
   }
 
-  // Dirt Paths
+  // キミと育つ島風：自宅前から東へ伸びる「石畳の町通り」＆牧場入口ゲート
+  for (let x = 3; x <= 14; x++) {
+    if (staticMap[4][x] === 'grass') staticMap[4][x] = 'plaza';
+  }
+  // 牧場エリアと町通りの境界に木の柵（x=5..8 は広い入口ゲートとして開放）
+  [2, 3, 4, 9, 10, 11, 12].forEach(fx => {
+    if (staticMap[5][fx] === 'grass') staticMap[5][fx] = 'fence';
+  });
+
+  // 島をつなぐ小道（牧場→南の浜辺、町通り→東の橋→鉱山・森）
   const paths = [
-    [3, 4], [4, 4], [5, 4], [9, 4], [10, 4], [11, 4],
-    [12, 6], [13, 6], [14, 6], [15, 8], [15, 9],
+    [5, 5], [6, 5], [7, 5], [8, 5],
+    [7, 16], [8, 16], [7, 20], [8, 20], [7, 21], [8, 21],
+    [15, 4], [15, 5], [15, 6], [15, 7], [15, 8], [15, 9],
     [17, 8], [17, 9], [18, 8], [19, 8], [20, 8], [20, 9],
-    [19, 4], [19, 5], [19, 7], [19, 10], [19, 11]
+    [19, 5], [19, 6], [19, 7], [19, 10], [19, 11]
   ];
   if (projects.secret_woods) {
     paths.push([19, 12], [19, 13], [19, 14]);
   }
   paths.forEach(([x, y]) => {
-    if (staticMap[y][x] === 'grass') staticMap[y][x] = 'path';
+    if (staticMap[y] && staticMap[y][x] === 'grass') staticMap[y][x] = 'path';
   });
 }
 
@@ -244,7 +271,7 @@ function isSolid(x, y) {
   }
   if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
   const t = staticMap[y][x];
-  if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza') return true;
+  if (t !== 'grass' && t !== 'path' && t !== 'bridge' && t !== 'pier' && t !== 'plaza' && t !== 'sand' && t !== 'mountain') return true;
   const deb = state.debris && state.debris[`${x},${y}`];
   if (deb && deb !== 'weed') return true;
   const pp = state.placedProps && state.placedProps[`${x},${y}`];

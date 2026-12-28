@@ -430,6 +430,24 @@ function render() {
         }
       } else if (t === 'plaza') {
         drawSpr(Sprites.plaza, px, py);
+      } else if ((t === 'sand' || (t === 'tree' && y >= MAP_H - 5 && y < MAP_H - 3)) && Sprites.sandTiles) {
+        drawSpr(Sprites.sandTiles[grassVariants[y][x] % Sprites.sandTiles.length], px, py);
+        // 北側の草地から砂浜へなだらかにつながる縁
+        if (y > 0 && staticMap[y - 1][x] === 'grass') {
+          ctx.fillStyle = pal.dark || '#4f822b'; ctx.fillRect(px, py + 1.5, TILE, 1);
+          ctx.fillStyle = pal.base || '#7bb544'; ctx.fillRect(px, py, TILE, 1.5);
+          ctx.fillRect(px + 2, py + 1.5, 4, 1); ctx.fillRect(px + 10, py + 1.5, 4, 1);
+        }
+        // 南の波打ち際（ゆらぐ白い波ライン）
+        if (y < MAP_H - 1 && staticMap[y + 1][x] === 'water') {
+          const wave = Math.sin(animTime * 2.4 + x * 0.8) * 1.1;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.fillRect(px, py + TILE - 2 + wave, TILE, 1.4);
+          ctx.fillStyle = 'rgba(186, 234, 255, 0.45)';
+          ctx.fillRect(px, py + TILE - 3.2 + wave, TILE, 1.2);
+        }
+      } else if (t === 'mountain' && Sprites.mountainTiles) {
+        drawSpr(Sprites.mountainTiles[grassVariants[y][x] % Sprites.mountainTiles.length], px, py);
       } else if (t === 'water') {
         drawSpr(waterFrames[waterFrame], px, py);
         const nLand = y > 0 && !isWaterLike(staticMap[y - 1][x]);
@@ -862,10 +880,15 @@ function render() {
     for (let x = 0; x < MAP_W; x++) {
       if (staticMap[y][x] === 'tree') {
         const tap = state.tappers && state.tappers[`${x},${y}`];
+        const isBeachTree = y >= MAP_H - 5 && Sprites.palmTree;
+        const tSpr = isBeachTree ? Sprites.palmTree : treeSpr;
+        const tW = isBeachTree ? 28 : treeLogW;
+        const tH = isBeachTree ? 32 : treeLogH;
         drawables.push({
           sortY: (y + 1) * TILE,
           draw: () => {
-            drawSpr(treeSpr, x * TILE - Math.floor((treeLogW - TILE) / 2), y * TILE - (treeLogH - TILE));
+            if (isBeachTree) ctx.drawImage(tSpr, x * TILE - Math.floor((tW - TILE) / 2), y * TILE - (tH - TILE), tW, tH);
+            else drawSpr(tSpr, x * TILE - Math.floor((tW - TILE) / 2), y * TILE - (tH - TILE));
             if (tap) {
               ctx.fillStyle = '#3b2110'; ctx.fillRect(x * TILE + 6, y * TILE + 7, 5, 5);
               ctx.fillStyle = '#d9a438'; ctx.fillRect(x * TILE + 7, y * TILE + 8, 3, 3);

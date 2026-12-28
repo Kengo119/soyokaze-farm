@@ -316,7 +316,8 @@ function getTargetContext(tx, ty) {
       };
     }
     if (state.tool === 'water') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
-    return { type: 'fish', isOcean: tx >= 20, icon: '🎣', label: 'つり', hint: tx >= 20 ? '東の海桟橋：大物を狙って釣りをする！' : '池：タイミングよく魚を釣る！' };
+    const oceanSpot = tx >= 20 || ty >= MAP_H - 3;
+    return { type: 'fish', isOcean: oceanSpot, icon: '🎣', label: 'つり', hint: oceanSpot ? '海辺の桟橋：大物を狙って釣りをする！' : '池・泉：タイミングよく魚を釣る！' };
   }
 
   // 4a. Farm Debris (weed, twig, stone, stump — Stardew clearing!)
@@ -1767,7 +1768,7 @@ function update(dt) {
       const nx = vs.x + mx, ny = vs.y + my;
       const ntx = Math.floor(nx / TILE), nty = Math.floor(ny / TILE);
       const tileType = staticMap[nty] && staticMap[nty][ntx];
-      const walkable = tileType === 'grass' || tileType === 'path' || tileType === 'bridge' || tileType === 'pier' || tileType === 'plaza';
+      const walkable = tileType === 'grass' || tileType === 'path' || tileType === 'bridge' || tileType === 'pier' || tileType === 'plaza' || tileType === 'sand' || tileType === 'mountain';
       if (walkable) {
         vs.x = nx;
         vs.y = ny;
