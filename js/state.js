@@ -312,10 +312,10 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
     staticMap[4][7] = 'shop';
     staticMap[4][8] = 'shop';
 
-    // 街1沿いの工房・家（ゴラン工房・リリーの家）
+    // 街1沿いの工房・家（ゴラン工房・リリーの家：自宅と釣り合う3x2敷地）
     VILLAGER_COTTAGES = [
-      { id: 'goran', spriteKey: 'goran', tx: 3,  ty: 3,  w: 2, h: 2, lightX: 4.0 * TILE,  lightY: 4.3 * TILE },
-      { id: 'lily',  spriteKey: 'lily',  tx: 13, ty: 3,  w: 2, h: 2, lightX: 14.0 * TILE, lightY: 4.3 * TILE }
+      { id: 'goran', spriteKey: 'goran', tx: 2,  ty: 3,  w: 3, h: 2, lightX: 3.5 * TILE,  lightY: 4.3 * TILE },
+      { id: 'lily',  spriteKey: 'lily',  tx: 13, ty: 3,  w: 3, h: 2, lightX: 14.5 * TILE, lightY: 4.3 * TILE }
     ];
     VILLAGER_COTTAGES.forEach(c => {
       for (let dy = 0; dy < c.h; dy++) {
@@ -330,7 +330,7 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
       staticMap[ty][tx] = 'tree';
     });
 
-    LAMP_SPOTS = [[2, 5], [12, 5], [8, 12], [15, 5]];
+    LAMP_SPOTS = [[1, 5], [12, 5], [8, 12], [15, 5]];
     LAMP_SPOTS.forEach(([lx, ly]) => {
       if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
     });
@@ -360,10 +360,10 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
       staticMap[y][1] = 'path';
     }
 
-    // 街2の住人コテージ（リリアの家・レンの鍛冶工房）
+    // 街2の住人コテージ（リリアの家・レンの鍛冶工房：3x2敷地）
     VILLAGER_COTTAGES = [
-      { id: 'lilia', spriteKey: 'lilia', tx: 5,  ty: 3, w: 2, h: 2, lightX: 6.0 * TILE,  lightY: 4.3 * TILE },
-      { id: 'ren',   spriteKey: 'ren',   tx: 13, ty: 3, w: 2, h: 2, lightX: 14.0 * TILE, lightY: 4.3 * TILE, forge: true }
+      { id: 'lilia', spriteKey: 'lilia', tx: 4,  ty: 3, w: 3, h: 2, lightX: 5.5 * TILE,  lightY: 4.3 * TILE },
+      { id: 'ren',   spriteKey: 'ren',   tx: 13, ty: 3, w: 3, h: 2, lightX: 14.5 * TILE, lightY: 4.3 * TILE, forge: true }
     ];
     VILLAGER_COTTAGES.forEach(c => {
       for (let dy = 0; dy < c.h; dy++) {
@@ -377,7 +377,7 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
     [[4, 11], [6, 12], [13, 11], [15, 12], [16, 3]].forEach(([tx, ty]) => {
       staticMap[ty][tx] = 'tree';
     });
-    LAMP_SPOTS = [[4, 5], [12, 5], [8, 10], [12, 10]];
+    LAMP_SPOTS = [[3, 5], [12, 5], [8, 10], [12, 10]];
     LAMP_SPOTS.forEach(([lx, ly]) => {
       if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
     });

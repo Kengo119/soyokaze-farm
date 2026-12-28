@@ -780,6 +780,7 @@ function render() {
     } else if (curArea === 'mountain') {
       drawGroundCastShadow(11.9 * TILE, 4.8 * TILE, 15, 24, sh);
     }
+    VILLAGER_COTTAGES.forEach(c => drawGroundCastShadow((c.tx + c.w / 2) * TILE, (c.ty + c.h - 0.15) * TILE, 19, 30, sh));
     LAMP_SPOTS.forEach(([lx, ly]) => drawGroundCastShadow(lx * TILE + 8, (ly + 0.85) * TILE, 4.5, 18, sh));
     // 可視範囲の木の落ち影
     for (let y = Math.max(0, startY - 1); y <= Math.min(MAP_H - 1, endY + 1); y++) {
