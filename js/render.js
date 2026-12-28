@@ -446,7 +446,7 @@ function render() {
           ctx.fillStyle = 'rgba(186, 234, 255, 0.45)';
           ctx.fillRect(px, py + TILE - 3.2 + wave, TILE, 1.2);
         }
-      } else if (t === 'mountain' && Sprites.mountainTiles) {
+      } else if ((t === 'mountain' || (getCurrentArea() === 'mountain' && t !== 'path' && t !== 'water' && t !== 'plaza')) && Sprites.mountainTiles) {
         drawSpr(Sprites.mountainTiles[grassVariants[y][x] % Sprites.mountainTiles.length], px, py);
       } else if (t === 'water') {
         drawSpr(waterFrames[waterFrame], px, py);
@@ -775,7 +775,10 @@ function render() {
     } else if (curArea === 'town1') {
       drawGroundCastShadow(8 * TILE, 4.85 * TILE, 14, 22, sh);
       drawGroundCastShadow(6.5 * TILE, 4.75 * TILE, 7, 15, sh);
-      drawGroundCastShadow(19.9 * TILE, 4.8 * TILE, 15, 24, sh);
+    } else if (curArea === 'forest') {
+      drawGroundCastShadow(5.5 * TILE, 4.85 * TILE, 11, 22, sh);
+    } else if (curArea === 'mountain') {
+      drawGroundCastShadow(11.9 * TILE, 4.8 * TILE, 15, 24, sh);
     }
     LAMP_SPOTS.forEach(([lx, ly]) => drawGroundCastShadow(lx * TILE + 8, (ly + 0.85) * TILE, 4.5, 18, sh));
     // 可視範囲の木の落ち影
@@ -864,7 +867,7 @@ function render() {
       });
     }
   } else if (curArea === 'town1') {
-    // 街1のショップ・掲示板・東の鉱山＆温泉
+    // 街1のショップ・掲示板
     drawables.push({
       sortY: 5 * TILE,
       draw: () => {
@@ -885,11 +888,23 @@ function render() {
         }
       }
     });
-    drawables.push({ sortY: 5 * TILE, draw: () => drawSpr(Sprites.mine, 19 * TILE - 2, 3 * TILE - 4) });
+  } else if (curArea === 'forest') {
+    // 森林の精霊（女神）の祠（x=5, y=3..4）
+    drawables.push({
+      sortY: 5 * TILE,
+      draw: () => {
+        const spr = Sprites.shrine[shrineFrame];
+        if (spr && spr._ext) drawSpr(spr, 5.5 * TILE - spr._lw / 2, 5 * TILE - spr._lh);
+        else drawSpr(spr, 4.5 * TILE, 3 * TILE);
+      }
+    });
+  } else if (curArea === 'mountain') {
+    // 山の鉱山洞窟（x=11..12, y=3..4）＆ そよかぜ温泉（x=6..7, y=3..4）
+    drawables.push({ sortY: 5 * TILE, draw: () => drawSpr(Sprites.mine, 11 * TILE - 2, 3 * TILE - 4) });
     if (state.projects.hotspring && Sprites.hotSpring) {
       drawables.push({
         sortY: 5 * TILE,
-        draw: () => drawSpr(Sprites.hotSpring[shrineFrame], 17 * TILE, 3 * TILE - 2)
+        draw: () => drawSpr(Sprites.hotSpring[shrineFrame], 6 * TILE, 3 * TILE - 2)
       });
     }
   }
@@ -1327,8 +1342,10 @@ function render() {
         drawGlow(tx * TILE + 8, ty * TILE + 4, 22, 0.52, 'rgba(255, 200, 96, ');
       });
       drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');
-    } else if (curArea === 'town1') {
-      drawGlow(19 * TILE + 16, 3 * TILE + 12, 16, 0.45);
+    } else if (curArea === 'forest') {
+      drawGlow(5.5 * TILE, 4.5 * TILE, 26, 0.50, 'rgba(155, 255, 175, ');
+    } else if (curArea === 'mountain') {
+      drawGlow(11 * TILE + 16, 3 * TILE + 12, 18, 0.48);
     }
     VILLAGER_COTTAGES.forEach(c => {
       drawGlow(c.lightX, c.lightY, c.forge ? 24 : 20, c.forge ? 0.54 : 0.46, c.forge ? 'rgba(255, 168, 86, ' : 'rgba(255, 226, 128, ');

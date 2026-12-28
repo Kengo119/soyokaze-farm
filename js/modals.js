@@ -2834,10 +2834,68 @@ function runTractorSweep() {
 // --- Minimap Modal ---
 function openMapModal() {
   modalOpen = true;
+  const curArea = getCurrentArea();
+  const displayArea = curArea === 'house' ? 'farm' : curArea;
+
+  // 1. 島全体エリア接続マップ（キミと育つ島準拠・9エリア構成）
+  const grid = document.getElementById('worldMapGrid');
+  if (grid) {
+    const nodes = [
+      { id: 'mountain',     col: 4, row: 1, icon: '⛰️', label: '山・鉱山', req: 'bridge',       sx: 10, sy: 13 },
+      { id: 'grassland',    col: 2, row: 2, icon: '🌼', label: '草原',     req: null,           sx: 10, sy: 8 },
+      { id: 'town2',        col: 3, row: 2, icon: '🏡', label: '街2',      req: null,           sx: 10, sy: 7 },
+      { id: 'farm',         col: 1, row: 3, icon: '🌾', label: '牧場',     req: null,           sx: 8,  sy: 8 },
+      { id: 'meadow_hub',   col: 2, row: 3, icon: '🌿', label: '緑地帯',   req: null,           sx: 8,  sy: 7 },
+      { id: 'town1',        col: 3, row: 3, icon: '🏘️', label: '街1',      req: null,           sx: 10, sy: 7 },
+      { id: 'forest',       col: 4, row: 3, icon: '🌲', label: '森林',     req: 'bridge',       sx: 9,  sy: 9 },
+      { id: 'secret_woods', col: 5, row: 3, icon: '✨', label: '秘密の森', req: 'secret_woods', sx: 4,  sy: 7 },
+      { id: 'beach',        col: 2, row: 4, icon: '🏖️', label: '海岸',     req: null,           sx: 9,  sy: 7 }
+    ];
+    grid.innerHTML = '';
+    nodes.forEach(n => {
+      const locked = n.req && !(state.projects && state.projects[n.req]);
+      const active = displayArea === n.id;
+      const vHere = getActiveVillagers().filter(v => getVillagerArea(v) === n.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.gridColumn = String(n.col);
+      btn.style.gridRow = String(n.row);
+      btn.style.padding = '5px 2px';
+      btn.style.borderRadius = '8px';
+      btn.style.border = active ? '2px solid #d97706' : '1.5px solid #9c7244';
+      btn.style.background = active ? '#fef3c7' : locked ? '#d6cfc2' : '#fff8e7';
+      btn.style.color = locked ? '#6b645c' : '#4a2a12';
+      btn.style.fontWeight = '700';
+      btn.style.fontSize = '10px';
+      btn.style.lineHeight = '1.2';
+      btn.style.cursor = locked ? 'not-allowed' : 'pointer';
+      btn.innerHTML = `${locked ? '🔒' : (active ? '📍' : n.icon)}<br>${n.label}${vHere.length ? `<div style="font-size:8px;color:#92400e;">👤${vHere.length}</div>` : ''}`;
+      btn.addEventListener('click', () => {
+        if (locked) {
+          showToast(n.req === 'bridge' ? '🔨 開拓で「東の橋」を直すと行けるよ！' : '🔨 開拓で「秘密の森の倒木撤去」をすると行けるよ！');
+          return;
+        }
+        if (displayArea === n.id && !isIndoors()) { closeAllModals(); return; }
+        closeAllModals();
+        travelToArea(n.id, n.sx, n.sy, 'down');
+      });
+      grid.appendChild(btn);
+    });
+  }
+  const titleEl = document.getElementById('minimapAreaTitle');
+  if (titleEl && AREA_META[displayArea]) {
+    titleEl.textContent = `現在エリア：${AREA_META[displayArea].name}（タップで移動可）`;
+  }
+
+  // 2. 現在エリアのミニマップ描画
   const mc = document.getElementById('minimapCanvas');
   const mctx = mc.getContext('2d');
-  const S = 10;
+  const S = Math.max(6, Math.floor(Math.min(mc.width / MAP_W, mc.height / MAP_H)));
+  const ox = Math.floor((mc.width - MAP_W * S) / 2);
+  const oy = Math.floor((mc.height - MAP_H * S) / 2);
   mctx.clearRect(0, 0, mc.width, mc.height);
+  mctx.fillStyle = '#3b2514';
+  mctx.fillRect(0, 0, mc.width, mc.height);
 
   const pal = (Sprites.palettes && Sprites.palettes[state.seasonIndex]) || { base: '#7cb548', waterMid: '#3a91c2', treeDark: '#357031' };
   for (let y = 0; y < MAP_H; y++) {
@@ -2845,6 +2903,8 @@ function openMapModal() {
       const t = staticMap[y][x];
       let col = pal.base;
       if (t === 'water') col = pal.waterMid;
+      else if (t === 'sand') col = '#f2d99b';
+      else if (t === 'mountain') col = '#9a8f7e';
       else if (t === 'bridge' || t === 'pier') col = '#b57a44';
       else if (t === 'broken_bridge') col = '#c94132';
       else if (t === 'path') col = '#d4a66a';
@@ -2857,23 +2917,27 @@ function openMapModal() {
       else if (t === 'lamp') col = '#ffe08a';
       else if (t === 'shop') col = '#c94132';
       else if (t === 'barn') col = '#a12a22';
+      else if (t === 'cottage') col = '#a46b3e';
       else if (t === 'mine') col = '#615d5a';
       else if (t === 'hotspring') col = '#38bdf8';
       else if (t === 'minecart') col = '#fbbf24';
       else if (t === 'big_log') col = '#78350f';
       else if (t === 'tree' || t === 'fence') col = pal.treeDark;
       else if (t === 'rock') col = '#858e99';
-      if (state.plots[`${x},${y}`] && state.plots[`${x},${y}`].tilled) col = '#89562b';
+      if (isFarmArea() && state.plots[`${x},${y}`] && state.plots[`${x},${y}`].tilled) col = '#89562b';
       mctx.fillStyle = col;
-      mctx.fillRect(x * S, y * S, S, S);
+      mctx.fillRect(ox + x * S, oy + y * S, S, S);
     }
   }
-  // NPC Map Locations: 住人のミニ顔アイコンをミニマップ上に表示
+  // 現在エリアの住人アイコン
   mctx.imageSmoothingEnabled = false;
-  getActiveVillagers().forEach(v => {
-    const iconSize = 14;
-    const cx = Math.max(1, Math.min(mc.width - iconSize - 1, Math.round(v.tx * S + S / 2 - iconSize / 2)));
-    const cy = Math.max(1, Math.min(mc.height - iconSize - 1, Math.round(v.ty * S + S / 2 - iconSize / 2)));
+  getVillagersInCurrentArea().forEach(v => {
+    const vs = getVillagerState(v);
+    if (vs.atHome) return;
+    const iconSize = 13;
+    const vtx = Math.floor(vs.x / TILE), vty = Math.floor(vs.y / TILE);
+    const cx = Math.max(1, Math.min(mc.width - iconSize - 1, Math.round(ox + vtx * S + S / 2 - iconSize / 2)));
+    const cy = Math.max(1, Math.min(mc.height - iconSize - 1, Math.round(oy + vty * S + S / 2 - iconSize / 2)));
     mctx.fillStyle = '#3b2110';
     mctx.fillRect(cx - 1, cy - 1, iconSize + 2, iconSize + 2);
     mctx.fillStyle = '#fef6e4';
@@ -2889,9 +2953,9 @@ function openMapModal() {
   // Player (red with white border)
   const pt = isIndoors() ? { tx: 3, ty: 3 } : getPlayerTile();
   mctx.fillStyle = '#fff';
-  mctx.fillRect(pt.tx * S + 1, pt.ty * S + 1, 8, 8);
+  mctx.fillRect(ox + pt.tx * S + 1, oy + pt.ty * S + 1, Math.max(5, S - 2), Math.max(5, S - 2));
   mctx.fillStyle = '#ef4444';
-  mctx.fillRect(pt.tx * S + 2, pt.ty * S + 2, 6, 6);
+  mctx.fillRect(ox + pt.tx * S + 2, oy + pt.ty * S + 2, Math.max(3, S - 4), Math.max(3, S - 4));
 
   document.getElementById('mapModal').classList.remove('hidden');
 }

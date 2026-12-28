@@ -373,17 +373,16 @@
         <button class="close-btn" data-close="mapModal" type="button">✕</button>
       </div>
       <div class="modal-body" style="text-align:center;">
+        <div id="worldMapGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:10px;font-size:10px;"></div>
+        <div id="minimapAreaTitle" style="font-size:12px;font-weight:700;margin-bottom:4px;color:#5a3317;"></div>
         <canvas id="minimapCanvas" width="240" height="180" class="minimap-canvas"></canvas>
         <div class="map-legend">
           <span>🔴 あなた</span>
-          <span>🏠 自宅・ポスト</span>
+          <span>🏠 自宅</span>
           <span>🏪 ショップ</span>
-          <span>🌿 精霊の祠</span>
-          <span>🐄 動物小屋</span>
+          <span>🌿 祠・泉</span>
           <span>♨️ 温泉</span>
           <span>⛏️ 鉱山</span>
-          <span>🌲 秘密の森</span>
-          <span>🚃 トロッコ</span>
         </div>
       </div>
     </div>
