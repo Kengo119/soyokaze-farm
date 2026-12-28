@@ -1624,8 +1624,199 @@ function checkAndTriggerHeartEvent(vId) {
   return false;
 }
 
+// --- Villager Work-Time Role Services (09:00-17:00) ---
+const VILLAGER_WORK_LINES = {
+  goran:     '「いらっしゃい！大工のゴランだ。島の開拓や資材の調達なら任せな！」',
+  chen:      '「いらっしゃい！行商のチェンだよ。今日の掘り出し物も見ていってね！」',
+  mirabelle: '「いらっしゃい♪ 動物たちのお迎えも健康ケアも私に任せてね！」',
+  lily:      '「やっほー！釣った魚、いい値で買い取るよ！今日の潮も読んであげる♪」',
+  lilia:     '「ようこそ。森の薬草で、疲れた心と体を癒やしていきませんか？」',
+  ren:       '「おう、鍛冶工房へようこそ。クラフトも鉱石の精錬も腕が鳴るぜ！」'
+};
+
+function renderVillagerWorkPanel(v, hearts, container) {
+  state.dailyServices = state.dailyServices || {};
+  const disc = Math.max(0.70, 1 - hearts * 0.06); // ♥5で最大30%割引
+  const addServiceRow = (emoji, title, meta, btnLabel, disabled, onClick) => {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.style.cssText = 'background:#fffbeb;border-color:#f59e0b;';
+    row.innerHTML = `
+      <div class="item-info">
+        <div style="font-size:22px;width:28px;text-align:center;">${emoji}</div>
+        <div>
+          <div class="item-title">${title}</div>
+          <div class="item-meta">${meta}</div>
+        </div>
+      </div>
+      <div class="item-actions">
+        <button class="mini-btn" type="button" ${disabled ? 'disabled style="opacity:0.55;"' : ''}>${btnLabel}</button>
+      </div>
+    `;
+    const btn = row.querySelector('button');
+    if (btn && !disabled) btn.addEventListener('click', onClick);
+    container.appendChild(row);
+  };
+
+  if (v.id === 'goran') {
+    addServiceRow('🔨', '島の開拓・建築を頼む', '橋・動物小屋・畑拡張・温泉などの建設', '開拓メニュー', false, () => {
+      SoundFX.click(); closeAllModals(); openDevModal();
+    });
+    const matCost = Math.round(40 * disc);
+    addServiceRow('🪵', '木材 ×5 を購入', `大工特価 ${matCost}G${hearts > 0 ? `（♥${hearts}割引）` : ''}`, `${matCost}G`, state.gold < matCost, () => {
+      if (state.gold < matCost) return;
+      state.gold -= matCost;
+      const k = makeItemKey('wood', 1);
+      state.bag[k] = (state.bag[k] || 0) + 5;
+      SoundFX.coin(); saveState(); updateHUD();
+      showToast('🪵 木材×5 を購入したよ！');
+      openVillagerModal(v, 'happy', 'work');
+    });
+    addServiceRow('🪨', '石材 ×5 を購入', `大工特価 ${matCost}G${hearts > 0 ? `（♥${hearts}割引）` : ''}`, `${matCost}G`, state.gold < matCost, () => {
+      if (state.gold < matCost) return;
+      state.gold -= matCost;
+      const k = makeItemKey('stone', 1);
+      state.bag[k] = (state.bag[k] || 0) + 5;
+      SoundFX.coin(); saveState(); updateHUD();
+      showToast('🪨 石材×5 を購入したよ！');
+      openVillagerModal(v, 'happy', 'work');
+    });
+  } else if (v.id === 'chen') {
+    addServiceRow('🏪', 'チェンの行商ショップ', '種・肥料・すてき・アイテム売却', 'お店を開く', false, () => {
+      SoundFX.click(); closeAllModals(); openShopModal('seeds');
+    });
+    const bargains = [
+      { id: 'heart_herb', qty: 2, base: 90 },
+      { id: 'copper_ore', qty: 2, base: 100 },
+      { id: 'cheese',     qty: 2, base: 160 },
+      { id: 'relax_tea',  qty: 2, base: 180 },
+      { id: 'silver_ore', qty: 1, base: 110 }
+    ];
+    const b = bargains[(state.day + state.seasonIndex * 7) % bargains.length];
+    const bDef = D.ITEMS[b.id] || { name: b.id, emoji: '🎁' };
+    const price = Math.round(b.base * disc);
+    const bought = !!state.dailyServices.chenBargain;
+    addServiceRow('✨', `今日の掘り出し物：${bDef.name}×${b.qty}`, bought ? '本日は売切れ（また明日！）' : `1日1回限定特価 ${price}G${hearts > 0 ? `（♥${hearts}割引）` : ''}`, bought ? '売切れ' : `${price}G`, bought || state.gold < price, () => {
+      if (bought || state.gold < price) return;
+      state.gold -= price;
+      state.dailyServices.chenBargain = true;
+      const k = makeItemKey(b.id, 2);
+      state.bag[k] = (state.bag[k] || 0) + b.qty;
+      SoundFX.coin(); saveState(); updateHUD();
+      showToast(`✨ ${bDef.name}×${b.qty} をお得に手に入れた！`);
+      openVillagerModal(v, 'happy', 'work');
+    });
+  } else if (v.id === 'mirabelle') {
+    addServiceRow('🐄', '動物・エサの販売', 'ニワトリ・ウシ・動物エサの購入', '動物屋へ', false, () => {
+      SoundFX.click(); closeAllModals(); openShopModal('animals');
+    });
+    const cared = !!state.dailyServices.miraCare;
+    const hasAnimals = state.animals && state.animals.length > 0;
+    addServiceRow('❤️', '全動物の健康ケア（1日1回）', !hasAnimals ? 'まだ牧場に動物がいないよ' : cared ? '今日はケア済み！みんな元気だよ♪' : `全${state.animals.length}匹の愛情UP＋エサやり（無料）`, cared ? 'ケア済み' : 'お願いする', cared || !hasAnimals, () => {
+      if (cared || !hasAnimals) return;
+      state.dailyServices.miraCare = true;
+      state.animals.forEach(a => {
+        a.hearts = Math.min(5, (a.hearts || 0) + 0.5);
+        a.fedToday = true;
+      });
+      SoundFX.heart(); saveState(); updateHUD();
+      showToast(`❤️ 牧場の動物${state.animals.length}匹がピカピカ元気になった！`);
+      openVillagerModal(v, 'happy', 'work');
+    });
+  } else if (v.id === 'lily') {
+    const bonusPct = 25 + hearts * 5;
+    let fishCount = 0, fishTotal = 0;
+    const fishKeys = [];
+    Object.entries(state.bag || {}).forEach(([k, qty]) => {
+      if (!qty || qty <= 0) return;
+      const { id, quality, shiny } = parseItemKey(k);
+      const def = D.ITEMS[id];
+      if (def && def.category === 'fish') {
+        fishCount += qty;
+        const unit = D.getSellPrice ? D.getSellPrice(id, quality, state.professions, shiny) : (def.sellPrice || 50);
+        fishTotal += Math.round(unit * (1 + bonusPct / 100)) * qty;
+        fishKeys.push(k);
+      }
+    });
+    addServiceRow('🐟', `魚の一括高価買取（+${bonusPct}%）`, fishCount > 0 ? `手持ちの魚 ${fishCount}匹 → 合計 ${fishTotal.toLocaleString()}G` : '手持ちに魚がないよ（海岸で釣ろう！）', fishCount > 0 ? `${fishTotal}Gで売る` : '魚なし', fishCount === 0, () => {
+      if (fishCount === 0) return;
+      fishKeys.forEach(k => delete state.bag[k]);
+      state.gold += fishTotal;
+      if (state.stats) state.stats.totalEarned = (state.stats.totalEarned || 0) + fishTotal;
+      SoundFX.coin(); saveState(); updateHUD();
+      showToast(`🐟 魚${fishCount}匹を ${fishTotal.toLocaleString()}G で買い取ってもらった！`);
+      openVillagerModal(v, 'happy', 'work');
+    });
+    const buffed = !!state.dailyServices.lilyTide;
+    addServiceRow('🌊', '今日の潮読み（1日1回）', buffed ? '今日は大物運UP中！海や川で釣ろう♪' : '大物＆高品質魚のヒット率アップ！（無料）', buffed ? '発動中' : '教えてもらう', buffed, () => {
+      state.dailyServices.lilyTide = true;
+      state.fishingBuff = true;
+      SoundFX.success(); saveState(); updateHUD();
+      showToast('🌊 リリィの潮読み発動！今日は大物が釣れやすいよ！');
+      openVillagerModal(v, 'happy', 'work');
+    });
+  } else if (v.id === 'lilia') {
+    const healed = !!state.dailyServices.liliaHeal;
+    const healCost = hearts >= 3 ? 0 : 50;
+    addServiceRow('🍵', '森の薬草ケア（1日1回）', healed ? '本日はケア済みです（また明日♪）' : `体力＆満腹度を全回復（${healCost === 0 ? '♥3以上・無料！' : `${healCost}G`}）`, healed ? 'ケア済み' : (healCost === 0 ? '無料で受ける' : `${healCost}G`), healed || state.gold < healCost, () => {
+      if (healed || state.gold < healCost) return;
+      state.gold -= healCost;
+      state.dailyServices.liliaHeal = true;
+      state.stamina = MAX_STAMINA;
+      state.fullness = MAX_FULLNESS;
+      SoundFX.heart(); saveState(); updateHUD();
+      showToast('🍵 薬草の香りで体力＆おなかが全回復した！');
+      openVillagerModal(v, 'happy', 'work');
+    });
+    const herbSource = countItemInBag('wild_herb') >= 2 ? 'wild_herb'
+      : countItemInBag('heart_herb') >= 2 ? 'heart_herb'
+      : countItemInBag('forest_berry') >= 2 ? 'forest_berry' : null;
+    const hName = herbSource && D.ITEMS[herbSource] ? D.ITEMS[herbSource].name : '野草/ベリー';
+    addServiceRow('🌿', 'ハーブティー調合', herbSource ? `${hName}×2 → リラックスティー×1` : '野草・ハート草・森のベリーいずれか×2が必要', '調合する', !herbSource, () => {
+      if (!herbSource) return;
+      consumeItemFromBag(herbSource, 2);
+      const tk = makeItemKey('relax_tea', hearts >= 3 ? 3 : 2);
+      state.bag[tk] = (state.bag[tk] || 0) + 1;
+      SoundFX.success(); saveState(); updateHUD();
+      showToast('🍵 リラックスティーを調合してもらった！');
+      openVillagerModal(v, 'happy', 'work');
+    });
+  } else if (v.id === 'ren') {
+    addServiceRow('⚒️', 'クラフト＆道具強化', 'スプリンクラー・加工機・柵の製作', '工房を開く', false, () => {
+      SoundFX.click(); closeAllModals(); openCraftModal('craft');
+    });
+    const refineSteps = [
+      { from: 'copper_ore', to: 'silver_ore', label: '銅鉱石×3 → 銀鉱石×1' },
+      { from: 'silver_ore', to: 'gold_ore',   label: '銀鉱石×3 → 金鉱石×1' },
+      { from: 'gold_ore',   to: 'diamond',    label: '金鉱石×3 → ダイヤ×1' }
+    ];
+    refineSteps.forEach(rf => {
+      const have = countItemInBag(rf.from);
+      addServiceRow('💎', `鉱石精錬：${rf.label}`, `所持：${have}個`, '精錬する', have < 3, () => {
+        if (countItemInBag(rf.from) < 3) return;
+        consumeItemFromBag(rf.from, 3);
+        const tk = makeItemKey(rf.to, 1);
+        state.bag[tk] = (state.bag[tk] || 0) + 1;
+        recordDiscovery(rf.to);
+        SoundFX.success(); saveState(); updateHUD();
+        showToast(`💎 ${D.ITEMS[rf.to].name} を精錬してもらった！`);
+        openVillagerModal(v, 'happy', 'work');
+      });
+    });
+  }
+
+  // 仕事中でも雑談・プレゼントへ切り替えられる補助ボタン
+  const switchBtn = document.createElement('button');
+  switchBtn.type = 'button';
+  switchBtn.className = 'mini-btn';
+  switchBtn.style.cssText = 'width:100%;margin-top:4px;padding:7px;background:#fef3c7;color:#78350f;border:1.5px solid #d97706;';
+  switchBtn.textContent = '💬 雑談・プレゼント画面へ切り替える';
+  switchBtn.addEventListener('click', () => { SoundFX.click(); openVillagerModal(v, null, 'private'); });
+  container.appendChild(switchBtn);
+}
+
 // --- Villager Modal (Stardew Framed Portrait + 5-Expression Mood + Typewriter Speech!) ---
-function openVillagerModal(v, moodOverride = null) {
+function openVillagerModal(v, moodOverride = null, modeOverride = null) {
   modalOpen = true;
   if (!state.talkedToday[v.id]) {
     state.talkedToday[v.id] = true;
@@ -1635,8 +1826,15 @@ function openVillagerModal(v, moodOverride = null) {
   }
   const hearts = Math.floor(state.hearts[v.id] || 0);
   const isBday = !!(v.birthday && v.birthday.season === state.seasonIndex && v.birthday.day === state.day);
+  const workingNow = isVillagerWorking(v);
+  const mode = modeOverride || (workingNow ? 'work' : 'private');
+
   document.getElementById('villagerName').textContent = isBday ? `🎂 ${v.name}（誕生日！）` : `💬 ${v.name}`;
-  document.getElementById('villagerRole').textContent = v.role;
+  document.getElementById('villagerRole').textContent = mode === 'work'
+    ? `🟢 ${v.role}・営業中 (9:00-17:00)`
+    : workingNow
+      ? `💬 ${v.role}（雑談モード）`
+      : `🌅 ${v.role}・プライベート (営業 9:00-17:00)`;
   document.getElementById('villagerHearts').textContent = `${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)} (${hearts}/5)`;
 
   const portraitEl = document.getElementById('villagerPortrait');
@@ -1652,7 +1850,9 @@ function openVillagerModal(v, moodOverride = null) {
   }
   if (portraitNameEl) portraitNameEl.textContent = v.name;
 
-  const line = `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
+  const line = mode === 'work' && VILLAGER_WORK_LINES[v.id]
+    ? VILLAGER_WORK_LINES[v.id]
+    : `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
   const speechEl = document.getElementById('villagerSpeech');
   if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
   if (appSettings.fastAnim) {
@@ -1672,6 +1872,31 @@ function openVillagerModal(v, moodOverride = null) {
 
   const giftList = document.getElementById('villagerGiftList');
   giftList.innerHTML = '';
+  const secTitle = document.querySelector('#villagerModal .gift-section-title');
+  if (secTitle) secTitle.textContent = mode === 'work' ? `💼 ${v.role}のサービス` : '🎁 プレゼントをわたす';
+
+  // 仕事時間モード：専用役割サービスパネルを表示
+  if (mode === 'work') {
+    renderVillagerWorkPanel(v, hearts, giftList);
+    document.getElementById('villagerModal').classList.remove('hidden');
+    return;
+  }
+
+  // プライベートモード：仕事中なら仕事画面へ戻すボタン、営業時間外なら案内バーを表示
+  if (workingNow) {
+    const backWork = document.createElement('button');
+    backWork.type = 'button';
+    backWork.className = 'mini-btn';
+    backWork.style.cssText = 'width:100%;margin-bottom:6px;padding:7px;background:#dcfce7;color:#166534;border:1.5px solid #22c55e;';
+    backWork.textContent = `🔨 ${v.role}の営業メニューへ戻る`;
+    backWork.addEventListener('click', () => { SoundFX.click(); openVillagerModal(v, null, 'work'); });
+    giftList.appendChild(backWork);
+  } else {
+    const offNote = document.createElement('div');
+    offNote.style.cssText = 'font-size:11px;color:#78350f;background:#fef3c7;border:1.5px solid #f59e0b;border-radius:6px;padding:5px 8px;font-weight:700;margin-bottom:6px;';
+    offNote.textContent = `🌅 いまはプライベート時間（${v.role}の営業は 09:00〜17:00）`;
+    giftList.appendChild(offNote);
+  }
 
   // Gift Taste Helper: 住人の大好物メモ＆誕生日表示
   const favNames = (v.favorites || []).map(fid => {

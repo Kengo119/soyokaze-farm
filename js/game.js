@@ -267,7 +267,18 @@ function getTargetContext(tx, ty) {
 
   // 1. Villager
   const villager = findVillagerAt(tx, ty);
-  if (villager) return { type: 'villager', villager, icon: '💬', label: 'はなす', hint: `${villager.name}（${villager.role}）と話す・プレゼント` };
+  if (villager) {
+    const working = isVillagerWorking(villager);
+    return {
+      type: 'villager',
+      villager,
+      icon: working ? '💼' : '💬',
+      label: working ? villager.role : 'はなす',
+      hint: working
+        ? `${villager.name}（${villager.role}・営業中）：役割サービスを利用する`
+        : `${villager.name}（${villager.role}・プライベート）：話す・プレゼント`
+    };
+  }
 
   // 2. Animal & Pet Dog
   const animal = findAnimalNear(tx, ty);
@@ -472,7 +483,7 @@ function handleFishingTap() {
   // Success catch! (TV Luck + Spirit Blessing + Angler profession increases rare big fish chance)
   const luck = getLuckBonus();
   const isAngler = state.professions && state.professions.fishing === 'angler';
-  const anglerBonus = (isAngler ? 0.18 : 0) + (state.companionId === 'lily' ? 0.15 : 0);
+  const anglerBonus = (isAngler ? 0.18 : 0) + (state.companionId === 'lily' ? 0.15 : 0) + (state.fishingBuff ? 0.20 : 0);
   const pool = fishing.isOcean
     ? (Math.random() < 0.28 + luck + anglerBonus ? ['maguro', 'tai'] : ['tai', 'tai', 'maguro', 'funa'])
     : (Math.random() < 0.25 + luck + anglerBonus ? ['tai', 'funa'] : ['funa', 'funa', 'tai']);
@@ -1143,6 +1154,8 @@ function startSleepSequence() {
       state.giftedToday = {};
       state.mailSentToday = 0;
       state.hotSpringUsedToday = false;
+      state.dailyServices = {};
+      state.fishingBuff = false;
       state.companionId = null;
       if (state.dog) state.dog.petted = false;
       checkMailStoryChain();

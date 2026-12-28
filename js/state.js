@@ -659,6 +659,8 @@ function createInitialState() {
     ],
     mailSentToday: 0,
     hotSpringUsedToday: false,
+    dailyServices: {},
+    fishingBuff: false,
     shinyDiscovered: {},
     museumDonated: {},
     museumClaimed: {},
@@ -802,19 +804,34 @@ function getActiveVillagers() {
   return Object.values(D.VILLAGERS).filter(v => !v.unlockedBy || state.projects[v.unlockedBy]);
 }
 
-// エリア別の住人配置（キミと育つ島準拠：街1に商店・工房組、緑地帯に案内役、海岸にリリー）
+// エリア別の住人配置（仕事時間 09:00〜17:00 とプライベート時間 06:00〜09:00 / 17:00〜20:00）
 const AREA_VILLAGER_SPOTS = {
-  goran:     { area: 'town1',      tx: 4,  ty: 6, dir: 'down' },
-  chen:      { area: 'town1',      tx: 8,  ty: 6, dir: 'down' },
-  lilia:     { area: 'town2',      tx: 6,  ty: 6, dir: 'down' },
-  ren:       { area: 'town2',      tx: 13, ty: 6, dir: 'down' },
-  mirabelle: { area: 'meadow_hub', tx: 8,  ty: 7, dir: 'down' },
-  lily:      { area: 'beach',      tx: 11, ty: 7, dir: 'down' }
+  goran:     { work: { area: 'town1',      tx: 3,  ty: 6, dir: 'down' }, off: { area: 'meadow_hub', tx: 7,  ty: 7,  dir: 'down' } },
+  chen:      { work: { area: 'town1',      tx: 8,  ty: 6, dir: 'down' }, off: { area: 'town1',      tx: 10, ty: 10, dir: 'down' } },
+  mirabelle: { work: { area: 'meadow_hub', tx: 9,  ty: 7, dir: 'down' }, off: { area: 'grassland',  tx: 9,  ty: 7,  dir: 'down' } },
+  lily:      { work: { area: 'beach',      tx: 11, ty: 7, dir: 'down' }, off: { area: 'town1',      tx: 13, ty: 6,  dir: 'down' } },
+  lilia:     { work: { area: 'town2',      tx: 5,  ty: 6, dir: 'down' }, off: { area: 'forest',     tx: 7,  ty: 8,  dir: 'down', req: 'bridge' } },
+  ren:       { work: { area: 'town2',      tx: 14, ty: 6, dir: 'down' }, off: { area: 'mountain',   tx: 10, ty: 7,  dir: 'down', req: 'bridge' } }
 };
 
+function isVillagerWorking(v, mins = (typeof state !== 'undefined' && state ? state.timeMinutes : 600)) {
+  if (typeof state !== 'undefined' && state && state.weather === 'storm') return false;
+  return mins >= 540 && mins < 1020; // 09:00〜17:00
+}
+
+function getVillagerSpot(v, mins = (typeof state !== 'undefined' && state ? state.timeMinutes : 600)) {
+  const entry = AREA_VILLAGER_SPOTS[v.id];
+  if (!entry) return { area: 'town1', tx: v.tx || 8, ty: v.ty || 6, dir: 'down' };
+  const working = isVillagerWorking(v, mins);
+  const target = working ? entry.work : entry.off;
+  if (target.req && !(typeof state !== 'undefined' && state && state.projects && state.projects[target.req])) {
+    return entry.work;
+  }
+  return target;
+}
+
 function getVillagerArea(v) {
-  const sp = AREA_VILLAGER_SPOTS[v.id];
-  return sp ? sp.area : 'town1';
+  return getVillagerSpot(v).area;
 }
 
 function getVillagersInCurrentArea() {
@@ -826,13 +843,9 @@ function getVillagersInCurrentArea() {
 // 住人のランタイム位置・向き・歩行アニメ状態（セーブ形式は変更しない）
 const villagerStates = {};
 function getVillagerTargetSpot(v, mins) {
-  const sp = AREA_VILLAGER_SPOTS[v.id];
-  if (sp) {
-    // 時間帯で少しだけ近場を散歩する
-    const shift = (mins >= 660 && mins < 960) ? 1 : 0;
-    return { tx: sp.tx + shift, ty: sp.ty, dir: sp.dir || 'down' };
-  }
-  return { tx: v.tx, ty: v.ty, dir: 'down' };
+  const sp = getVillagerSpot(v, mins);
+  const shift = (mins >= 660 && mins < 960) ? 1 : 0;
+  return { tx: sp.tx + shift, ty: sp.ty, dir: sp.dir || 'down' };
 }
 function getVillagerState(v) {
   let vs = villagerStates[v.id];
@@ -1163,6 +1176,8 @@ function sanitizeState(parsed) {
   merged.mailbox = Array.isArray(parsed.mailbox) ? parsed.mailbox : init.mailbox;
   merged.mailSentToday = typeof parsed.mailSentToday === 'number' ? parsed.mailSentToday : 0;
   merged.hotSpringUsedToday = !!parsed.hotSpringUsedToday;
+  merged.dailyServices = (parsed.dailyServices && typeof parsed.dailyServices === 'object' && !Array.isArray(parsed.dailyServices)) ? Object.assign({}, parsed.dailyServices) : {};
+  merged.fishingBuff = !!parsed.fishingBuff;
   merged.shinyDiscovered = Object.assign({}, parsed.shinyDiscovered || {});
   merged.museumDonated = Object.assign({}, parsed.museumDonated || {});
   merged.museumClaimed = Object.assign({}, parsed.museumClaimed || {});
