@@ -53,13 +53,18 @@ let TALL_GRASS_SPOTS = [];
 let LAMP_SPOTS = [];
 let VILLAGER_COTTAGES = [];
 
-const VALID_AREAS = ['farm', 'meadow_hub', 'beach', 'town1', 'house'];
+const VALID_AREAS = ['farm', 'meadow_hub', 'beach', 'town1', 'town2', 'grassland', 'forest', 'mountain', 'secret_woods', 'house'];
 const AREA_META = {
-  farm:       { name: '🌾 そよかぜ牧場',   w: 18, h: 23 },
-  meadow_hub: { name: '🌿 緑地帯',         w: 18, h: 16 },
-  beach:      { name: '🏖️ はじまりの海岸', w: 20, h: 16 },
-  town1:      { name: '🏘️ 街1（大通り）',  w: 22, h: 18 },
-  house:      { name: '🏠 わが家',         w: HOUSE_W, h: HOUSE_H }
+  farm:         { name: '🌾 そよかぜ牧場',     w: 18, h: 23 },
+  meadow_hub:   { name: '🌿 緑地帯',           w: 18, h: 16 },
+  beach:        { name: '🏖️ はじまりの海岸',   w: 20, h: 16 },
+  town1:        { name: '🏘️ 街1（大通り）',    w: 20, h: 18 },
+  town2:        { name: '🏡 街2（住宅街）',    w: 20, h: 16 },
+  grassland:    { name: '🌼 草原（お祭り広場）', w: 20, h: 16 },
+  forest:       { name: '🌲 森林（女神の泉）', w: 20, h: 18 },
+  mountain:     { name: '⛰️ 山（鉱山＆温泉）', w: 20, h: 16 },
+  secret_woods: { name: '✨ 秘密の森',         w: 18, h: 16 },
+  house:        { name: '🏠 わが家',           w: HOUSE_W, h: HOUSE_H }
 };
 
 function getCurrentArea() {
@@ -95,7 +100,37 @@ function getAreaExits(area = getCurrentArea()) {
   }
   if (area === 'town1') {
     return [
-      { x1: 9, x2: 12, y1: 17, y2: 17, dir: 'down', to: 'meadow_hub', tx: 8.5, ty: 1.5, label: '↓ 緑地帯へ' }
+      { x1: 9, x2: 12, y1: 17, y2: 17, dir: 'down',  to: 'meadow_hub', tx: 8.5,  ty: 1.5, label: '↓ 緑地帯へ' },
+      { x1: 9, x2: 11, y1: 0,  y2: 0,  dir: 'up',    to: 'town2',      tx: 10.0, ty: 13.5, label: '↑ 街2へ' },
+      { x1: 19, x2: 19, y1: 6, y2: 7,  dir: 'right', to: 'forest',     tx: 1.5,  ty: 9.0, label: '森林へ →' }
+    ];
+  }
+  if (area === 'town2') {
+    return [
+      { x1: 9, x2: 11, y1: 15, y2: 15, dir: 'down', to: 'town1',     tx: 10.0, ty: 1.5, label: '↓ 街1へ' },
+      { x1: 0, x2: 0,  y1: 6,  y2: 8,  dir: 'left', to: 'grassland', tx: 17.5, ty: 7.0, label: '← 草原へ' }
+    ];
+  }
+  if (area === 'grassland') {
+    return [
+      { x1: 19, x2: 19, y1: 6, y2: 8, dir: 'right', to: 'town2', tx: 1.5, ty: 7.0, label: '街2へ →' }
+    ];
+  }
+  if (area === 'forest') {
+    return [
+      { x1: 0,  x2: 0,  y1: 8, y2: 10, dir: 'left',  to: 'town1',        tx: 17.5, ty: 6.5, label: '← 街1へ' },
+      { x1: 9,  x2: 11, y1: 0, y2: 0,  dir: 'up',    to: 'mountain',     tx: 10.0, ty: 13.5, label: '↑ 山・鉱山へ' },
+      { x1: 19, x2: 19, y1: 8, y2: 10, dir: 'right', to: 'secret_woods', tx: 1.5,  ty: 7.0, label: '秘密の森へ →' }
+    ];
+  }
+  if (area === 'mountain') {
+    return [
+      { x1: 9, x2: 11, y1: 15, y2: 15, dir: 'down', to: 'forest', tx: 10.0, ty: 1.5, label: '↓ 森林へ' }
+    ];
+  }
+  if (area === 'secret_woods') {
+    return [
+      { x1: 0, x2: 0, y1: 6, y2: 8, dir: 'left', to: 'forest', tx: 17.5, ty: 9.0, label: '← 森林へ' }
     ];
   }
   return [];
@@ -250,11 +285,9 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
     });
     TALL_GRASS_SPOTS = [[2, 2], [5, 2], [14, 2], [17, 2]];
   } else if (area === 'town1') {
-    // 街1（大通り・商店街：緑地帯の北）
-    // 東の川（x=16）＆ 橋1（y=6..7）＆ 東端の海岸（x=21）
+    // 街1（大通り・商店街：南＝緑地帯、北＝街2、東の橋1＝森林）
     for (let y = 1; y < MAP_H - 1; y++) {
       staticMap[y][16] = 'water';
-      staticMap[y][21] = 'water';
     }
     staticMap[6][16] = projects.bridge ? 'bridge' : 'broken_bridge';
     staticMap[7][16] = projects.bridge ? 'bridge' : 'broken_bridge';
@@ -264,23 +297,25 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
       staticMap[6][x] = 'plaza';
       staticMap[7][x] = 'plaza';
     }
-    for (let y = 2; y <= 17; y++) {
-      for (let x = 9; x <= 12; x++) staticMap[y][x] = 'plaza';
+    for (let y = 0; y <= 17; y++) {
+      for (let x = 9; x <= 11; x++) staticMap[y][x] = 'plaza';
     }
-    // 北の街2への道（ステップ2で開放予定の目印）
-    for (let x = 9; x <= 12; x++) staticMap[1][x] = 'fence';
+    staticMap[17][12] = 'plaza';
+    // 東の橋1を渡って森林へ抜ける道
+    for (let x = 17; x <= 19; x++) {
+      staticMap[6][x] = 'path';
+      staticMap[7][x] = 'path';
+    }
 
     // 掲示板（6,4）＆ お店（7..8, 4）
     staticMap[4][6] = 'board';
     staticMap[4][7] = 'shop';
     staticMap[4][8] = 'shop';
 
-    // 住人コテージ＆工房（街1の大通り沿い）
+    // 街1沿いの工房・家（ゴラン工房・リリーの家）
     VILLAGER_COTTAGES = [
       { id: 'goran', spriteKey: 'goran', tx: 3,  ty: 3,  w: 2, h: 2, lightX: 4.0 * TILE,  lightY: 4.3 * TILE },
-      { id: 'lily',  spriteKey: 'lily',  tx: 13, ty: 3,  w: 2, h: 2, lightX: 14.0 * TILE, lightY: 4.3 * TILE },
-      { id: 'lilia', spriteKey: 'lilia', tx: 3,  ty: 10, w: 2, h: 2, lightX: 4.0 * TILE,  lightY: 11.3 * TILE },
-      { id: 'ren',   spriteKey: 'ren',   tx: 13, ty: 10, w: 2, h: 2, lightX: 14.0 * TILE, lightY: 11.3 * TILE, forge: true }
+      { id: 'lily',  spriteKey: 'lily',  tx: 13, ty: 3,  w: 2, h: 2, lightX: 14.0 * TILE, lightY: 4.3 * TILE }
     ];
     VILLAGER_COTTAGES.forEach(c => {
       for (let dy = 0; dy < c.h; dy++) {
@@ -291,38 +326,180 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
         }
       }
     });
-
-    // 東の橋を渡った先の山岳テラス（鉱山＆温泉：ステップ1でも遊べるように配置）
-    for (let y = 1; y <= 8; y++) {
-      for (let x = 17; x <= 20; x++) {
-        if (staticMap[y][x] === 'grass') staticMap[y][x] = 'mountain';
-      }
-    }
-    for (let y = 3; y <= 4; y++) {
-      for (let x = 19; x <= 20; x++) staticMap[y][x] = 'mine';
-    }
-    if (projects.hotspring) {
-      for (let y = 3; y <= 4; y++) {
-        for (let x = 17; x <= 18; x++) staticMap[y][x] = 'hotspring';
-      }
-    }
-    [[17, 6], [18, 6], [19, 6], [17, 7], [18, 7], [18, 5], [19, 5]].forEach(([px, py]) => {
-      if (staticMap[py] && (staticMap[py][px] === 'mountain' || staticMap[py][px] === 'grass')) staticMap[py][px] = 'path';
+    [[3, 11], [6, 12], [13, 11], [14, 14], [18, 3], [18, 12]].forEach(([tx, ty]) => {
+      staticMap[ty][tx] = 'tree';
     });
-
-    // 秘密の森の入口丸太（橋1の南東）
-    if (!projects.secret_woods) {
-      for (let x = 17; x <= 20; x++) staticMap[12][x] = 'big_log';
-    } else {
-      staticMap[12][17] = 'tree';
-      staticMap[12][20] = 'tree';
-    }
 
     LAMP_SPOTS = [[2, 5], [12, 5], [8, 12], [15, 5]];
     LAMP_SPOTS.forEach(([lx, ly]) => {
       if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
     });
-    TALL_GRASS_SPOTS = [[2, 14], [6, 14], [14, 14], [18, 14]];
+    TALL_GRASS_SPOTS = [[2, 14], [6, 14], [14, 14], [17, 10]];
+  } else if (area === 'town2') {
+    // 街2（住宅街：南＝街1、西の橋2＝草原）
+    for (let y = 1; y < MAP_H - 1; y++) {
+      staticMap[y][2] = 'water';
+      staticMap[y][18] = 'water';
+    }
+    // 西の草原へ渡る橋2（x=2, y=6..8）
+    staticMap[6][2] = 'bridge';
+    staticMap[7][2] = 'bridge';
+    staticMap[8][2] = 'bridge';
+
+    // 石畳の住宅通り（南北 x=9..11 ＋ 東西 y=6..8）
+    for (let y = 4; y <= 15; y++) {
+      for (let x = 9; x <= 11; x++) staticMap[y][x] = 'plaza';
+    }
+    for (let x = 3; x <= 16; x++) {
+      staticMap[6][x] = 'plaza';
+      staticMap[7][x] = 'plaza';
+      staticMap[8][x] = 'plaza';
+    }
+    for (let y = 6; y <= 8; y++) {
+      staticMap[y][0] = 'path';
+      staticMap[y][1] = 'path';
+    }
+
+    // 街2の住人コテージ（リリアの家・レンの鍛冶工房）
+    VILLAGER_COTTAGES = [
+      { id: 'lilia', spriteKey: 'lilia', tx: 5,  ty: 3, w: 2, h: 2, lightX: 6.0 * TILE,  lightY: 4.3 * TILE },
+      { id: 'ren',   spriteKey: 'ren',   tx: 13, ty: 3, w: 2, h: 2, lightX: 14.0 * TILE, lightY: 4.3 * TILE, forge: true }
+    ];
+    VILLAGER_COTTAGES.forEach(c => {
+      for (let dy = 0; dy < c.h; dy++) {
+        for (let dx = 0; dx < c.w; dx++) {
+          if (staticMap[c.ty + dy] && staticMap[c.ty + dy][c.tx + dx] !== undefined) {
+            staticMap[c.ty + dy][c.tx + dx] = 'cottage';
+          }
+        }
+      }
+    });
+    [[4, 11], [6, 12], [13, 11], [15, 12], [16, 3]].forEach(([tx, ty]) => {
+      staticMap[ty][tx] = 'tree';
+    });
+    LAMP_SPOTS = [[4, 5], [12, 5], [8, 10], [12, 10]];
+    LAMP_SPOTS.forEach(([lx, ly]) => {
+      if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
+    });
+    TALL_GRASS_SPOTS = [[4, 13], [7, 13], [14, 13], [16, 10]];
+  } else if (area === 'grassland') {
+    // 草原（お祭り広場：東＝街2）
+    // 中央の大きな石畳お祭り広場（x=6..13, y=5..10）
+    for (let y = 5; y <= 10; y++) {
+      for (let x = 6; x <= 13; x++) staticMap[y][x] = 'plaza';
+    }
+    // 東の街2へ続く道
+    for (let y = 6; y <= 8; y++) {
+      for (let x = 14; x <= 19; x++) staticMap[y][x] = 'path';
+    }
+    // 南西の小さな池
+    [[2, 11], [3, 11], [2, 12], [3, 12]].forEach(([wx, wy]) => {
+      staticMap[wy][wx] = 'water';
+    });
+    // 草原の木陰と装飾柵
+    [[2, 2], [4, 2], [15, 2], [17, 3], [2, 6], [16, 12], [6, 13], [13, 13]].forEach(([tx, ty]) => {
+      staticMap[ty][tx] = 'tree';
+    });
+    for (let x = 6; x <= 13; x++) staticMap[3][x] = 'fence';
+    LAMP_SPOTS = [[5, 4], [14, 4], [5, 11], [14, 11]];
+    LAMP_SPOTS.forEach(([lx, ly]) => {
+      if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
+    });
+    TALL_GRASS_SPOTS = [[3, 4], [4, 8], [15, 4], [16, 10], [8, 12], [11, 13]];
+  } else if (area === 'forest') {
+    // 森林（女神の泉＆祠：西＝街1、北＝山・鉱山、東＝秘密の森）
+    // 東西を貫く森の小道（西＝街1、東＝秘密の森）
+    for (let y = 8; y <= 10; y++) {
+      for (let x = 0; x <= 19; x++) staticMap[y][x] = 'path';
+    }
+    // 北出口（山・鉱山へ）
+    for (let y = 0; y <= 9; y++) {
+      for (let x = 9; x <= 11; x++) staticMap[y][x] = 'path';
+    }
+    // 秘密の森への倒木（projects.secret_woods 未達成時は通れない）
+    if (!projects.secret_woods) {
+      staticMap[8][17] = 'big_log';
+      staticMap[9][17] = 'big_log';
+      staticMap[10][17] = 'big_log';
+    }
+    // 神秘的な精霊（女神）の祠（x=5, y=3..4）＆ 大きな女神の泉（x=4..6, y=5..6）
+    staticMap[3][5] = 'shrine';
+    staticMap[4][5] = 'shrine';
+    for (let y = 5; y <= 6; y++) {
+      for (let x = 4; x <= 6; x++) staticMap[y][x] = 'water';
+    }
+    // 鬱蒼とした森の木々
+    [[2, 2], [3, 3], [7, 2], [13, 2], [15, 3], [17, 2], [14, 5], [16, 6],
+     [2, 12], [4, 14], [7, 13], [10, 14], [13, 13], [16, 14], [18, 13]].forEach(([tx, ty]) => {
+      staticMap[ty][tx] = 'tree';
+    });
+    LAMP_SPOTS = [[8, 7], [12, 7], [3, 7]];
+    LAMP_SPOTS.forEach(([lx, ly]) => {
+      if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
+    });
+    TALL_GRASS_SPOTS = [[2, 5], [7, 4], [13, 4], [5, 12], [12, 12], [15, 12]];
+  } else if (area === 'mountain') {
+    // 山（鉱山＆温泉：南＝森林）
+    for (let y = 1; y < MAP_H - 1; y++) {
+      for (let x = 1; x < MAP_W - 1; x++) {
+        staticMap[y][x] = 'mountain';
+      }
+    }
+    // 南出口（森林へ）から鉱山・温泉へ登る山道
+    for (let y = 5; y <= 15; y++) {
+      for (let x = 9; x <= 11; x++) staticMap[y][x] = 'path';
+    }
+    for (let x = 6; x <= 13; x++) {
+      staticMap[6][x] = 'path';
+      staticMap[7][x] = 'path';
+    }
+    // 鉱山洞窟（x=11..12, y=3..4）＆ そよかぜ温泉（x=6..7, y=3..4）
+    for (let y = 3; y <= 4; y++) {
+      for (let x = 11; x <= 12; x++) staticMap[y][x] = 'mine';
+    }
+    if (projects.hotspring) {
+      for (let y = 3; y <= 4; y++) {
+        for (let x = 6; x <= 7; x++) staticMap[y][x] = 'hotspring';
+      }
+    } else {
+      staticMap[4][6] = 'rock';
+      staticMap[4][7] = 'rock';
+    }
+    // 岩山の岩と高山樹
+    [[2, 2], [4, 3], [15, 2], [17, 4], [3, 9], [16, 9], [4, 12], [15, 12]].forEach(([rx, ry]) => {
+      staticMap[ry][rx] = 'rock';
+    });
+    [[2, 6], [17, 6], [2, 13], [17, 13]].forEach(([tx, ty]) => {
+      staticMap[ty][tx] = 'tree';
+    });
+    LAMP_SPOTS = [[8, 5], [13, 5], [8, 12], [12, 12]];
+    LAMP_SPOTS.forEach(([lx, ly]) => {
+      if (staticMap[ly] && staticMap[ly][lx] === 'mountain') staticMap[ly][lx] = 'lamp';
+    });
+  } else if (area === 'secret_woods') {
+    // 秘密の森（未開の秘境：西＝森林）
+    for (let y = 6; y <= 8; y++) {
+      for (let x = 0; x <= 6; x++) staticMap[y][x] = 'path';
+    }
+    // 中央の神秘の湖（x=8..12, y=5..9）
+    for (let y = 5; y <= 9; y++) {
+      for (let x = 8; x <= 12; x++) staticMap[y][x] = 'water';
+    }
+    staticMap[7][7] = 'pier';
+    staticMap[7][8] = 'pier';
+    // 秘境の古木と巨岩
+    [[2, 2], [4, 2], [6, 3], [13, 2], [15, 3], [14, 6], [15, 9],
+     [2, 11], [4, 13], [7, 12], [11, 13], [14, 12], [15, 13]].forEach(([tx, ty]) => {
+      staticMap[ty][tx] = 'tree';
+    });
+    [[5, 10], [13, 10], [6, 4]].forEach(([rx, ry]) => {
+      staticMap[ry][rx] = 'rock';
+    });
+    LAMP_SPOTS = [[6, 5], [6, 9]];
+    LAMP_SPOTS.forEach(([lx, ly]) => {
+      if (staticMap[ly] && staticMap[ly][lx] === 'grass') staticMap[ly][lx] = 'lamp';
+    });
+    TALL_GRASS_SPOTS = [[3, 4], [4, 10], [9, 3], [13, 4], [9, 11], [13, 11]];
   }
 }
 
@@ -627,12 +804,12 @@ function getActiveVillagers() {
 
 // エリア別の住人配置（キミと育つ島準拠：街1に商店・工房組、緑地帯に案内役、海岸にリリー）
 const AREA_VILLAGER_SPOTS = {
-  goran:     { area: 'town1',      tx: 4,  ty: 6,  dir: 'down' },
-  chen:      { area: 'town1',      tx: 8,  ty: 6,  dir: 'down' },
-  lilia:     { area: 'town1',      tx: 4,  ty: 13, dir: 'down' },
-  ren:       { area: 'town1',      tx: 13, ty: 13, dir: 'down' },
-  mirabelle: { area: 'meadow_hub', tx: 8,  ty: 7,  dir: 'down' },
-  lily:      { area: 'beach',      tx: 11, ty: 7,  dir: 'down' }
+  goran:     { area: 'town1',      tx: 4,  ty: 6, dir: 'down' },
+  chen:      { area: 'town1',      tx: 8,  ty: 6, dir: 'down' },
+  lilia:     { area: 'town2',      tx: 6,  ty: 6, dir: 'down' },
+  ren:       { area: 'town2',      tx: 13, ty: 6, dir: 'down' },
+  mirabelle: { area: 'meadow_hub', tx: 8,  ty: 7, dir: 'down' },
+  lily:      { area: 'beach',      tx: 11, ty: 7, dir: 'down' }
 };
 
 function getVillagerArea(v) {
