@@ -339,14 +339,13 @@ function getTargetContext(tx, ty) {
   }
   if (t === 'well') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '井戸：じょうろに水をくむ' };
   if (t === 'water' || t === 'pier') {
-    if (isFarmArea() && state.projects.fish_pond && tx >= 13 && tx <= 14 && ty >= 12 && ty <= 13 && state.tool !== 'water') {
+    if (isFarmArea() && state.projects.fish_pond && tx >= 13 && tx <= 14 && ty >= 12 && ty <= 13) {
       const fp = state.fishPond || {};
       return {
         type: 'fish_pond', icon: '🐟', label: '養殖池',
         hint: fp.fishId ? `🐟 養殖池（${D.ITEMS[fp.fishId].name}×${fp.count}）${fp.productQty > 0 ? '：副産物あり！' : ''}` : '🐟 魚の養殖池：釣った魚を入れて増殖＆副産物を生産！'
       };
     }
-    if (state.tool === 'water') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
     const oceanSpot = getCurrentArea() === 'beach' || tx >= 20 || ty >= MAP_H - 3;
     return { type: 'fish', isOcean: oceanSpot, icon: '🎣', label: 'つり', hint: oceanSpot ? '海辺の桟橋：大物を狙って釣りをする！' : '池・川：タイミングよく魚を釣る！' };
   }
@@ -845,7 +844,7 @@ function performAction(overrideTile = null) {
   if (state.tool === 'water') {
     if (state.water <= 0) {
       SoundFX.error();
-      showToast('じょうろが空！井戸や池で水をくもう');
+      showToast('じょうろが空！牧場の井戸で水をくもう');
       return;
     }
     const valid = targetTiles.filter(t => {
