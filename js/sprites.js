@@ -4112,12 +4112,12 @@ window.Sprites = (function () {
   const EXTERNAL_BUILDINGS = [
     { target: 'house',     src: 'assets/sprites/buildings/house.png',       lw: 52, lh: 48 },
     { target: 'barn',      src: 'assets/sprites/buildings/barn.png',        lw: 52, lh: 46 },
-    { target: 'shopStall', src: 'assets/sprites/buildings/shop.png',        lw: 36, lh: 34 },
+    { target: 'shopStall', src: 'assets/sprites/buildings/shop.png',        lw: 38, lh: 35 },
     { target: 'shrine',    src: 'assets/sprites/buildings/shrine.png',      lw: 34, lh: 34, frames: 2 },
-    { cottage: 'goran',    src: 'assets/sprites/buildings/goran_house.png', lw: 36, lh: 34 },
-    { cottage: 'lily',     src: 'assets/sprites/buildings/lily_house.png',  lw: 36, lh: 34 },
-    { cottage: 'lilia',    src: 'assets/sprites/buildings/lilia_house.png', lw: 36, lh: 34 },
-    { cottage: 'ren',      src: 'assets/sprites/buildings/ren_house.png',   lw: 36, lh: 34 }
+    { cottage: 'goran',    src: 'assets/sprites/buildings/goran_house.png', lw: 50, lh: 46 },
+    { cottage: 'lily',     src: 'assets/sprites/buildings/lily_house.png',  lw: 50, lh: 46 },
+    { cottage: 'lilia',    src: 'assets/sprites/buildings/lilia_house.png', lw: 50, lh: 46 },
+    { cottage: 'ren',      src: 'assets/sprites/buildings/ren_house.png',   lw: 50, lh: 46 }
   ];
   EXTERNAL_BUILDINGS.forEach(cfg => {
     const img = new Image();
