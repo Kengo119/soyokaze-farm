@@ -107,11 +107,12 @@ function consumeItemFromBag(itemId, qtyNeeded) {
 }
 
 function findDogNear(tx, ty) {
-  if (!state.dog) return false;
+  if (!isFarmArea() || !state.dog) return false;
   return Math.hypot(state.dog.x - (tx * TILE + 8), state.dog.y - (ty * TILE + 8)) < 15;
 }
 
 function findAnimalNear(tx, ty) {
+  if (!isFarmArea()) return null;
   const cx = tx * TILE + TILE / 2;
   const cy = ty * TILE + TILE / 2;
   return state.animals.find(a => Math.hypot(a.x - cx, a.y - cy) < 16) || null;
@@ -120,7 +121,7 @@ function findAnimalNear(tx, ty) {
 function findVillagerAt(tx, ty) {
   const cx = tx * TILE + TILE / 2;
   const cy = ty * TILE + TILE / 2;
-  return getActiveVillagers().find(v => {
+  return getVillagersInCurrentArea().find(v => {
     const vs = getVillagerState(v);
     if (vs.atHome) return false;
     return Math.hypot(vs.x - cx, vs.y - cy) < 15;
@@ -141,10 +142,11 @@ function faceVillagerTowardPlayer(v) {
 }
 
 function findHerbAt(tx, ty) {
+  if (!isFarmArea()) return null;
   return state.herbs.find(h => h.tx === tx && h.ty === ty) || null;
 }
 
-// --- わが家 入室・退室フェード遷移（Fast Animations対応） ---
+// --- わが家 入室・退室・エリア移動フェード遷移（Fast Animations対応） ---
 function enterHouse() {
   if (isTransitioning || isSleeping || modalOpen) return;
   isTransitioning = true;
@@ -179,6 +181,7 @@ function exitHouse() {
   setTimeout(() => {
     try {
       state.location = 'farm';
+      rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
       state.player.x = 3.5 * TILE;
       state.player.y = 4.3 * TILE;
       state.player.dir = 'down';
@@ -187,6 +190,34 @@ function exitHouse() {
     } finally {
       elFadeCurtain.classList.remove('active');
       setTimeout(() => { isTransitioning = false; }, appSettings.fastAnim ? 45 : 160);
+    }
+  }, dur);
+}
+
+function travelToArea(areaId, spawnTx, spawnTy, dir = 'down') {
+  if (isTransitioning || isSleeping || modalOpen) return;
+  if (!AREA_META[areaId] || areaId === 'house') return;
+  isTransitioning = true;
+  tapTarget = null;
+  endFishing();
+  SoundFX.click();
+  const dur = appSettings.fastAnim ? 55 : 150;
+  elFadeCurtain.classList.add('active');
+  setTimeout(() => {
+    try {
+      state.location = areaId;
+      rebuildMap(state.projects, !!(state.autoChest && state.autoChest.unlocked));
+      resetVillagerStates();
+      state.player.x = spawnTx * TILE;
+      state.player.y = spawnTy * TILE;
+      state.player.dir = dir;
+      saveState();
+      updateHUD();
+      updateContextUI();
+      showToast(`${AREA_META[areaId].name} へ移動した！`);
+    } finally {
+      elFadeCurtain.classList.remove('active');
+      setTimeout(() => { isTransitioning = false; }, appSettings.fastAnim ? 45 : 140);
     }
   }, dur);
 }
@@ -308,7 +339,7 @@ function getTargetContext(tx, ty) {
   }
   if (t === 'well') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '井戸：じょうろに水をくむ' };
   if (t === 'water' || t === 'pier') {
-    if (state.projects.fish_pond && tx >= 13 && tx <= 14 && ty >= 12 && ty <= 13 && state.tool !== 'water') {
+    if (isFarmArea() && state.projects.fish_pond && tx >= 13 && tx <= 14 && ty >= 12 && ty <= 13 && state.tool !== 'water') {
       const fp = state.fishPond || {};
       return {
         type: 'fish_pond', icon: '🐟', label: '養殖池',
@@ -316,9 +347,11 @@ function getTargetContext(tx, ty) {
       };
     }
     if (state.tool === 'water') return { type: 'water_src', pxIcon: 'water', icon: '💧', label: '水くみ', hint: '水場：じょうろに水をくむ' };
-    const oceanSpot = tx >= 20 || ty >= MAP_H - 3;
-    return { type: 'fish', isOcean: oceanSpot, icon: '🎣', label: 'つり', hint: oceanSpot ? '海辺の桟橋：大物を狙って釣りをする！' : '池・泉：タイミングよく魚を釣る！' };
+    const oceanSpot = getCurrentArea() === 'beach' || tx >= 20 || ty >= MAP_H - 3;
+    return { type: 'fish', isOcean: oceanSpot, icon: '🎣', label: 'つり', hint: oceanSpot ? '海辺の桟橋：大物を狙って釣りをする！' : '池・川：タイミングよく魚を釣る！' };
   }
+
+  if (!isFarmArea()) return null;
 
   // 4a. Farm Debris (weed, twig, stone, stump — Stardew clearing!)
   const debKind = state.debris && state.debris[`${tx},${ty}`];
@@ -1730,7 +1763,7 @@ function update(dt) {
   if (!isIndoors() && !modalOpen && !isSleeping && !onTitleScreen) {
     const curMins = state.timeMinutes || 360;
     const speed = 20;
-    getActiveVillagers().forEach(v => {
+    getVillagersInCurrentArea().forEach(v => {
       const vs = getVillagerState(v);
       if (vs.talkHold > 0) {
         vs.talkHold = Math.max(0, vs.talkHold - dt);
@@ -2001,6 +2034,24 @@ function update(dt) {
     // 屋内の玄関マットで下方向に歩くと自然に外へ出る
     if (isIndoors() && vy > 0.25 && state.player.x >= 4.9 * TILE && state.player.x <= 7.1 * TILE && state.player.y >= 7.9 * TILE) {
       exitHouse();
+    } else if (!isIndoors() && !isTransitioning) {
+      // 屋外エリアの端の道・出口を歩くと隣接エリアへ自動遷移（キミと育つ島方式）
+      const ptx = Math.floor(state.player.x / TILE);
+      const pty = Math.floor(state.player.y / TILE);
+      const exits = getAreaExits(getCurrentArea());
+      for (const ex of exits) {
+        if (ptx >= ex.x1 && ptx <= ex.x2 && pty >= ex.y1 && pty <= ex.y2) {
+          const hitDir =
+            (ex.dir === 'right' && vx > 0.15) ||
+            (ex.dir === 'left'  && vx < -0.15) ||
+            (ex.dir === 'down'  && vy > 0.15) ||
+            (ex.dir === 'up'    && vy < -0.15);
+          if (hitDir) {
+            travelToArea(ex.to, ex.tx, ex.ty, ex.dir);
+            break;
+          }
+        }
+      }
     }
   } else {
     walkFrame = 0;

@@ -430,7 +430,7 @@ function render() {
         }
       } else if (t === 'plaza') {
         drawSpr(Sprites.plaza, px, py);
-      } else if ((t === 'sand' || (t === 'tree' && y >= MAP_H - 5 && y < MAP_H - 3)) && Sprites.sandTiles) {
+      } else if ((t === 'sand' || (t === 'tree' && getCurrentArea() === 'beach' && y >= 5 && y <= 10)) && Sprites.sandTiles) {
         drawSpr(Sprites.sandTiles[grassVariants[y][x] % Sprites.sandTiles.length], px, py);
         // 北側の草地から砂浜へなだらかにつながる縁
         if (y > 0 && staticMap[y - 1][x] === 'grass') {
@@ -539,7 +539,7 @@ function render() {
         drawSpr(grassSet[grassVariants[y][x]], px, py);
       }
 
-      const plot = state.plots[`${x},${y}`];
+      const plot = isFarmArea() ? state.plots[`${x},${y}`] : null;
       if (plot && plot.tilled) {
         drawSpr(plot.watered ? Sprites.soilWet : Sprites.soilDry, px, py);
         // Seamless HD Stardew autotile connection between adjacent tilled plots
@@ -614,8 +614,11 @@ function render() {
     });
   }
 
+  const curArea = getCurrentArea();
+  const inFarm = curArea === 'farm';
+
   // 1b2. Placed Farm Paths (wood_path / stone_path — drawn cleanly under crops/entities)
-  if (state.placedProps && Sprites.placedProps) {
+  if (inFarm && state.placedProps && Sprites.placedProps) {
     Object.entries(state.placedProps).forEach(([k, kind]) => {
       if (kind !== 'wood_path' && kind !== 'stone_path') return;
       const [pxt, pyt] = k.split(',').map(Number);
@@ -626,7 +629,7 @@ function render() {
   }
 
   // 1c. Farm Clearing Debris (weed, twig, stone, stump)
-  if (state.debris && Sprites.debris) {
+  if (inFarm && state.debris && Sprites.debris) {
     Object.entries(state.debris).forEach(([k, kind]) => {
       const [dx, dy] = k.split(',').map(Number);
       if (dx < startX || dx > endX || dy < startY || dy > endY) return;
@@ -636,18 +639,20 @@ function render() {
   }
 
   // 2. Wild Herbs & Placed Sprinklers
-  state.herbs.forEach(h => {
-    const spr = Sprites.herbs[h.id];
-    if (spr) drawSpr(spr, h.tx * TILE, h.ty * TILE);
-  });
-  Object.entries(state.sprinklers || {}).forEach(([k, kind]) => {
-    const [sx, sy] = k.split(',').map(Number);
-    const spr = kind === 'iridium_sprinkler' ? Sprites.iridiumSprinkler : kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
-    if (spr) drawSpr(spr, sx * TILE, sy * TILE);
-  });
+  if (inFarm) {
+    state.herbs.forEach(h => {
+      const spr = Sprites.herbs[h.id];
+      if (spr) drawSpr(spr, h.tx * TILE, h.ty * TILE);
+    });
+    Object.entries(state.sprinklers || {}).forEach(([k, kind]) => {
+      const [sx, sy] = k.split(',').map(Number);
+      const spr = kind === 'iridium_sprinkler' ? Sprites.iridiumSprinkler : kind === 'quality_sprinkler' ? Sprites.qualitySprinkler : Sprites.sprinkler;
+      if (spr) drawSpr(spr, sx * TILE, sy * TILE);
+    });
+  }
 
   // 2a. Placed Fences (with auto-connecting rails) & Flickering Torches
-  if (state.placedProps && Sprites.placedProps) {
+  if (inFarm && state.placedProps && Sprites.placedProps) {
     const torchFrame = Math.abs(Math.floor(animTime * 6)) % 2;
     Object.entries(state.placedProps).forEach(([k, kind]) => {
       if (kind === 'wood_path' || kind === 'stone_path') return;
@@ -674,12 +679,36 @@ function render() {
   }
 
   // 2b. Placed Scarecrows
-  if (state.scarecrows && Sprites.scarecrow) {
+  if (inFarm && state.scarecrows && Sprites.scarecrow) {
     Object.keys(state.scarecrows).forEach(k => {
       const [sx, sy] = k.split(',').map(Number);
       drawSpr(Sprites.scarecrow, sx * TILE, sy * TILE - 6);
     });
   }
+
+  // 2c. Area Exit Markers（キミと育つ島風：隣接エリアへの道案内矢印）
+  getAreaExits(curArea).forEach(ex => {
+    const cx = ((ex.x1 + ex.x2) / 2 + 0.5) * TILE;
+    const cy = ((ex.y1 + ex.y2) / 2 + 0.5) * TILE;
+    const bounce = Math.sin(animTime * 4.2) * 2;
+    const ox = ex.dir === 'right' ? -4 + bounce : ex.dir === 'left' ? 4 - bounce : 0;
+    const oy = ex.dir === 'down' ? -4 + bounce : ex.dir === 'up' ? 4 - bounce : 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 30, 12, 0.72)';
+    ctx.beginPath();
+    ctx.arc(cx + ox, cy + oy, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    const ax = cx + ox, ay = cy + oy;
+    if (ex.dir === 'right') { ctx.moveTo(ax + 3.5, ay); ctx.lineTo(ax - 2, ay - 3); ctx.lineTo(ax - 2, ay + 3); }
+    else if (ex.dir === 'left') { ctx.moveTo(ax - 3.5, ay); ctx.lineTo(ax + 2, ay - 3); ctx.lineTo(ax + 2, ay + 3); }
+    else if (ex.dir === 'down') { ctx.moveTo(ax, ay + 3.5); ctx.lineTo(ax - 3, ay - 2); ctx.lineTo(ax + 3, ay - 2); }
+    else { ctx.moveTo(ax, ay - 3.5); ctx.lineTo(ax - 3, ay + 2); ctx.lineTo(ax + 3, ay + 2); }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  });
 
   // 3. Stardew-style Tile Target Highlight (high-contrast corner brackets)
   const hlTiles = getToolTargetTiles();
@@ -707,21 +736,23 @@ function render() {
     ctx.fillRect(bx + TILE - 2.5, by + TILE - 1, 2, 0.5);
   });
 
-  // 4. Crops (viewport culled)
-  for (let y = startY; y <= endY; y++) {
-    for (let x = startX; x <= endX; x++) {
-      const plot = state.plots[`${x},${y}`];
-      if (!plot || !plot.crop) continue;
-      const def = D.CROPS[plot.crop.id];
-      if (!def) continue;
-      const ratio = plot.crop.age / def.days;
-      const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
-      const bob = stage === 3 ? (Math.sin(animTime * 4.5 + x + y) > 0 ? -1 : 0) : 0; // 熟した作物は1pxぴょこぴょこ
-      const cropSpr = Sprites.crops[plot.crop.id][stage];
-      ctx.drawImage(cropSpr, x * TILE + 1.5, y * TILE + 1.5 + bob, 13, 13);
-      if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
-        ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
-        ctx.fillRect(x * TILE + 11, y * TILE + 2, 1.5, 1.5);
+  // 4. Crops (viewport culled, farm area only)
+  if (inFarm) {
+    for (let y = startY; y <= endY; y++) {
+      for (let x = startX; x <= endX; x++) {
+        const plot = state.plots[`${x},${y}`];
+        if (!plot || !plot.crop) continue;
+        const def = D.CROPS[plot.crop.id];
+        if (!def) continue;
+        const ratio = plot.crop.age / def.days;
+        const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
+        const bob = stage === 3 ? (Math.sin(animTime * 4.5 + x + y) > 0 ? -1 : 0) : 0; // 熟した作物は1pxぴょこぴょこ
+        const cropSpr = Sprites.crops[plot.crop.id][stage];
+        ctx.drawImage(cropSpr, x * TILE + 1.5, y * TILE + 1.5 + bob, 13, 13);
+        if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
+          ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
+          ctx.fillRect(x * TILE + 11, y * TILE + 2, 1.5, 1.5);
+        }
       }
     }
   }
@@ -734,15 +765,18 @@ function render() {
   // HD-2D: 太陽・月の角度に連動する立体シルエット落ち影パス（地面レイヤー上に描画するため手前のキャラに被らない）
   if (isHd2dEnabled()) {
     const sh = getSunShadowParams(mins);
-    // 建物・施設の落ち影
-    drawGroundCastShadow(3.5 * TILE, 3.85 * TILE, 21, 34, sh);
-    drawGroundCastShadow(1.5 * TILE, 3.85 * TILE, 5.5, 14, sh);
-    drawGroundCastShadow(10 * TILE, 2.85 * TILE, 14, 22, sh);
-    drawGroundCastShadow(19.9 * TILE, 3.8 * TILE, 15, 24, sh);
-    drawGroundCastShadow(14.5 * TILE, 7.85 * TILE, 7.5, 16, sh);
-    drawGroundCastShadow(8.5 * TILE, 2.75 * TILE, 7, 15, sh);
-    drawGroundCastShadow(1.5 * TILE, 8.85 * TILE, 11, 22, sh);
-    if (state.projects.barn) drawGroundCastShadow(13.5 * TILE, 2.85 * TILE, 20, 30, sh);
+    // 建物・施設の落ち影（現在エリアのものだけ）
+    if (inFarm) {
+      drawGroundCastShadow(3.5 * TILE, 3.85 * TILE, 21, 34, sh);
+      drawGroundCastShadow(1.5 * TILE, 3.85 * TILE, 5.5, 14, sh);
+      drawGroundCastShadow(14.5 * TILE, 7.85 * TILE, 7.5, 16, sh);
+      drawGroundCastShadow(1.5 * TILE, 8.85 * TILE, 11, 22, sh);
+      if (state.projects.barn) drawGroundCastShadow(13.5 * TILE, 2.85 * TILE, 20, 30, sh);
+    } else if (curArea === 'town1') {
+      drawGroundCastShadow(8 * TILE, 4.85 * TILE, 14, 22, sh);
+      drawGroundCastShadow(6.5 * TILE, 4.75 * TILE, 7, 15, sh);
+      drawGroundCastShadow(19.9 * TILE, 4.8 * TILE, 15, 24, sh);
+    }
     LAMP_SPOTS.forEach(([lx, ly]) => drawGroundCastShadow(lx * TILE + 8, (ly + 0.85) * TILE, 4.5, 18, sh));
     // 可視範囲の木の落ち影
     for (let y = Math.max(0, startY - 1); y <= Math.min(MAP_H - 1, endY + 1); y++) {
@@ -753,26 +787,114 @@ function render() {
       }
     }
     // 住人・動物・ペット・主人公の落ち影
-    getActiveVillagers().forEach(v => {
+    getVillagersInCurrentArea().forEach(v => {
       const vs = getVillagerState(v);
       if (vs.atHome) return;
       drawGroundCastShadow(vs.x, vs.y + 6.4, 6.2, 18, sh);
     });
-    state.animals.forEach(a => drawGroundCastShadow(a.x, a.y + 4.5, a.type === 'cow' ? 8.5 : 5.2, a.type === 'cow' ? 14 : 9, sh));
-    if (state.dog) drawGroundCastShadow(state.dog.x, state.dog.y + 4.5, 5.5, 10, sh);
+    if (inFarm) {
+      state.animals.forEach(a => drawGroundCastShadow(a.x, a.y + 4.5, a.type === 'cow' ? 8.5 : 5.2, a.type === 'cow' ? 14 : 9, sh));
+      if (state.dog) drawGroundCastShadow(state.dog.x, state.dog.y + 4.5, 5.5, 10, sh);
+    }
     drawGroundCastShadow(state.player.x, state.player.y + 4.5, 6.4, 18, sh);
   }
 
   const drawables = [];
-  drawables.push({
-    sortY: 4 * TILE,
-    draw: () => {
-      const spr = Sprites.house;
-      if (spr && spr._ext) drawSpr(spr, 3.5 * TILE - spr._lw / 2, 4 * TILE - spr._lh);
-      else drawSpr(spr, 2 * TILE, 1 * TILE - 4);
+  if (inFarm) {
+    drawables.push({
+      sortY: 4 * TILE,
+      draw: () => {
+        const spr = Sprites.house;
+        if (spr && spr._ext) drawSpr(spr, 3.5 * TILE - spr._lw / 2, 4 * TILE - spr._lh);
+        else drawSpr(spr, 2 * TILE, 1 * TILE - 4);
+      }
+    });
+    // Red Mailbox beside farmhouse (1,3) with bouncing unread mail icon
+    drawables.push({
+      sortY: 4 * TILE,
+      draw: () => {
+        drawSpr(Sprites.mailbox, 1 * TILE, 3 * TILE - 4);
+        if (hasUnreadMail()) {
+          const mb = Math.round(Math.sin(animTime * 5.5) * 1.4);
+          ctx.fillStyle = '#3b2110'; ctx.fillRect(1 * TILE + 4, 3 * TILE - 11 + mb, 8, 6);
+          ctx.fillStyle = '#fffdf5'; ctx.fillRect(1 * TILE + 5, 3 * TILE - 10 + mb, 6, 4);
+          ctx.fillStyle = '#e11d48'; ctx.fillRect(1 * TILE + 7, 3 * TILE - 9 + mb, 2, 2);
+        }
+      }
+    });
+    drawables.push({ sortY: 8 * TILE, draw: () => drawSpr(Sprites.well, 14 * TILE, 7 * TILE - 4) });
+    // Mystical Forest Spirit Shrine (x=1, y=7..8)
+    drawables.push({
+      sortY: 9 * TILE,
+      draw: () => {
+        const spr = Sprites.shrine[shrineFrame];
+        if (spr && spr._ext) drawSpr(spr, 1.5 * TILE - spr._lw / 2, 9 * TILE - spr._lh);
+        else drawSpr(spr, 0.5 * TILE, 7 * TILE);
+      }
+    });
+    // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
+    const ownedMachineTypes = ['mayo', 'cheese', 'jar'].filter(m => (state.machines && state.machines[m] > 0));
+    ownedMachineTypes.forEach((mType, idx) => {
+      const mx = 5 * TILE + idx * 10 - 4;
+      const my = 2 * TILE - 2;
+      const jobsForType = (state.machineJobs || []).filter(j => j.machine === mType);
+      const isWorking = jobsForType.length > 0;
+      const isReady = jobsForType.some(j => mins >= j.readyAtMin);
+      const mFrame = isWorking ? (Math.abs(Math.floor(animTime * 6)) % 2) : 0;
+      drawables.push({
+        sortY: 3 * TILE - 2,
+        draw: () => {
+          drawSpr(Sprites.machines[mType][mFrame], mx, my);
+          if (isReady) {
+            const b = Math.round(Math.sin(animTime * 7) * 1.5);
+            ctx.fillStyle = '#3b2110'; ctx.fillRect(mx + 5, my - 7 + b, 6, 6);
+            ctx.fillStyle = '#86efac'; ctx.fillRect(mx + 6, my - 6 + b, 4, 4);
+          }
+        }
+      });
+    });
+    if (state.projects.barn) {
+      drawables.push({
+        sortY: 3 * TILE,
+        draw: () => {
+          const spr = Sprites.barn;
+          if (spr && spr._ext) drawSpr(spr, 13.5 * TILE - spr._lw / 2, 3 * TILE - spr._lh);
+          else drawSpr(spr, 12 * TILE, 0.75 * TILE - 4);
+        }
+      });
     }
-  });
-  // Villager Cottages & Workshops (Goran, Lily, Lilia, Ren)
+  } else if (curArea === 'town1') {
+    // 街1のショップ・掲示板・東の鉱山＆温泉
+    drawables.push({
+      sortY: 5 * TILE,
+      draw: () => {
+        const spr = Sprites.shopStall;
+        if (spr && spr._ext) drawSpr(spr, 8 * TILE - spr._lw / 2, 5 * TILE - spr._lh);
+        else drawSpr(spr, 7 * TILE, 3.5 * TILE - 2);
+      }
+    });
+    drawables.push({
+      sortY: 5 * TILE,
+      draw: () => {
+        drawSpr(Sprites.board, 6 * TILE, 4 * TILE - 6);
+        if (state.dailyQuest && !state.dailyQuest.completed) {
+          const bounce = Math.round(Math.sin(animTime * 6) * 1.5);
+          ctx.fillStyle = '#3b2110'; ctx.fillRect(6 * TILE + 5, 4 * TILE - 13 + bounce, 6, 7);
+          ctx.fillStyle = '#ffe066'; ctx.fillRect(6 * TILE + 6, 4 * TILE - 12 + bounce, 4, 5);
+          ctx.fillStyle = '#c92a1d'; ctx.fillRect(6 * TILE + 7, 4 * TILE - 11 + bounce, 2, 2); ctx.fillRect(6 * TILE + 7, 4 * TILE - 8 + bounce, 2, 1);
+        }
+      }
+    });
+    drawables.push({ sortY: 5 * TILE, draw: () => drawSpr(Sprites.mine, 19 * TILE - 2, 3 * TILE - 4) });
+    if (state.projects.hotspring && Sprites.hotSpring) {
+      drawables.push({
+        sortY: 5 * TILE,
+        draw: () => drawSpr(Sprites.hotSpring[shrineFrame], 17 * TILE, 3 * TILE - 2)
+      });
+    }
+  }
+
+  // Villager Cottages & Workshops (populated per active area)
   if (Sprites.cottages) {
     VILLAGER_COTTAGES.forEach(c => {
       const spr = Sprites.cottages[c.spriteKey];
@@ -783,104 +905,22 @@ function render() {
       });
     });
   }
-  // Red Mailbox beside farmhouse (1,3) with bouncing unread mail icon
-  drawables.push({
-    sortY: 4 * TILE,
-    draw: () => {
-      drawSpr(Sprites.mailbox, 1 * TILE, 3 * TILE - 4);
-      if (hasUnreadMail()) {
-        const mb = Math.round(Math.sin(animTime * 5.5) * 1.4);
-        ctx.fillStyle = '#3b2110'; ctx.fillRect(1 * TILE + 4, 3 * TILE - 11 + mb, 8, 6);
-        ctx.fillStyle = '#fffdf5'; ctx.fillRect(1 * TILE + 5, 3 * TILE - 10 + mb, 6, 4);
-        ctx.fillStyle = '#e11d48'; ctx.fillRect(1 * TILE + 7, 3 * TILE - 9 + mb, 2, 2);
-      }
-    }
-  });
-  drawables.push({
-    sortY: 3 * TILE,
-    draw: () => {
-      const spr = Sprites.shopStall;
-      if (spr && spr._ext) drawSpr(spr, 10 * TILE - spr._lw / 2, 3 * TILE - spr._lh);
-      else drawSpr(spr, 9 * TILE, 1.5 * TILE - 2);
-    }
-  });
-  drawables.push({ sortY: 4 * TILE, draw: () => drawSpr(Sprites.mine, 19 * TILE - 2, 2 * TILE - 4) });
-  if (state.projects.hotspring && Sprites.hotSpring) {
-    drawables.push({
-      sortY: 4 * TILE,
-      draw: () => drawSpr(Sprites.hotSpring[shrineFrame], 17 * TILE, 2 * TILE - 2)
-    });
-  }
-  drawables.push({ sortY: 8 * TILE, draw: () => drawSpr(Sprites.well, 14 * TILE, 7 * TILE - 4) });
-  // Bulletin Board with bouncing "!" badge if today's quest is unclaimed
-  drawables.push({
-    sortY: 3 * TILE,
-    draw: () => {
-      drawSpr(Sprites.board, 8 * TILE, 2 * TILE - 6);
-      if (state.dailyQuest && !state.dailyQuest.completed) {
-        const bounce = Math.round(Math.sin(animTime * 6) * 1.5);
-        ctx.fillStyle = '#3b2110'; ctx.fillRect(8 * TILE + 5, 2 * TILE - 13 + bounce, 6, 7);
-        ctx.fillStyle = '#ffe066'; ctx.fillRect(8 * TILE + 6, 2 * TILE - 12 + bounce, 4, 5);
-        ctx.fillStyle = '#c92a1d'; ctx.fillRect(8 * TILE + 7, 2 * TILE - 11 + bounce, 2, 2); ctx.fillRect(8 * TILE + 7, 2 * TILE - 8 + bounce, 2, 1);
-      }
-    }
-  });
-  // Mystical Forest Spirit Shrine (x=1, y=7..8)
-  drawables.push({
-    sortY: 9 * TILE,
-    draw: () => {
-      const spr = Sprites.shrine[shrineFrame];
-      if (spr && spr._ext) drawSpr(spr, 1.5 * TILE - spr._lw / 2, 9 * TILE - spr._lh);
-      else drawSpr(spr, 0.5 * TILE, 7 * TILE);
-    }
-  });
-  // Wooden Lampposts
+
+  // Wooden Lampposts (populated per active area)
   LAMP_SPOTS.forEach(([lx, ly]) => {
     drawables.push({
       sortY: (ly + 1) * TILE,
       draw: () => drawSpr(lampsLit ? Sprites.lampLit : Sprites.lampDay, lx * TILE, ly * TILE - 10)
     });
   });
-  // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
-  const ownedMachineTypes = ['mayo', 'cheese', 'jar'].filter(m => (state.machines && state.machines[m] > 0));
-  ownedMachineTypes.forEach((mType, idx) => {
-    const mx = 5 * TILE + idx * 10 - 4;
-    const my = 2 * TILE - 2;
-    const jobsForType = (state.machineJobs || []).filter(j => j.machine === mType);
-    const isWorking = jobsForType.length > 0;
-    const isReady = jobsForType.some(j => mins >= j.readyAtMin);
-    const mFrame = isWorking ? (Math.abs(Math.floor(animTime * 6)) % 2) : 0;
-    drawables.push({
-      sortY: 3 * TILE - 2,
-      draw: () => {
-        drawSpr(Sprites.machines[mType][mFrame], mx, my);
-        if (isReady) {
-          const b = Math.round(Math.sin(animTime * 7) * 1.5);
-          ctx.fillStyle = '#3b2110'; ctx.fillRect(mx + 5, my - 7 + b, 6, 6);
-          ctx.fillStyle = '#86efac'; ctx.fillRect(mx + 6, my - 6 + b, 4, 4);
-        }
-      }
-    });
-  });
-
-  if (state.projects.barn) {
-    drawables.push({
-      sortY: 3 * TILE,
-      draw: () => {
-        const spr = Sprites.barn;
-        if (spr && spr._ext) drawSpr(spr, 13.5 * TILE - spr._lw / 2, 3 * TILE - spr._lh);
-        else drawSpr(spr, 12 * TILE, 0.75 * TILE - 4);
-      }
-    });
-  }
 
   const treeLogW = treeSpr._ext ? treeSpr._lw : treeSpr.width / SPR;
   const treeLogH = treeSpr._ext ? treeSpr._lh : treeSpr.height / SPR;
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
       if (staticMap[y][x] === 'tree') {
-        const tap = state.tappers && state.tappers[`${x},${y}`];
-        const isBeachTree = y >= MAP_H - 5 && Sprites.palmTree;
+        const tap = inFarm && state.tappers && state.tappers[`${x},${y}`];
+        const isBeachTree = curArea === 'beach' && y >= 5 && y <= 10 && Sprites.palmTree;
         const tSpr = isBeachTree ? Sprites.palmTree : treeSpr;
         const tW = isBeachTree ? 28 : treeLogW;
         const tH = isBeachTree ? 32 : treeLogH;
@@ -904,9 +944,9 @@ function render() {
     }
   }
 
-  // Villagers (live scheduled position + 3x3 walk cycle + idle breathing; hidden when indoors at night)
+  // Villagers in the current area (live scheduled position + 3x3 walk cycle + idle breathing)
   const walkSeq = [0, 1, 0, 2];
-  getActiveVillagers().forEach(v => {
+  getVillagersInCurrentArea().forEach(v => {
     const vs = getVillagerState(v);
     if (vs.atHome) return;
     drawables.push({
@@ -939,38 +979,39 @@ function render() {
     ctx.restore();
   };
 
-  // Animals
+  // Animals & Active Partner Pet (farm area only)
   const aFrame = Math.abs(Math.floor(animTime * 2.5)) % 2;
-  state.animals.forEach(a => {
-    drawables.push({
-      sortY: a.y + 4,
-      draw: () => {
-        const spr = Sprites.animals[a.type][aFrame];
-        const lw = spr._ext ? spr._lw : spr.width / SPR;
-        const lh = spr._ext ? spr._lh : spr.height / SPR;
-        drawSprFlipped(spr, Math.round(a.x - lw / 2), Math.round(a.y - lh / 2), lw, a._facing === 'right');
-        if (a.hasProduct) {
-          ctx.fillStyle = '#3b2212';
-          ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 12 + Math.sin(animTime * 6)), 5, 5);
-          ctx.fillStyle = '#fde047';
-          ctx.fillRect(Math.round(a.x - 1), Math.round(a.y - 11 + Math.sin(animTime * 6)), 3, 3);
+  if (inFarm) {
+    state.animals.forEach(a => {
+      drawables.push({
+        sortY: a.y + 4,
+        draw: () => {
+          const spr = Sprites.animals[a.type][aFrame];
+          const lw = spr._ext ? spr._lw : spr.width / SPR;
+          const lh = spr._ext ? spr._lh : spr.height / SPR;
+          drawSprFlipped(spr, Math.round(a.x - lw / 2), Math.round(a.y - lh / 2), lw, a._facing === 'right');
+          if (a.hasProduct) {
+            ctx.fillStyle = '#3b2212';
+            ctx.fillRect(Math.round(a.x - 2), Math.round(a.y - 12 + Math.sin(animTime * 6)), 5, 5);
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(Math.round(a.x - 1), Math.round(a.y - 11 + Math.sin(animTime * 6)), 3, 3);
+          }
         }
-      }
+      });
     });
-  });
 
-  // Active Partner Pet (ポチ / ミケ / カメ吉)
-  if (state.dog) {
-    drawables.push({
-      sortY: state.dog.y + 4,
-      draw: () => {
-        const petFrames = Sprites.animals[state.activePet || 'dog'] || Sprites.animals.dog;
-        const spr = petFrames[aFrame];
-        const lw = spr._ext ? spr._lw : spr.width / SPR;
-        const lh = spr._ext ? spr._lh : spr.height / SPR;
-        drawSprFlipped(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2), lw, state.dog._facing === 'right');
-      }
-    });
+    if (state.dog) {
+      drawables.push({
+        sortY: state.dog.y + 4,
+        draw: () => {
+          const petFrames = Sprites.animals[state.activePet || 'dog'] || Sprites.animals.dog;
+          const spr = petFrames[aFrame];
+          const lw = spr._ext ? spr._lw : spr.width / SPR;
+          const lh = spr._ext ? spr._lh : spr.height / SPR;
+          drawSprFlipped(spr, Math.round(state.dog.x - lw / 2), Math.round(state.dog.y - lh / 2), lw, state.dog._facing === 'right');
+        }
+      });
+    }
   }
 
   // Player + Tool Swing Animation + Dynamic Reflections!
@@ -1276,20 +1317,23 @@ function render() {
       ctx.fill();
     };
 
-    // Warm radial halos for house, villager cottages, mine, lampposts, Spirit Shrine & player
-    drawGlow(2 * TILE + 14, 1 * TILE + 29, 18, 0.48);
-    drawGlow(2 * TILE + 34, 1 * TILE + 29, 18, 0.48);
+    // Warm radial halos for current area structures, lampposts & player
+    if (inFarm) {
+      drawGlow(2 * TILE + 14, 1 * TILE + 29, 18, 0.48);
+      drawGlow(2 * TILE + 34, 1 * TILE + 29, 18, 0.48);
+      Object.entries(state.placedProps || {}).forEach(([k, kind]) => {
+        if (kind !== 'torch') return;
+        const [tx, ty] = k.split(',').map(Number);
+        drawGlow(tx * TILE + 8, ty * TILE + 4, 22, 0.52, 'rgba(255, 200, 96, ');
+      });
+      drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');
+    } else if (curArea === 'town1') {
+      drawGlow(19 * TILE + 16, 3 * TILE + 12, 16, 0.45);
+    }
     VILLAGER_COTTAGES.forEach(c => {
       drawGlow(c.lightX, c.lightY, c.forge ? 24 : 20, c.forge ? 0.54 : 0.46, c.forge ? 'rgba(255, 168, 86, ' : 'rgba(255, 226, 128, ');
     });
-    drawGlow(19 * TILE + 16, 2 * TILE + 12, 16, 0.45);
     LAMP_SPOTS.forEach(([lx, ly]) => drawGlow(lx * TILE + 8, ly * TILE - 3, 24, 0.54));
-    Object.entries(state.placedProps || {}).forEach(([k, kind]) => {
-      if (kind !== 'torch') return;
-      const [tx, ty] = k.split(',').map(Number);
-      drawGlow(tx * TILE + 8, ty * TILE + 4, 22, 0.52, 'rgba(255, 200, 96, ');
-    });
-    drawGlow(1.5 * TILE, 8 * TILE, 22, 0.44, 'rgba(155, 255, 165, ');
     drawGlow(state.player.x, state.player.y - 4, 24, 0.28);
     ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
@@ -1297,6 +1341,30 @@ function render() {
 
   // HD-2D × Clear Glasses ポストプロセス（ゴッドレイ・光のボケ粒子・マイクロチルトシフト・ジオラマビネット）
   applyHd2dPostProcess(mins, false);
+
+  // 現在エリア名バッジ（下部中央・ジョイスティックとアクションボタンの間の空きスペース）
+  const areaMeta = AREA_META[curArea];
+  if (areaMeta) {
+    ctx.save();
+    ctx.font = '700 11px "Hiragino Sans", "Yu Gothic", sans-serif';
+    const text = areaMeta.name;
+    const tw = ctx.measureText(text).width;
+    const bw = tw + 18, bh = 22;
+    const bx = Math.round((viewW - bw) / 2);
+    const by = Math.round(viewH - bh - 12);
+    ctx.fillStyle = 'rgba(62, 34, 16, 0.84)';
+    ctx.strokeStyle = '#e7c27d';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff8e1';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
+    ctx.restore();
+  }
 }
 
 function handleResize() {
