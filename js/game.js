@@ -398,8 +398,11 @@ function getTargetContext(tx, ty) {
   const plot = state.plots[`${tx},${ty}`];
   if (plot && plot.crop) {
     const def = D.CROPS[plot.crop.id];
-    if (def && plot.crop.age >= def.days) {
-      return { type: 'harvest', icon: '🧺', label: 'しゅうかく', hint: `${def.name}が育った！収穫しよう` };
+    const cropDays = getPlotCropDays(plot);
+    if (def && plot.crop.age >= cropDays) {
+      const v = getPlotVariety(plot);
+      const vName = v ? v.name : def.name;
+      return { type: 'harvest', icon: '🧺', label: 'しゅうかく', hint: `${vName}が育った！収穫しよう（品種の種も入手）` };
     }
   }
   return null;
@@ -435,8 +438,10 @@ function updateContextUI() {
   if (plot && plot.crop) {
     const def = D.CROPS[plot.crop.id];
     if (def) {
-      const rem = Math.max(1, def.days - plot.crop.age);
-      elContextPrompt.textContent = `🌱 ${def.name}：収穫まであと${rem}日（${plot.watered ? '💧水やり済' : '乾き'}）`;
+      const v = getPlotVariety(plot);
+      const vName = v ? v.name : def.name;
+      const rem = Math.max(1, getPlotCropDays(plot) - plot.crop.age);
+      elContextPrompt.textContent = `🌱 ${vName}：収穫まであと${rem}日（${plot.watered ? '💧水やり済' : '乾き'}）`;
       elContextPrompt.classList.remove('hidden');
     } else {
       elContextPrompt.classList.add('hidden');
@@ -527,6 +532,10 @@ function rollHarvestQuality(plot) {
   const wat = (plot.crop && plot.crop.waterPoints) || 0;
   score += Math.min(24, (sun + wat) * 3);
   if (sun > 0 && wat > 0 && Math.abs(sun - wat * 2) <= 3) score += 12;
+  const v = getPlotVariety(plot);
+  if (v && v.traits && Number.isFinite(v.traits.sweetness)) {
+    score += (v.traits.sweetness - 50) * 0.25;
+  }
 
   if (score >= 74) return 3;
   if (score >= 40) return 2;
@@ -786,17 +795,24 @@ function performAction(overrideTile = null) {
       const key = `${tx},${ty}`;
       const plot = state.plots[key];
       const def = D.CROPS[plot.crop.id];
+      const variety = getPlotVariety(plot);
+      const cropDays = getPlotCropDays(plot);
+      const yieldQty = (variety && variety.traits && Number.isFinite(variety.traits.yield)) ? Math.max(1, variety.traits.yield) : 1;
       const quality = rollHarvestQuality(plot);
       const qInfo = D.QUALITIES[quality];
       const val = D.getItemValue(def.id, quality, false, state.wonderfuls.yellow, state.professions);
       const itemKey = makeItemKey(def.id, quality);
-      state.bag[itemKey] = (state.bag[itemKey] || 0) + 1;
+      state.bag[itemKey] = (state.bag[itemKey] || 0) + yieldQty;
+      if (variety && variety.id) {
+        if (!state.varietySeeds) state.varietySeeds = {};
+        state.varietySeeds[variety.id] = (state.varietySeeds[variety.id] || 0) + 1;
+      }
       recordDiscovery(def.id);
-      state.stats.harvests = (state.stats.harvests || 0) + 1;
+      state.stats.harvests = (state.stats.harvests || 0) + yieldQty;
       if (quality === 3) state.stats.star3 = (state.stats.star3 || 0) + 1;
       addSkillXp('farming', 10);
       if (def.regrow > 0) {
-        plot.crop.age = def.days - def.regrow;
+        plot.crop.age = Math.max(0, cropDays - def.regrow);
         plot.crop.sunPoints = 2;
         plot.crop.waterPoints = 1;
       } else {
@@ -805,7 +821,9 @@ function performAction(overrideTile = null) {
       }
       SoundFX.harvest();
       spawnParticles(wx, wy, qInfo.color, quality === 3 ? 18 : 12);
-      spawnFloatText(wx, wy - 6, `${qInfo.stars} ${def.name} (${val}G)`, qInfo.color);
+      const vLabel = variety ? variety.name : def.name;
+      const qtyTxt = yieldQty > 1 ? `×${yieldQty}` : '';
+      spawnFloatText(wx, wy - 6, `${qInfo.stars} ${vLabel}${qtyTxt} (${val * yieldQty}G) +🌱種`, qInfo.color);
       updateHUD();
       saveState();
       return;
@@ -903,12 +921,13 @@ function performAction(overrideTile = null) {
     if (!plot || !plot.tilled) { SoundFX.error(); showToast('まずクワで地面を耕そう！'); return; }
     if (plot.crop) { showToast('ここにはもう種がまかれているよ'); return; }
     if (state.sprinklers && state.sprinklers[`${tx},${ty}`]) { showToast('スプリンクラーの上にはまけないよ'); return; }
+    const activeVar = getActiveVarietyForCrop(seedId);
     state.seeds[seedId]--;
-    plot.crop = { id: seedId, age: 0, sunPoints: 0, waterPoints: 0 };
+    plot.crop = { id: seedId, varietyId: activeVar ? activeVar.id : null, age: 0, sunPoints: 0, waterPoints: 0 };
     if (state.tutorial) state.tutorial.step2 = true;
     SoundFX.seed();
     spawnParticles(wx, wy, '#86efac', 8);
-    spawnFloatText(wx, wy - 6, `${def.name}の種`, '#bbf7d0');
+    spawnFloatText(wx, wy - 6, `${activeVar ? activeVar.name : def.name}の種`, '#bbf7d0');
     updateHUD();
     saveState();
     return;
@@ -1648,9 +1667,10 @@ function setupControls() {
       const plot = state.plots[`${tx},${ty}`];
       if (plot && plot.crop) {
         const def = D.CROPS[plot.crop.id];
-        const rem = Math.max(0, def.days - plot.crop.age);
+        const pv = getPlotVariety(plot);
+        const rem = Math.max(0, getPlotCropDays(plot) - plot.crop.age);
         const est = D.getItemValue(def.id, plot.fertilized ? 2 : 1, true, state.wonderfuls.yellow, state.professions);
-        showToast(`🔍 ${def.name}：${rem === 0 ? '収穫OK！' : `あと${rem}日`}・${plot.watered ? '💧潤い' : '乾き'}・予想出荷${est}G`);
+        showToast(`🔍 ${pv ? pv.name : def.name}：${rem === 0 ? '収穫OK！' : `あと${rem}日`}・${plot.watered ? '💧潤い' : '乾き'}・予想出荷${est}G`);
         return;
       }
       const cInfo = getTargetContext(tx, ty);

@@ -610,12 +610,16 @@ function openHouseModal() {
     </div>
     <div class="house-btn-row">
       <button id="houseCraftBtn" class="mini-btn" type="button" style="padding:10px 8px;">🛠️ クラフト＆加工</button>
-      <button id="houseSleepBtn" class="primary-btn" type="button" style="padding:10px 8px;">🛏️ ベッドで休む</button>
+      <button id="houseBreedBtn" class="mini-btn" type="button" style="padding:10px 8px;background:#ecfdf5;border-color:#10b981;color:#065f46;">🧬 品種改良ラボ</button>
+    </div>
+    <div class="house-btn-row">
+      <button id="houseSleepBtn" class="primary-btn" type="button" style="padding:10px 8px;grid-column:1 / -1;">🛏️ ベッドで休む</button>
     </div>
   `;
   body.querySelector('#houseCookBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCookModal(); });
   body.querySelector('#houseDecorBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openHomeDecorModal('roof'); });
   body.querySelector('#houseCraftBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCraftModal('craft'); });
+  body.querySelector('#houseBreedBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); openCraftModal('breed'); });
   body.querySelector('#houseSleepBtn').addEventListener('click', () => { SoundFX.click(); closeAllModals(); startSleepSequence(); });
   document.getElementById('houseModal').classList.remove('hidden');
   saveState();
@@ -942,10 +946,210 @@ function placePropInFront(propId) {
   saveState();
 }
 
+const breedLabState = { cropId: 'turnip', parentA: '', parentB: '', lastChildId: null };
+
+function renderVarietySwatchHtml(v) {
+  if (!v || !window.Varieties) return '<div style="width:32px;height:32px;">🌱</div>';
+  const look = window.Varieties.describeLook(v);
+  const hPx = Math.max(10, Math.min(22, Math.round(look.stemHeight * 14)));
+  const dots = [];
+  const positions = [[15, 11], [9, 13], [21, 13], [12, 7], [19, 18]];
+  for (let i = 0; i < look.fruitCount && i < positions.length; i++) {
+    const [cx, cy] = positions[i];
+    dots.push(`<span style="position:absolute;left:${cx - 3}px;top:${cy - 3}px;width:6px;height:6px;border-radius:50%;background:${look.fruitColor.css};border:1px solid rgba(40,20,10,0.55);box-shadow:inset 1px 1px 0 rgba(255,255,255,0.6);"></span>`);
+  }
+  return `
+    <div style="position:relative;width:32px;height:32px;border-radius:8px;background:#f3f8e8;border:1.5px solid #a3c27a;flex-shrink:0;overflow:hidden;">
+      <span style="position:absolute;left:14px;bottom:3px;width:4px;height:${hPx}px;background:#4d8b31;border-radius:2px;"></span>
+      ${dots.join('')}
+    </div>
+  `;
+}
+
+function renderBreedingLab(sub, list) {
+  if (!window.Varieties) {
+    sub.textContent = '品種データ読み込み中…';
+    return;
+  }
+  if (!state.varietySeeds) state.varietySeeds = {};
+  const totalVars = Object.keys(state.varieties || {}).length;
+  const totalSeeds = Object.values(state.varietySeeds).reduce((s, n) => s + (n || 0), 0);
+  sub.innerHTML = `<span>登録品種: <strong>${totalVars}種</strong></span><span>所持品種の種: <strong>🌱${totalSeeds}個</strong></span>`;
+
+  const cropId = D.CROPS[breedLabState.cropId] ? breedLabState.cropId : D.CROP_IDS[0];
+  breedLabState.cropId = cropId;
+  const cropVars = Object.values(state.varieties || {}).filter(v => v.cropId === cropId)
+    .sort((a, b) => (b.generation - a.generation) || a.id.localeCompare(b.id));
+  if (!cropVars.length) return;
+
+  if (!cropVars.some(v => v.id === breedLabState.parentA)) breedLabState.parentA = cropVars[0].id;
+  if (!cropVars.some(v => v.id === breedLabState.parentB)) breedLabState.parentB = (cropVars[1] || cropVars[0]).id;
+
+  const pA = state.varieties[breedLabState.parentA] || cropVars[0];
+  const pB = state.varieties[breedLabState.parentB] || cropVars[0];
+  const seedA = state.varietySeeds[pA.id] || 0;
+  const seedB = state.varietySeeds[pB.id] || 0;
+  const sameParent = pA.id === pB.id;
+  const canBreed = sameParent ? seedA >= 2 : (seedA >= 1 && seedB >= 1);
+
+  // 1. 交配パネル（作物＆親2品種選択＋期待値の目安表示）
+  const est = window.Varieties.estimateBreedRange(pA, pB);
+  const ranges = window.Varieties.getTraitRanges();
+  const estPills = window.Varieties.TRAIT_KEYS.map(k => {
+    const r = ranges[k];
+    const e = est[k];
+    const valTxt = e.min === e.max ? `${e.min}${r.unit}` : `${e.min}〜${e.max}${r.unit}`;
+    return `<span style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:10.5px;">${r.label}: <strong>${valTxt}</strong></span>`;
+  }).join('');
+
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#ecfdf5;border:2px solid #10b981;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;';
+  card.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <strong style="font-size:13px;color:#065f46;">🧬 交配ラボ（自宅・工房）</strong>
+      <select id="breedCropSel" style="padding:4px 8px;border-radius:6px;border:1.5px solid #10b981;background:#fff;font-weight:700;font-size:12px;">
+        ${D.CROP_IDS.map(cid => `<option value="${cid}" ${cid === cropId ? 'selected' : ''}>${D.CROPS[cid].name}</option>`).join('')}
+      </select>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+      <div>
+        <div style="font-size:10.5px;font-weight:700;color:#047857;margin-bottom:2px;">親品種 A（🌱${seedA}）</div>
+        <select id="breedParentA" style="width:100%;padding:5px;border-radius:6px;border:1.5px solid #6ee7b7;background:#fff;font-size:11.5px;">
+          ${cropVars.map(v => `<option value="${v.id}" ${v.id === pA.id ? 'selected' : ''}>${v.name} (🌱${state.varietySeeds[v.id] || 0})</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <div style="font-size:10.5px;font-weight:700;color:#047857;margin-bottom:2px;">親品種 B（🌱${seedB}）</div>
+        <select id="breedParentB" style="width:100%;padding:5px;border-radius:6px;border:1.5px solid #6ee7b7;background:#fff;font-size:11.5px;">
+          ${cropVars.map(v => `<option value="${v.id}" ${v.id === pB.id ? 'selected' : ''}>${v.name} (🌱${state.varietySeeds[v.id] || 0})</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div style="background:#f0fdf4;border:1px dashed #34d399;border-radius:8px;padding:7px;">
+      <div style="font-size:11px;font-weight:700;color:#065f46;margin-bottom:4px;">📊 交配の期待値目安（実際の結果は交配してからのお楽しみ！）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;">${estPills}</div>
+    </div>
+    <button id="doBreedBtn" class="primary-btn" type="button" ${canBreed ? '' : 'disabled style="opacity:0.55;"'}>
+      ${canBreed ? '🧬 交配する（親の種 各1個 → 新品種誕生！）' : '🌱 親の種が足りないよ（畑で収穫すると種が手に入る！）'}
+    </button>
+  `;
+  card.querySelector('#breedCropSel').addEventListener('change', e => {
+    breedLabState.cropId = e.target.value;
+    breedLabState.parentA = '';
+    breedLabState.parentB = '';
+    breedLabState.lastChildId = null;
+    renderCraftContent();
+  });
+  card.querySelector('#breedParentA').addEventListener('change', e => {
+    breedLabState.parentA = e.target.value;
+    renderCraftContent();
+  });
+  card.querySelector('#breedParentB').addEventListener('change', e => {
+    breedLabState.parentB = e.target.value;
+    renderCraftContent();
+  });
+  const doBtn = card.querySelector('#doBreedBtn');
+  if (doBtn && canBreed) {
+    doBtn.addEventListener('click', () => {
+      if (sameParent) {
+        if ((state.varietySeeds[pA.id] || 0) < 2) return;
+        state.varietySeeds[pA.id] -= 2;
+      } else {
+        if ((state.varietySeeds[pA.id] || 0) < 1 || (state.varietySeeds[pB.id] || 0) < 1) return;
+        state.varietySeeds[pA.id] -= 1;
+        state.varietySeeds[pB.id] -= 1;
+      }
+      const child = window.Varieties.breed(pA, pB);
+      state.varieties[child.id] = child;
+      state.varietySeeds[child.id] = (state.varietySeeds[child.id] || 0) + 1;
+      breedLabState.lastChildId = child.id;
+      SoundFX.fanfare();
+      saveState();
+      updateHUD();
+      showToast(`🧬 新品種「${child.name}」が誕生！図鑑に登録されたよ！`);
+      renderCraftContent();
+    });
+  }
+  list.appendChild(card);
+
+  // 2. 直前に誕生した新品種のお披露目カード
+  if (breedLabState.lastChildId && state.varieties[breedLabState.lastChildId]) {
+    const ch = state.varieties[breedLabState.lastChildId];
+    const ct = ch.traits;
+    const isAct = state.activeVariety[ch.cropId] === ch.id;
+    const resCard = document.createElement('div');
+    resCard.className = 'item-row';
+    resCard.style.cssText = 'background:#fef3c7;border-color:#f59e0b;';
+    resCard.innerHTML = `
+      <div class="item-info">
+        ${renderVarietySwatchHtml(ch)}
+        <div>
+          <div class="item-title">✨ 誕生！${ch.name}</div>
+          <div class="item-meta">日数:${ct.days}日 収量:${ct.yield}個 甘味:${ct.sweetness} 耐寒:${ct.coldRes} 耐暑:${ct.heatRes} 耐病:${ct.pestRes} 日持:${ct.shelfLife}日</div>
+        </div>
+      </div>
+      <div class="item-actions">
+        ${isAct ? '<span class="upgrade-done">植付中</span>' : '<button id="equipNewVarBtn" class="mini-btn" type="button">★使う</button>'}
+      </div>
+    `;
+    const eqBtn = resCard.querySelector('#equipNewVarBtn');
+    if (eqBtn) {
+      eqBtn.addEventListener('click', () => {
+        state.activeVariety[ch.cropId] = ch.id;
+        SoundFX.click(); saveState();
+        showToast(`🌱 ${D.CROPS[ch.cropId].name}の植付品種を「${ch.name}」に変更！`);
+        renderCraftContent();
+      });
+    }
+    list.appendChild(resCard);
+  }
+
+  // 3. この作物の登録品種一覧＆植付品種（activeVariety）の切替
+  const head = document.createElement('div');
+  head.style.cssText = 'font-size:11.5px;font-weight:800;color:#5a3317;margin-top:4px;';
+  head.textContent = `🌾 ${D.CROPS[cropId].name}の品種一覧（種まきに使う品種を選択）`;
+  list.appendChild(head);
+
+  cropVars.forEach(v => {
+    const t = v.traits;
+    const isAct = state.activeVariety[cropId] === v.id;
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    if (isAct) row.style.cssText = 'background:#fffbeb;border-color:#d97706;';
+    row.innerHTML = `
+      <div class="item-info">
+        ${renderVarietySwatchHtml(v)}
+        <div>
+          <div class="item-title">${v.name} <span style="font-size:10px;color:#78441e;">(G${v.generation}・🌱${state.varietySeeds[v.id] || 0})</span></div>
+          <div class="item-meta">日数:${t.days}日 / 収量:${t.yield} / 甘:${t.sweetness} / 寒:${t.coldRes} / 暑:${t.heatRes} / 病:${t.pestRes} / 持:${t.shelfLife}日</div>
+        </div>
+      </div>
+      <div class="item-actions">
+        ${isAct ? '<span class="upgrade-done">植付中</span>' : '<button class="mini-btn useVarBtn" type="button">選択</button>'}
+      </div>
+    `;
+    const uBtn = row.querySelector('.useVarBtn');
+    if (uBtn) {
+      uBtn.addEventListener('click', () => {
+        state.activeVariety[cropId] = v.id;
+        SoundFX.click(); saveState();
+        showToast(`🌱 ${D.CROPS[cropId].name}の植付品種を「${v.name}」に変更！`);
+        renderCraftContent();
+      });
+    }
+    list.appendChild(row);
+  });
+}
+
 function renderCraftContent() {
   const sub = document.getElementById('craftSubbar');
   const list = document.getElementById('craftList');
   list.innerHTML = '';
+
+  if (currentCraftTab === 'breed') {
+    renderBreedingLab(sub, list);
+    return;
+  }
 
   if (currentCraftTab === 'craft') {
     sub.innerHTML = `
@@ -2525,6 +2729,54 @@ function renderBookContent() {
           updateHUD();
           renderBookContent();
           saveState();
+        });
+      }
+      list.appendChild(row);
+    });
+    return;
+  }
+
+  if (currentBookTab === 'varieties') {
+    const allVars = Object.values(state.varieties || {}).sort((a, b) => {
+      if (a.cropId !== b.cropId) return D.CROP_IDS.indexOf(a.cropId) - D.CROP_IDS.indexOf(b.cropId);
+      return (b.generation - a.generation) || a.id.localeCompare(b.id);
+    });
+    const bredCount = allVars.filter(v => v.generation > 0).length;
+    subbar.innerHTML = `登録品種: <strong>${allVars.length}種</strong>（新品種 <strong>${bredCount}種</strong>）`;
+    allVars.forEach(v => {
+      const t = v.traits;
+      const cropDef = D.CROPS[v.cropId] || { name: v.cropId };
+      const isAct = state.activeVariety && state.activeVariety[v.cropId] === v.id;
+      const seedCnt = (state.varietySeeds && state.varietySeeds[v.id]) || 0;
+      let parentNote = '在来種（初期品種）';
+      if (Array.isArray(v.parents) && v.parents.length === 2) {
+        const p1 = state.varieties[v.parents[0]];
+        const p2 = state.varieties[v.parents[1]];
+        parentNote = `親: ${(p1 ? p1.name : v.parents[0])} × ${(p2 ? p2.name : v.parents[1])}`;
+      }
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      if (v.generation > 0) row.style.cssText = 'background:#f0fdf4;border-color:#34d399;';
+      row.innerHTML = `
+        <div class="item-info">
+          ${renderVarietySwatchHtml(v)}
+          <div>
+            <div class="item-title">${v.name} <span style="font-size:10px;color:#047857;">[${cropDef.name} / G${v.generation}]</span></div>
+            <div class="item-meta">日数:${t.days}日 収量:${t.yield} 甘:${t.sweetness} 寒:${t.coldRes} 暑:${t.heatRes} 病:${t.pestRes} 持:${t.shelfLife}日</div>
+            <div class="item-meta" style="font-size:10px;color:#78441e;">${parentNote} ・ 種:🌱${seedCnt}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${isAct ? '<span class="upgrade-done">植付中</span>' : '<button class="mini-btn setBookVarBtn" type="button">使う</button>'}
+        </div>
+      `;
+      const btn = row.querySelector('.setBookVarBtn');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          state.activeVariety[v.cropId] = v.id;
+          SoundFX.click(); saveState();
+          showToast(`🌱 ${cropDef.name}の植付品種を「${v.name}」に変更！`);
+          renderBookContent();
         });
       }
       list.appendChild(row);

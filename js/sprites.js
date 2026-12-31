@@ -1156,6 +1156,203 @@ window.Sprites = (function () {
     return c;
   }
 
+  // --- 品種ごとの 32x32 HD-2D 作物スプライト生成（同じ品種ID＝毎回同じ姿） ---
+  function hashVarietySeed(str) {
+    let h = 2166136261 >>> 0;
+    const s = String(str || 'default');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h || 1;
+  }
+
+  function makeSeededRng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeHslRamp(col) {
+    const h = ((Math.round(col.h) % 360) + 360) % 360;
+    const s = Math.max(15, Math.min(96, Math.round(col.s)));
+    const l = Math.max(20, Math.min(82, Math.round(col.l)));
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+    return {
+      out:  `hsl(${h}, ${cl(s * 0.85, 18, 85)}%, ${cl(l - 24, 14, 34)}%)`,
+      dark: `hsl(${h}, ${cl(s * 0.95, 20, 92)}%, ${cl(l - 11, 20, 58)}%)`,
+      mid:  `hsl(${h}, ${s}%, ${l}%)`,
+      hi:   `hsl(${h}, ${cl(s * 0.92, 22, 95)}%, ${cl(l + 15, 42, 86)}%)`,
+      spec: `hsl(${h}, ${cl(s * 0.75, 20, 90)}%, ${cl(l + 28, 68, 96)}%)`
+    };
+  }
+
+  function createVarietyCropSprite(cropId, stage, variety) {
+    if (!variety || !window.Varieties || !window.Varieties.describeLook) {
+      return createCropSprite(cropId, stage);
+    }
+    const look = window.Varieties.describeLook(variety, cropId);
+    const seed = hashVarietySeed(`${variety.id}:${cropId}`);
+    const rng = makeSeededRng(seed);
+    const leaf = makeHslRamp(look.leafColor || { h: 116, s: 55, l: 42 });
+    const fruit = makeHslRamp(look.fruitColor || { h: 315, s: 65, l: 55 });
+    const stemLift = Math.max(-3, Math.min(4, Math.round((look.stemHeight - 1.0) * 7)));
+    const fruitCount = Math.max(1, Math.min(5, Math.round(look.fruitCount || 1)));
+    const jx = () => Math.round((rng() - 0.5) * 2);
+    const jy = () => Math.round((rng() - 0.5) * 2);
+
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+
+    if (stage === 0) {
+      [[8, 12], [20, 10], [14, 20], [22, 22], [9, 23]].forEach(([x, y]) => {
+        px(ctx, x, y + 2, 3, 1, fruit.out);
+        px(ctx, x, y, 3, 2, fruit.hi);
+        px(ctx, x, y, 1, 1, fruit.spec);
+      });
+      return c;
+    }
+
+    if (stage === 1) {
+      const ly = Math.max(11, 16 - Math.round(stemLift * 0.6));
+      pixelEllipse(ctx, 16, 25, 6, 2, 'rgba(20, 26, 14, 0.25)');
+      drawBlobCluster(ctx, [[12, ly, 4, 3], [20, ly, 4, 3], [16, ly + 4, 2, 5 + Math.max(0, stemLift)]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 12, ly - 1, 3, 2, leaf.hi);
+      pixelEllipse(ctx, 20, ly - 1, 3, 2, leaf.mid);
+      px(ctx, 11, ly - 2, 2, 1, leaf.spec);
+      return c;
+    }
+
+    if (stage === 2) {
+      const cy = Math.max(12, 18 - stemLift);
+      pixelEllipse(ctx, 16, 26, 10, 3, 'rgba(20, 26, 14, 0.25)');
+      drawBlobCluster(ctx, [
+        [16, cy, 9, 7], [10, cy - 2, 6, 5], [22, cy - 2, 6, 5], [16, cy - 6, 6, 5]
+      ], leaf.out, leaf.dark);
+      pixelEllipse(ctx, 16, cy - 3, 7, 5, leaf.mid);
+      pixelEllipse(ctx, 14, cy - 6, 5, 3, leaf.hi);
+      px(ctx, 13, cy - 7, 3, 1, leaf.spec);
+      // 蕾の色を品種の実の色でほのかに表現
+      px(ctx, 15 + jx(), cy - 4, 2, 2, fruit.hi);
+      return c;
+    }
+
+    // Stage 3: 品種の葉色・実色・実の数・茎の高さを反映した HD-2D 収穫ドット絵
+    pixelEllipse(ctx, 16, 27, 11, 3, 'rgba(20, 24, 12, 0.28)');
+    const topY = Math.max(4, 11 - stemLift);
+
+    // 実の配置スロット（1〜5個をバランス良く＋品種シードでわずかに個性付け）
+    const pickSlots = (slots, count) => slots.slice(0, count).map(([sx, sy]) => [
+      Math.max(6, Math.min(26, sx + jx())),
+      Math.max(6, Math.min(24, sy + jy()))
+    ]);
+
+    if (cropId === 'turnip') {
+      // 葉冠（茎の高さに応じて上下）
+      const leafY = Math.max(5, 8 - stemLift);
+      drawBlobCluster(ctx, [[12, leafY, 5, 4], [20, leafY, 5, 4], [16, leafY - 1, 5, 4]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 14, leafY - 2, 4, 2, leaf.hi);
+      px(ctx, 13, leafY - 3, 2, 1, leaf.spec);
+      if (fruitCount === 1) {
+        drawBlobCluster(ctx, [[16, 19, 9, 8], [16, 24, 5, 4]], fruit.out, '#f7f0e2');
+        pixelEllipse(ctx, 16, 15, 8, 4, fruit.mid);
+        pixelEllipse(ctx, 14, 14, 5, 2, fruit.hi);
+        pixelEllipse(ctx, 19, 22, 4, 4, '#dfd2bc');
+        px(ctx, 12, 18, 2, 4, '#ffffff');
+      } else {
+        const pts = pickSlots([[16, 19], [9, 21], [23, 21], [12, 15], [20, 15]], fruitCount);
+        pts.forEach(([bx, by], idx) => {
+          const rx = idx === 0 ? 6 : 4;
+          const ry = idx === 0 ? 6 : 4;
+          drawBlobCluster(ctx, [[bx, by, rx, ry]], fruit.out, '#f7f0e2');
+          pixelEllipse(ctx, bx, by - Math.max(1, ry - 3), rx - 1, Math.max(2, ry - 2), fruit.mid);
+          px(ctx, bx - 1, by - Math.max(1, ry - 3), 2, 1, fruit.spec);
+        });
+      }
+    } else if (cropId === 'potato' || cropId === 'yam') {
+      drawBlobCluster(ctx, [[16, topY, 10, 6], [10, topY - 1, 6, 4], [22, topY - 1, 6, 4]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 14, topY - 3, 6, 3, leaf.hi);
+      px(ctx, 13, topY - 4, 2, 1, leaf.spec);
+      const pts = pickSlots([[11, 21], [21, 22], [16, 18], [8, 17], [24, 18]], fruitCount);
+      pts.forEach(([bx, by]) => {
+        drawBlobCluster(ctx, [[bx, by, 5, 4]], fruit.out, fruit.mid);
+        pixelEllipse(ctx, bx - 1, by - 2, 3, 2, fruit.hi);
+        px(ctx, bx - 1, by + 1, 1, 1, fruit.dark);
+      });
+    } else if (cropId === 'strawberry' || cropId === 'tomato') {
+      const bushY = Math.max(11, 15 - Math.round(stemLift * 0.7));
+      drawBlobCluster(ctx, [[16, bushY, 11, 9], [10, bushY - 1, 6, 6], [22, bushY - 1, 6, 6]], leaf.out, leaf.dark);
+      pixelEllipse(ctx, 15, bushY - 4, 7, 4, leaf.mid);
+      pixelEllipse(ctx, 13, bushY - 5, 4, 2, leaf.hi);
+      const pts = pickSlots([[10, 19], [21, 20], [16, 13], [8, 13], [23, 14]], fruitCount);
+      pts.forEach(([bx, by]) => {
+        const r = cropId === 'tomato' ? 4 : 4;
+        drawBlobCluster(ctx, [[bx, by, r, cropId === 'strawberry' ? 5 : r]], fruit.out, fruit.mid);
+        px(ctx, bx - 2, by - 2, 2, 2, fruit.hi);
+        px(ctx, bx - 1, by - 2, 1, 1, fruit.spec);
+        if (cropId === 'strawberry') {
+          px(ctx, bx + 1, by + 1, 1, 1, '#ffe899');
+          px(ctx, bx - 1, by + 2, 1, 1, '#ffe899');
+        } else {
+          px(ctx, bx, by - 3, 2, 1, leaf.mid);
+        }
+      });
+    } else if (cropId === 'corn') {
+      const stalkH = Math.min(13, 10 + Math.max(0, stemLift));
+      const stalkY = Math.max(12, 16 - Math.round(stemLift * 0.5));
+      drawBlobCluster(ctx, [[16, stalkY, 5, stalkH], [8, stalkY + 1, 5, 4], [24, stalkY + 2, 5, 4]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 14, stalkY - 4, 3, 3, leaf.hi);
+      const pts = pickSlots([[16, 13], [11, 17], [21, 17], [13, 9], [19, 10]], fruitCount);
+      pts.forEach(([bx, by], idx) => {
+        const rw = idx === 0 ? 4 : 3;
+        const rh = idx === 0 ? 7 : 5;
+        drawBlobCluster(ctx, [[bx, by, rw, rh]], fruit.out, fruit.mid);
+        pixelEllipse(ctx, bx - 1, by - 1, Math.max(1, rw - 2), Math.max(2, rh - 2), fruit.hi);
+        px(ctx, bx - 1, by - rh + 2, 1, 3, fruit.spec);
+      });
+    } else if (cropId === 'melon' || cropId === 'pumpkin') {
+      const baseLeafY = Math.max(18, 22 - Math.round(stemLift * 0.5));
+      drawBlobCluster(ctx, [[16, baseLeafY, 12, 5]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 14, baseLeafY - 1, 8, 2, leaf.hi);
+      // 茎（stemHeight で高さ変化）
+      const stemTop = Math.max(2, 6 - stemLift);
+      px(ctx, 14, stemTop, 4, 6, leaf.out);
+      px(ctx, 15, stemTop + 1, 2, 4, leaf.hi);
+      if (fruitCount === 1) {
+        drawBlobCluster(ctx, [[16, 17, 10, 9]], fruit.out, fruit.mid);
+        pixelEllipse(ctx, 15, 16, 8, 7, fruit.hi);
+        pixelEllipse(ctx, 13, 14, 4, 3, fruit.spec);
+        [11, 16, 21].forEach(rx => px(ctx, rx, 10, 1, 13, fruit.dark));
+      } else {
+        const pts = pickSlots([[16, 18], [9, 20], [23, 20], [11, 13], [21, 13]], fruitCount);
+        pts.forEach(([bx, by], idx) => {
+          const rx = idx === 0 ? 7 : 5;
+          const ry = idx === 0 ? 6 : 4;
+          drawBlobCluster(ctx, [[bx, by, rx, ry]], fruit.out, fruit.mid);
+          pixelEllipse(ctx, bx - 1, by - 1, Math.max(2, rx - 2), Math.max(2, ry - 2), fruit.hi);
+          px(ctx, bx - 2, by - 2, 2, 1, fruit.spec);
+          px(ctx, bx, by - ry + 2, 1, ry * 2 - 3, fruit.dark);
+        });
+      }
+    } else {
+      // winterherb その他
+      const cy = Math.max(12, 17 - Math.round(stemLift * 0.6));
+      drawBlobCluster(ctx, [[16, cy + 2, 9, 7], [16, cy - 4, 5, 5]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 15, cy, 6, 4, leaf.hi);
+      const pts = pickSlots([[16, cy - 2], [10, cy + 1], [22, cy + 1], [12, cy - 5], [20, cy - 5]], fruitCount);
+      pts.forEach(([bx, by]) => {
+        drawBlobCluster(ctx, [[bx, by, 3, 4]], fruit.out, fruit.mid);
+        px(ctx, bx - 1, by - 2, 2, 2, fruit.hi);
+        px(ctx, bx, by - 2, 1, 1, fruit.spec);
+      });
+    }
+    return c;
+  }
+
   // --- 32x32 Wild Herbs & Secret Woods Forage ---
   function createHerb(type) {
     const c = makeCanvas(S, S);
@@ -3912,6 +4109,18 @@ window.Sprites = (function () {
   ['turnip', 'potato', 'strawberry', 'tomato', 'corn', 'melon', 'pumpkin', 'yam', 'winterherb'].forEach(id => {
     lib.crops[id] = [0, 1, 2, 3].map(st => createCropSprite(id, st));
   });
+
+  const varietyCropCache = new Map();
+  lib.getCropSprite = function (cropId, stage, variety = null) {
+    if (!variety || !variety.id || !window.Varieties) {
+      return lib.crops[cropId] ? lib.crops[cropId][stage] : null;
+    }
+    const key = `${cropId}:${stage}:${variety.id}`;
+    if (!varietyCropCache.has(key)) {
+      varietyCropCache.set(key, createVarietyCropSprite(cropId, stage, variety));
+    }
+    return varietyCropCache.get(key);
+  };
 
   lib.cropIconUrl = function (cropId) {
     return lib.crops[cropId] ? lib.crops[cropId][3].toDataURL() : '';

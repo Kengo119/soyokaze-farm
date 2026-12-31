@@ -1,5 +1,5 @@
 // Game Data Definitions for Soyokaze Island (Stardew Valley & Harvest Moon inspired)
-window.GameData = (function () {
+(typeof window !== 'undefined' ? window : globalThis).GameData = (function () {
   const SEASONS = ['はる', 'なつ', 'あき', 'ふゆ'];
 
   const WEATHERS = {
@@ -865,6 +865,57 @@ window.GameData = (function () {
     return val;
   }
 
+  // 作物品種の形質範囲（成長日数・収量・甘味・耐寒・耐暑・病害虫耐性・日持ち）
+  const TRAIT_RANGES = {
+    days:      { key: 'days',      label: '成長日数',   min: 1, max: 10,  step: 1, unit: '日', lowerIsBetter: true  },
+    yield:     { key: 'yield',     label: '収量',       min: 1, max: 5,   step: 1, unit: '個', lowerIsBetter: false },
+    sweetness: { key: 'sweetness', label: '甘味',       min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
+    coldRes:   { key: 'coldRes',   label: '耐寒',       min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
+    heatRes:   { key: 'heatRes',   label: '耐暑',       min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
+    pestRes:   { key: 'pestRes',   label: '病害虫耐性', min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
+    shelfLife: { key: 'shelfLife', label: '日持ち',     min: 1, max: 14,  step: 1, unit: '日', lowerIsBetter: false }
+  };
+
+  // 既存9作物の初期品種（第0世代・在来種）
+  const INITIAL_VARIETIES = {
+    turnip: {
+      id: 'turnip_v0', cropId: 'turnip', name: '在来カブ', generation: 0, parents: null, baseHue: 315,
+      traits: { days: 2, yield: 1, sweetness: 42, coldRes: 68, heatRes: 35, pestRes: 50, shelfLife: 6 }
+    },
+    potato: {
+      id: 'potato_v0', cropId: 'potato', name: '在来ジャガイモ', generation: 0, parents: null, baseHue: 36,
+      traits: { days: 4, yield: 2, sweetness: 35, coldRes: 55, heatRes: 48, pestRes: 58, shelfLife: 10 }
+    },
+    strawberry: {
+      id: 'strawberry_v0', cropId: 'strawberry', name: '在来イチゴ', generation: 0, parents: null, baseHue: 350,
+      traits: { days: 5, yield: 2, sweetness: 68, coldRes: 52, heatRes: 38, pestRes: 40, shelfLife: 3 }
+    },
+    tomato: {
+      id: 'tomato_v0', cropId: 'tomato', name: '在来トマト', generation: 0, parents: null, baseHue: 8,
+      traits: { days: 4, yield: 2, sweetness: 54, coldRes: 28, heatRes: 70, pestRes: 46, shelfLife: 5 }
+    },
+    corn: {
+      id: 'corn_v0', cropId: 'corn', name: '在来トウモロコシ', generation: 0, parents: null, baseHue: 48,
+      traits: { days: 6, yield: 2, sweetness: 60, coldRes: 38, heatRes: 72, pestRes: 54, shelfLife: 6 }
+    },
+    melon: {
+      id: 'melon_v0', cropId: 'melon', name: '在来メロン', generation: 0, parents: null, baseHue: 98,
+      traits: { days: 6, yield: 1, sweetness: 75, coldRes: 20, heatRes: 76, pestRes: 35, shelfLife: 5 }
+    },
+    pumpkin: {
+      id: 'pumpkin_v0', cropId: 'pumpkin', name: '在来カボチャ', generation: 0, parents: null, baseHue: 28,
+      traits: { days: 5, yield: 1, sweetness: 58, coldRes: 58, heatRes: 50, pestRes: 60, shelfLife: 12 }
+    },
+    yam: {
+      id: 'yam_v0', cropId: 'yam', name: '在来サツマイモ', generation: 0, parents: null, baseHue: 325,
+      traits: { days: 3, yield: 2, sweetness: 64, coldRes: 45, heatRes: 62, pestRes: 56, shelfLife: 9 }
+    },
+    winterherb: {
+      id: 'winterherb_v0', cropId: 'winterherb', name: '在来ふゆハーブ', generation: 0, parents: null, baseHue: 188,
+      traits: { days: 3, yield: 1, sweetness: 32, coldRes: 85, heatRes: 20, pestRes: 65, shelfLife: 7 }
+    }
+  };
+
   return {
     SEASONS,
     WEATHERS,
@@ -872,6 +923,8 @@ window.GameData = (function () {
     QUALITIES,
     CROPS,
     CROP_IDS: Object.keys(CROPS),
+    TRAIT_RANGES,
+    INITIAL_VARIETIES,
     ITEMS,
     CRAFTS,
     ARTISAN_RECIPES,
@@ -906,3 +959,6 @@ window.GameData = (function () {
     ALL_ENCYCLOPEDIA_IDS: [...Object.keys(CROPS), ...Object.keys(ITEMS).filter(k => k !== 'blue_feather')]
   };
 })();
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = (typeof window !== 'undefined' ? window : globalThis).GameData;
+}

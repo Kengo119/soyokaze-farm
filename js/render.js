@@ -736,7 +736,7 @@ function render() {
     ctx.fillRect(bx + TILE - 2.5, by + TILE - 1, 2, 0.5);
   });
 
-  // 4. Crops (viewport culled, farm area only)
+  // 4. Crops (viewport culled, farm area only, HD-2D variety sprites!)
   if (inFarm) {
     for (let y = startY; y <= endY; y++) {
       for (let x = startX; x <= endX; x++) {
@@ -744,13 +744,17 @@ function render() {
         if (!plot || !plot.crop) continue;
         const def = D.CROPS[plot.crop.id];
         if (!def) continue;
-        const ratio = plot.crop.age / def.days;
+        const cropDays = getPlotCropDays(plot);
+        const ratio = plot.crop.age / Math.max(1, cropDays);
         const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
         const bob = stage === 3 ? (Math.sin(animTime * 4.5 + x + y) > 0 ? -1 : 0) : 0; // 熟した作物は1pxぴょこぴょこ
-        const cropSpr = Sprites.crops[plot.crop.id][stage];
-        ctx.drawImage(cropSpr, x * TILE + 1.5, y * TILE + 1.5 + bob, 13, 13);
+        const variety = getPlotVariety(plot);
+        const cropSpr = (Sprites.getCropSprite && variety)
+          ? Sprites.getCropSprite(plot.crop.id, stage, variety)
+          : Sprites.crops[plot.crop.id][stage];
+        if (cropSpr) ctx.drawImage(cropSpr, x * TILE + 1.5, y * TILE + 1.5 + bob, 13, 13);
         if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
-          ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
+          ctx.fillStyle = (variety && variety.generation > 0) ? '#f9a8d4' : (plot.fertilized ? '#fde047' : '#fff9c4');
           ctx.fillRect(x * TILE + 11, y * TILE + 2, 1.5, 1.5);
         }
       }

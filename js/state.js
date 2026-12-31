@@ -507,6 +507,36 @@ function getMapBounds() {
   return isIndoors() ? { w: HOUSE_W, h: HOUSE_H } : { w: MAP_W, h: MAP_H };
 }
 
+function getVarietyById(vid, fallbackCropId = null) {
+  if (typeof state !== 'undefined' && state && state.varieties && vid && state.varieties[vid]) {
+    return state.varieties[vid];
+  }
+  if (fallbackCropId) {
+    const activeId = typeof state !== 'undefined' && state && state.activeVariety && state.activeVariety[fallbackCropId];
+    if (activeId && state.varieties && state.varieties[activeId]) return state.varieties[activeId];
+    if (D.INITIAL_VARIETIES && D.INITIAL_VARIETIES[fallbackCropId]) return D.INITIAL_VARIETIES[fallbackCropId];
+  }
+  return null;
+}
+
+function getActiveVarietyForCrop(cropId) {
+  const activeId = typeof state !== 'undefined' && state && state.activeVariety && state.activeVariety[cropId];
+  return getVarietyById(activeId, cropId);
+}
+
+function getPlotVariety(plot) {
+  if (!plot || !plot.crop) return null;
+  return getVarietyById(plot.crop.varietyId, plot.crop.id);
+}
+
+function getPlotCropDays(plot) {
+  if (!plot || !plot.crop) return 1;
+  const v = getPlotVariety(plot);
+  if (v && v.traits && Number.isFinite(v.traits.days)) return Math.max(1, v.traits.days);
+  const def = D.CROPS && D.CROPS[plot.crop.id];
+  return def ? def.days : 1;
+}
+
 function isFarmZone(x, y) {
   if (!isFarmArea()) return false;
   if (!staticMap[y] || staticMap[y][x] !== 'grass') return false;
@@ -661,6 +691,9 @@ function createInitialState() {
     hotSpringUsedToday: false,
     dailyServices: {},
     fishingBuff: false,
+    varieties: window.Varieties ? window.Varieties.createInitialVarieties() : {},
+    activeVariety: window.Varieties ? window.Varieties.createInitialActiveMap() : {},
+    varietySeeds: {},
     shinyDiscovered: {},
     museumDonated: {},
     museumClaimed: {},
@@ -1178,6 +1211,36 @@ function sanitizeState(parsed) {
   merged.hotSpringUsedToday = !!parsed.hotSpringUsedToday;
   merged.dailyServices = (parsed.dailyServices && typeof parsed.dailyServices === 'object' && !Array.isArray(parsed.dailyServices)) ? Object.assign({}, parsed.dailyServices) : {};
   merged.fishingBuff = !!parsed.fishingBuff;
+  // 品種データ（既存セーブには全9作物の初期品種を補完し、保存済み品種も形質範囲内へ正規化）
+  const baseVarieties = window.Varieties ? window.Varieties.createInitialVarieties() : {};
+  const mergedVarieties = Object.assign({}, baseVarieties);
+  if (parsed.varieties && typeof parsed.varieties === 'object' && !Array.isArray(parsed.varieties)) {
+    Object.keys(parsed.varieties).forEach(vid => {
+      const rawV = parsed.varieties[vid];
+      if (!rawV || typeof rawV !== 'object') return;
+      const cleanV = window.Varieties ? window.Varieties.sanitizeVariety(Object.assign({ id: vid }, rawV), rawV.cropId) : rawV;
+      if (cleanV && cleanV.id) mergedVarieties[cleanV.id] = cleanV;
+    });
+  }
+  merged.varieties = mergedVarieties;
+  const baseActive = window.Varieties ? window.Varieties.createInitialActiveMap() : {};
+  const parsedActive = (parsed.activeVariety && typeof parsed.activeVariety === 'object' && !Array.isArray(parsed.activeVariety)) ? parsed.activeVariety : {};
+  const mergedActive = Object.assign({}, baseActive);
+  Object.keys(baseActive).forEach(cropId => {
+    const candidateId = parsedActive[cropId];
+    if (candidateId && mergedVarieties[candidateId] && mergedVarieties[candidateId].cropId === cropId) {
+      mergedActive[cropId] = candidateId;
+    }
+  });
+  merged.activeVariety = mergedActive;
+  const mergedVarSeeds = {};
+  if (parsed.varietySeeds && typeof parsed.varietySeeds === 'object' && !Array.isArray(parsed.varietySeeds)) {
+    Object.keys(parsed.varietySeeds).forEach(vid => {
+      const cnt = Math.floor(Number(parsed.varietySeeds[vid]) || 0);
+      if (cnt > 0 && mergedVarieties[vid]) mergedVarSeeds[vid] = cnt;
+    });
+  }
+  merged.varietySeeds = mergedVarSeeds;
   merged.shinyDiscovered = Object.assign({}, parsed.shinyDiscovered || {});
   merged.museumDonated = Object.assign({}, parsed.museumDonated || {});
   merged.museumClaimed = Object.assign({}, parsed.museumClaimed || {});
