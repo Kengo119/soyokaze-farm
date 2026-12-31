@@ -205,6 +205,11 @@
     const s = Math.round(clampNumber(42 + t.sweetness * 0.42 + t.pestRes * 0.10, 25, 96));
     const l = Math.round(clampNumber(48 + (t.coldRes - t.heatRes) * 0.12 + (t.shelfLife - 7) * 0.45, 32, 82));
 
+    // 葉の色（HSL）：耐寒で青緑寄り、耐暑で明るい黄緑寄り、病害虫耐性で濃く力強い緑に
+    const lh = Math.round(clampNumber(116 + (t.coldRes - 50) * 0.28 - (t.heatRes - 50) * 0.22, 82, 168));
+    const ls = Math.round(clampNumber(46 + t.pestRes * 0.32 + t.sweetness * 0.06, 30, 86));
+    const ll = Math.round(clampNumber(40 + (100 - t.pestRes) * 0.07 + (t.coldRes - t.heatRes) * 0.05, 28, 56));
+
     // 実の数：収量（1〜5）をそのまま反映
     const fruitCount = clampTrait('yield', t.yield);
 
@@ -219,6 +224,12 @@
         s,
         l,
         css: `hsl(${h}, ${s}%, ${l}%)`
+      },
+      leafColor: {
+        h: lh,
+        s: ls,
+        l: ll,
+        css: `hsl(${lh}, ${ls}%, ${ll}%)`
       },
       fruitCount,
       stemHeight,
