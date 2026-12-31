@@ -868,7 +868,7 @@
   // 作物品種の形質範囲（成長日数・収量・甘味・耐寒・耐暑・病害虫耐性・日持ち）
   const TRAIT_RANGES = {
     days:      { key: 'days',      label: '成長日数',   min: 1, max: 10,  step: 1, unit: '日', lowerIsBetter: true  },
-    yield:     { key: 'yield',     label: '収量',       min: 1, max: 5,   step: 1, unit: '個', lowerIsBetter: false },
+    yield:     { key: 'yield',     label: '収量',       min: 1, max: 6,   step: 1, unit: '個', lowerIsBetter: false },
     sweetness: { key: 'sweetness', label: '甘味',       min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
     coldRes:   { key: 'coldRes',   label: '耐寒',       min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
     heatRes:   { key: 'heatRes',   label: '耐暑',       min: 0, max: 100, step: 1, unit: '',   lowerIsBetter: false },
