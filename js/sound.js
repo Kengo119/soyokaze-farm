@@ -347,9 +347,17 @@ window.SoundFX = (function () {
         playNoiseBurst(0.034, 480, 0.030, 'sfx', 'lowpass', 0.9);
       } else if (surface === 'snow') {
         playNoiseBurst(0.040, 2200, 0.025, 'sfx', 'bandpass', 1.2);
+      } else if (surface === 'sand') {
+        playNoiseBurst(0.036, 1450, 0.022, 'sfx', 'bandpass', 0.9);
       } else {
         playNoiseBurst(0.028, 1050, 0.020, 'sfx', 'bandpass', 1.3);
       }
+    },
+    // スタバレ風の「ポコッ！」と気持ちいいアイテム回収SE
+    pickup() {
+      const jitter = (Math.random() - 0.5) * 70;
+      playTone(540 + jitter, 0.055, 'sine', 0.085, 0, 960 + jitter);
+      playTone(820 + jitter, 0.045, 'triangle', 0.045, 0.025, 1180 + jitter);
     },
     hoe() {
       playTone(160, 0.08, 'triangle', 0.14, 0, 75);

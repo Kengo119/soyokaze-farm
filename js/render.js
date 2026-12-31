@@ -395,9 +395,14 @@ function render() {
   ctx.fillStyle = state.seasonIndex === 3 ? '#7c9eb5' : state.seasonIndex === 2 ? '#755322' : '#2a5926';
   ctx.fillRect(0, 0, viewW, viewH);
 
-  // 台風時の微小カメラシェイク（Math.sin で ±1.2px 程度）
-  const shakeX = state.weather === 'storm' ? Math.sin(animTime * 37) * 1.2 : 0;
-  const shakeY = state.weather === 'storm' ? Math.sin(animTime * 29 + 1.7) * 0.9 : 0;
+  // 台風時＋アクション手応え（ヒットストップ連動）の微小カメラシェイク
+  const impactMag = (cameraShake && cameraShake.time > 0)
+    ? cameraShake.power * (cameraShake.time / Math.max(0.01, cameraShake.maxTime))
+    : 0;
+  const impX = impactMag > 0 ? Math.sin(animTime * 95 + 0.5) * impactMag : 0;
+  const impY = impactMag > 0 ? Math.cos(animTime * 83) * impactMag * 0.75 : 0;
+  const shakeX = (state.weather === 'storm' ? Math.sin(animTime * 37) * 1.2 : 0) + impX;
+  const shakeY = (state.weather === 'storm' ? Math.sin(animTime * 29 + 1.7) * 0.9 : 0) + impY;
 
   ctx.save();
   ctx.scale(scale, scale);
@@ -1055,6 +1060,30 @@ function render() {
         ctx.restore();
       }
       drawSpr(spr, Math.round(state.player.x - lw / 2), Math.round(state.player.y - (lh - 6) + swingOffset));
+      // スタバレ風：種・肥料を装備中は頭上にふわっと掲げて表示
+      if (!actionSwing && !(toolCharge && toolCharge.active && toolCharge.time > 0.12)) {
+        const holdBob = Math.round(Math.sin(animTime * 4.2) * 0.8);
+        if (state.tool === 'seed' && state.selectedSeed && (state.seeds[state.selectedSeed] || 0) > 0) {
+          const activeVar = (typeof getActiveVarietyForCrop === 'function') ? getActiveVarietyForCrop(state.selectedSeed) : null;
+          const holdSpr = (Sprites.getCropSprite && activeVar)
+            ? Sprites.getCropSprite(state.selectedSeed, 3, activeVar)
+            : (Sprites.crops && Sprites.crops[state.selectedSeed] ? Sprites.crops[state.selectedSeed][3] : null);
+          if (holdSpr) {
+            const hx = Math.round(state.player.x - 5.5);
+            const hy = Math.round(state.player.y - lh - 2 + holdBob);
+            ctx.drawImage(holdSpr, hx, hy, 11, 11);
+          }
+        } else if (state.tool === 'fertilizer' && (state.fertilizer || 0) > 0) {
+          const hx = Math.round(state.player.x - 3.5);
+          const hy = Math.round(state.player.y - lh + 1 + holdBob);
+          ctx.fillStyle = '#3b2110';
+          ctx.fillRect(hx - 1, hy - 1, 9, 8);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(hx, hy, 7, 6);
+          ctx.fillStyle = '#a16207';
+          ctx.fillRect(hx + 2, hy + 2, 3, 2);
+        }
+      }
       if (toolCharge && toolCharge.active && toolCharge.time > 0.12) {
         const pct = Math.min(1, toolCharge.time / 0.85);
         const bx = Math.round(state.player.x - 9);
@@ -1074,6 +1103,36 @@ function render() {
       }
     }
   });
+
+  // スタバレ風：ポンッと跳ねて吸い込まれるドロップアイテム描画
+  if (typeof droppedItems !== 'undefined' && droppedItems.length > 0) {
+    droppedItems.forEach(d => {
+      drawables.push({
+        sortY: d.y + 5,
+        draw: () => {
+          const shScale = Math.max(0.45, 1 - d.z / 28);
+          ctx.fillStyle = 'rgba(20, 14, 8, 0.34)';
+          ctx.beginPath();
+          ctx.ellipse(Math.round(d.x), Math.round(d.y + 3), 3.6 * shScale, 1.5 * shScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          const drawY = Math.round(d.y - d.z);
+          const cropSpr = (d.variety && Sprites.getCropSprite)
+            ? Sprites.getCropSprite(d.itemId, 3, d.variety)
+            : (Sprites.crops && Sprites.crops[d.itemId] ? Sprites.crops[d.itemId][3] : null);
+          if (cropSpr) {
+            ctx.drawImage(cropSpr, Math.round(d.x - 5.5), drawY - 7, 11, 11);
+          } else {
+            ctx.fillStyle = '#3b2110';
+            ctx.fillRect(Math.round(d.x - 4), drawY - 5, 8, 8);
+            ctx.fillStyle = d.color || '#fde047';
+            ctx.fillRect(Math.round(d.x - 3), drawY - 4, 6, 6);
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.fillRect(Math.round(d.x - 2), drawY - 3, 2, 2);
+          }
+        }
+      });
+    });
+  }
 
   drawables.sort((a, b) => a.sortY - b.sortY);
   drawables.forEach(d => d.draw());
