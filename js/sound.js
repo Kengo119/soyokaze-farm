@@ -431,6 +431,9 @@ window.SoundFX = (function () {
     },
     countTick() {
       playTone(760 + Math.random() * 60, 0.024, 'triangle', 0.045, 0, 920);
+    },
+    reelTick() {
+      playTone(420 + Math.random() * 80, 0.032, 'triangle', 0.04, 0, 560);
     }
   };
 })();

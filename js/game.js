@@ -420,7 +420,7 @@ function setActionIcon(pxId, fallbackEmoji) {
 function updateContextUI() {
   if (fishing) {
     setActionIcon(null, '🎣');
-    elActionLabel.textContent = fishing.phase === 'bite' ? 'ひく！！' : 'まつ…';
+    elActionLabel.textContent = fishing.phase === 'bite' ? 'ひく！！' : fishing.phase === 'reel' ? '長押し▲' : 'まつ…';
     return;
   }
   const f = getFacingTile();
@@ -477,15 +477,8 @@ function startFishing(wx, wy, isOcean) {
   updateHUD();
 }
 
-function handleFishingTap() {
+function startFishingReel() {
   if (!fishing) return;
-  if (fishing.phase === 'wait') {
-    SoundFX.error();
-    showToast('早すぎた！魚が逃げちゃった…');
-    endFishing();
-    return;
-  }
-  // Success catch! (TV Luck + Spirit Blessing + Angler profession increases rare big fish chance)
   const luck = getLuckBonus();
   const isAngler = state.professions && state.professions.fishing === 'angler';
   const anglerBonus = (isAngler ? 0.18 : 0) + (state.companionId === 'lily' ? 0.15 : 0) + (state.fishingBuff ? 0.20 : 0);
@@ -493,8 +486,50 @@ function handleFishingTap() {
     ? (Math.random() < 0.28 + luck + anglerBonus ? ['maguro', 'tai'] : ['tai', 'tai', 'maguro', 'funa'])
     : (Math.random() < 0.25 + luck + anglerBonus ? ['tai', 'funa'] : ['funa', 'funa', 'tai']);
   const fishId = pool[Math.floor(Math.random() * pool.length)];
+  const diffMap = {
+    funa:   { speed: 0.42, intervalMin: 1.05, intervalMax: 1.75, jitter: 0.28 },
+    tai:    { speed: 0.68, intervalMin: 0.72, intervalMax: 1.35, jitter: 0.45 },
+    maguro: { speed: 0.94, intervalMin: 0.55, intervalMax: 1.05, jitter: 0.62 }
+  };
+  const diff = diffMap[fishId] || diffMap.funa;
+  const fishLv = (typeof getSkillLevel === 'function') ? getSkillLevel('fishing') : 0;
+  const barH = Math.min(0.40, 0.27 + fishLv * 0.015 + (isAngler ? 0.04 : 0) + (state.fishingBuff ? 0.04 : 0));
+  const hasTreasure = Math.random() < (0.28 + Math.max(0, luck) * 0.35);
+
+  fishing.phase = 'reel';
+  fishing.fishId = fishId;
+  fishing.diff = diff;
+  fishing.barPos = 0.22;
+  fishing.barVel = 0;
+  fishing.barH = barH;
+  fishing.fishPos = 0.35;
+  fishing.fishTarget = 0.2 + Math.random() * 0.6;
+  fishing.fishMoveTimer = 0.65;
+  fishing.progress = 0.28;
+  fishing.holding = false;
+  fishing.onFish = true;
+  fishing.offTime = 0;
+  fishing.reelSfxTimer = 0;
+  fishing.treasure = hasTreasure ? { pos: 0.18 + Math.random() * 0.64, progress: 0, caught: false } : null;
+
+  SoundFX.click();
+  elFishingBanner.textContent = hasTreasure
+    ? '🎣 長押しで上昇！魚を枠内にキープ（🎁宝箱あり）'
+    : '🎣 長押しで上昇！魚を緑枠内にキープしよう！';
+  elFishingBanner.classList.remove('bite');
+  updateContextUI();
+}
+
+function completeFishingCatch() {
+  if (!fishing) return;
+  const luck = getLuckBonus();
+  const isAngler = state.professions && state.professions.fishing === 'angler';
+  const anglerBonus = (isAngler ? 0.18 : 0) + (state.companionId === 'lily' ? 0.15 : 0) + (state.fishingBuff ? 0.20 : 0);
+  const fishId = fishing.fishId || 'funa';
+  const isPerfect = (fishing.offTime || 0) < 0.22;
   const qRoll = Math.random() + (state.wonderfuls.yellow ? 0.2 : 0) + luck * 0.5 + anglerBonus;
-  const quality = qRoll > 0.85 ? 3 : qRoll > 0.45 ? 2 : 1;
+  let quality = qRoll > 0.85 ? 3 : qRoll > 0.45 ? 2 : 1;
+  if (isPerfect && quality < 3) quality++;
   const isShiny = Math.random() < (0.05 + Math.max(0, luck) * 0.12);
   const key = makeItemKey(fishId, quality, isShiny);
   state.bag[key] = (state.bag[key] || 0) + 1;
@@ -504,17 +539,49 @@ function handleFishingTap() {
     state.shinyDiscovered[fishId] = true;
   }
   state.stats.fishCaught = (state.stats.fishCaught || 0) + 1;
-  addSkillXp('fishing', 12);
+  addSkillXp('fishing', isPerfect ? 20 : 12);
+
+  // 宝箱ボーナス回収！
+  let treasureMsg = '';
+  if (fishing.treasure && fishing.treasure.caught) {
+    const tPool = ['copper_ore', 'silver_ore', 'gold_ore', 'pearl', 'diamond'];
+    const tId = Math.random() < 0.14 ? 'diamond' : Math.random() < 0.28 ? 'pearl' : tPool[Math.floor(Math.random() * 3)];
+    const tk = makeItemKey(tId, 1);
+    state.bag[tk] = (state.bag[tk] || 0) + 1;
+    recordDiscovery(tId);
+    const tDef = D.getItemDef(tId);
+    treasureMsg = ` ＋ 🎁宝箱から「${tDef ? tDef.name : tId}」！`;
+    spawnDroppedItem(fishing.wx, fishing.wy, tId, { count: 1, color: '#fbbf24' });
+  }
+
   const def = D.ITEMS[fishId];
   const qInfo = D.QUALITIES[quality];
-  if (isShiny) SoundFX.fanfare();
+  if (isShiny || isPerfect || treasureMsg) SoundFX.fanfare();
   else SoundFX.harvest();
+  triggerImpact(isPerfect ? 2.0 : 1.4, 0.12, 0.025);
+  spawnDroppedItem(fishing.wx, fishing.wy, fishId, { count: 1, color: isShiny ? '#f472b6' : qInfo.color });
   spawnParticles(fishing.wx, fishing.wy, isShiny ? '#f472b6' : qInfo.color, isShiny ? 24 : 16);
-  spawnFloatText(fishing.wx, fishing.wy - 8, isShiny ? `🌈 色違い${def.name}！！` : `🎣 ${qInfo.stars} ${def.name}！`, isShiny ? '#f472b6' : qInfo.color);
-  showToast(isShiny ? `🌈 超レア！虹色の「${def.name}」を釣り上げた！（売値2倍！）` : `${qInfo.stars} ${def.name} を釣り上げた！`);
+  const perfTag = isPerfect ? '✨パーフェクト！' : '';
+  spawnFloatText(fishing.wx, fishing.wy - 8, isShiny ? `🌈 色違い${def.name}！！` : `${perfTag}🎣 ${qInfo.stars} ${def.name}！`, isShiny ? '#f472b6' : qInfo.color);
+  showToast((isShiny ? `🌈 超レア！虹色の「${def.name}」を釣り上げた！` : `${perfTag}${qInfo.stars} ${def.name} を釣り上げた！`) + treasureMsg);
   endFishing();
   updateHUD();
   saveState();
+}
+
+function handleFishingTap() {
+  if (!fishing) return;
+  if (fishing.phase === 'wait') {
+    SoundFX.error();
+    showToast('早すぎた！魚が逃げちゃった…');
+    endFishing();
+    return;
+  }
+  if (fishing.phase === 'bite') {
+    startFishingReel();
+    return;
+  }
+  // reel 中のタップ開始は holding=true で処理される
 }
 
 function endFishing() {
@@ -1667,6 +1734,10 @@ function setupControls() {
   elActionBtn.addEventListener('pointerdown', e => {
     e.preventDefault();
     elActionBtn.classList.add('pressed');
+    if (fishing && fishing.phase === 'reel') {
+      fishing.holding = true;
+      return;
+    }
     const f = getFacingTile();
     const canCharge = !isIndoors() && !modalOpen && !isSleeping && !fishing && (state.tool === 'hoe' || state.tool === 'water') && !getTargetContext(f.tx, f.ty);
     if (canCharge) {
@@ -1679,6 +1750,10 @@ function setupControls() {
   });
   const rel = (fire) => {
     elActionBtn.classList.remove('pressed');
+    if (fishing && fishing.phase === 'reel') {
+      fishing.holding = false;
+      return;
+    }
     if (toolCharge.active) {
       const lv = toolCharge.level;
       if (fire) {
@@ -1729,12 +1804,19 @@ function setupControls() {
 
   // Tap-to-walk / Tap-to-act + Lookup Anything 風 長押し詳細ポップアップ
   let lookupTimer = null;
-  const cancelLookup = () => { if (lookupTimer) { clearTimeout(lookupTimer); lookupTimer = null; } };
+  const cancelLookup = () => {
+    if (lookupTimer) { clearTimeout(lookupTimer); lookupTimer = null; }
+    if (fishing && fishing.phase === 'reel') fishing.holding = false;
+  };
   canvas.addEventListener('pointerup', cancelLookup);
   canvas.addEventListener('pointercancel', cancelLookup);
   canvas.addEventListener('pointerdown', e => {
     if (modalOpen || isSleeping || isTransitioning || onTitleScreen) return;
-    if (fishing) { handleFishingTap(); return; }
+    if (fishing) {
+      if (fishing.phase === 'reel') { fishing.holding = true; return; }
+      handleFishingTap();
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const wx = (e.clientX - rect.left) / scale + camX;
     const wy = (e.clientY - rect.top) / scale + camY;
@@ -1792,13 +1874,22 @@ function setupControls() {
     if (modalOpen) { if (e.key === 'Escape') closeAllModals(); return; }
     if (onTitleScreen) return;
     keys[e.key.toLowerCase()] = true;
-    if (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'z') { e.preventDefault(); performAction(); }
+    if (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (fishing && fishing.phase === 'reel') { fishing.holding = true; return; }
+      performAction();
+    }
     else if (e.key === '1') { state.tool = 'hoe'; updateHUD(); }
     else if (e.key === '2') { state.tool = 'water'; updateHUD(); }
     else if (e.key === '3') { state.tool = 'seed'; updateHUD(); }
     else if (e.key === '4') { state.tool = 'fertilizer'; updateHUD(); }
   });
-  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+  window.addEventListener('keyup', e => {
+    keys[e.key.toLowerCase()] = false;
+    if (fishing && fishing.phase === 'reel' && (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'z')) {
+      fishing.holding = false;
+    }
+  });
 
   document.getElementById('muteBtn').addEventListener('click', () => {
     appSettings.muted = SoundFX.toggleMute();
@@ -1980,20 +2071,82 @@ function update(dt) {
     }
   }
 
-  // Fishing timer
+  // Fishing timer & Stardew-style reel bar physics
   if (fishing) {
-    fishing.timer -= dt;
-    if (fishing.phase === 'wait' && fishing.timer <= 0) {
-      fishing.phase = 'bite';
-      fishing.timer = 1.65;
-      SoundFX.bite();
-      elFishingBanner.textContent = '❗ ヒット！！いまタップして引き上げろ！';
-      elFishingBanner.classList.add('bite');
-      updateContextUI();
-    } else if (fishing.phase === 'bite' && fishing.timer <= 0) {
-      SoundFX.error();
-      showToast('逃げられてしまった…！');
-      endFishing();
+    if (fishing.phase === 'reel') {
+      const accel = fishing.holding ? 2.45 : -2.05;
+      fishing.barVel = Math.max(-1.6, Math.min(1.6, fishing.barVel + accel * dt));
+      fishing.barPos += fishing.barVel * dt;
+      if (fishing.barPos < 0) {
+        fishing.barPos = 0;
+        fishing.barVel = fishing.barVel < -0.25 ? -fishing.barVel * 0.32 : 0;
+      } else if (fishing.barPos + fishing.barH > 1) {
+        fishing.barPos = 1 - fishing.barH;
+        fishing.barVel = 0;
+      }
+
+      // 魚AI（滑らかな上下移動＋ターゲット再抽選）
+      fishing.fishMoveTimer -= dt;
+      if (fishing.fishMoveTimer <= 0) {
+        const df = fishing.diff || { speed: 0.5, intervalMin: 0.8, intervalMax: 1.5, jitter: 0.35 };
+        fishing.fishMoveTimer = df.intervalMin + Math.random() * (df.intervalMax - df.intervalMin);
+        const delta = (Math.random() - 0.5) * 2 * df.jitter;
+        fishing.fishTarget = Math.max(0.08, Math.min(0.92, fishing.fishPos + delta));
+      }
+      const fDiff = fishing.fishTarget - fishing.fishPos;
+      const maxStep = ((fishing.diff && fishing.diff.speed) || 0.5) * dt;
+      if (Math.abs(fDiff) <= maxStep) fishing.fishPos = fishing.fishTarget;
+      else fishing.fishPos += Math.sign(fDiff) * maxStep;
+
+      // 緑バーと魚の重なり判定
+      const onFish = fishing.fishPos >= fishing.barPos - 0.03 && fishing.fishPos <= fishing.barPos + fishing.barH + 0.03;
+      fishing.onFish = onFish;
+      if (onFish) {
+        fishing.progress = Math.min(1, fishing.progress + 0.29 * dt);
+        fishing.reelSfxTimer = (fishing.reelSfxTimer || 0) - dt;
+        if (fishing.reelSfxTimer <= 0) {
+          fishing.reelSfxTimer = 0.17;
+          if (SoundFX.reelTick) SoundFX.reelTick();
+        }
+      } else {
+        fishing.progress = Math.max(0, fishing.progress - 0.16 * dt);
+        fishing.offTime = (fishing.offTime || 0) + dt;
+      }
+
+      // 宝箱の重なり判定
+      if (fishing.treasure && !fishing.treasure.caught) {
+        const onTr = fishing.treasure.pos >= fishing.barPos - 0.03 && fishing.treasure.pos <= fishing.barPos + fishing.barH + 0.03;
+        if (onTr) {
+          fishing.treasure.progress += 0.48 * dt;
+          if (fishing.treasure.progress >= 1) {
+            fishing.treasure.caught = true;
+            SoundFX.coin();
+            spawnFloatText(fishing.wx, fishing.wy - 14, '🎁 宝箱ゲット！', '#fde047');
+          }
+        }
+      }
+
+      if (fishing.progress >= 1) {
+        completeFishingCatch();
+      } else if (fishing.progress <= 0) {
+        SoundFX.error();
+        showToast('魚に逃げられてしまった…！');
+        endFishing();
+      }
+    } else {
+      fishing.timer -= dt;
+      if (fishing.phase === 'wait' && fishing.timer <= 0) {
+        fishing.phase = 'bite';
+        fishing.timer = 1.65;
+        SoundFX.bite();
+        elFishingBanner.textContent = '❗ ヒット！！いまタップして引き上げろ！';
+        elFishingBanner.classList.add('bite');
+        updateContextUI();
+      } else if (fishing.phase === 'bite' && fishing.timer <= 0) {
+        SoundFX.error();
+        showToast('逃げられてしまった…！');
+        endFishing();
+      }
     }
   }
 
