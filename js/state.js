@@ -1454,6 +1454,9 @@ let fishing = null; // { phase: 'wait' | 'bite', timer, wx, wy, isOcean }
 
 const particles = [];
 const floatTexts = [];
+const droppedItems = [];
+const cameraShake = { time: 0, maxTime: 0.14, power: 0 };
+let hitStopTimer = 0;
 const raindrops = Array.from({ length: 56 }, () => ({
   x: Math.random() * 600,
   y: Math.random() * 600,
@@ -1529,4 +1532,46 @@ function spawnParticles(wx, wy, color, count = 8) {
 
 function spawnFloatText(wx, wy, text, color = '#fff8e7') {
   floatTexts.push({ x: wx, y: wy, text, color, life: 1.25 });
+}
+
+// スタバレ風のヒットストップ＆カメラ微振動（fastAnim時は控えめに）
+function triggerImpact(power = 1.6, shakeDur = 0.12, hitStop = 0.026) {
+  const fast = typeof appSettings !== 'undefined' && appSettings && appSettings.fastAnim;
+  const p = fast ? power * 0.6 : power;
+  if (p >= cameraShake.power || cameraShake.time <= 0) {
+    cameraShake.power = p;
+    cameraShake.time = shakeDur;
+    cameraShake.maxTime = shakeDur;
+  }
+  if (!fast && hitStop > hitStopTimer) {
+    hitStopTimer = hitStop;
+  }
+}
+
+// スタバレ風の「ポンッと跳ねて主人公へ吸い込まれる」ドロップ演出
+function spawnDroppedItem(wx, wy, itemId, opts = {}) {
+  const count = Math.max(1, Math.min(5, opts.count || 1));
+  const def = (window.GameData && window.GameData.getItemDef) ? window.GameData.getItemDef(itemId) : null;
+  const emoji = opts.emoji || (def && def.emoji) || '✨';
+  const color = opts.color || '#fde047';
+  const variety = opts.variety || null;
+  for (let i = 0; i < count; i++) {
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+    const spd = 16 + Math.random() * 22;
+    droppedItems.push({
+      x: wx + (Math.random() - 0.5) * 4,
+      y: wy + (Math.random() - 0.5) * 3,
+      z: 3 + Math.random() * 3,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd * 0.45,
+      vz: 48 + Math.random() * 24,
+      bounced: false,
+      age: 0,
+      magnetDelay: 0.24 + i * 0.055,
+      itemId,
+      variety,
+      emoji,
+      color
+    });
+  }
 }

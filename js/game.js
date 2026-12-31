@@ -646,6 +646,8 @@ function performAction(overrideTile = null) {
         a.hasProduct = false;
         addSkillXp('ranching', 10);
         SoundFX.harvest();
+        triggerImpact(1.1, 0.09, 0.018);
+        spawnDroppedItem(a.x, a.y, aDef.product, { color: '#fde047', count: 1 });
         spawnParticles(a.x, a.y, '#fde047', 12);
         spawnFloatText(a.x, a.y - 8, `${D.QUALITIES[quality].stars} ${D.ITEMS[aDef.product].name}`, '#fde047');
       } else {
@@ -692,6 +694,8 @@ function performAction(overrideTile = null) {
       state.herbs = state.herbs.filter(x => x !== h);
       if (isShiny) SoundFX.fanfare();
       else SoundFX.harvest();
+      triggerImpact(isShiny ? 2.0 : 1.1, 0.10, 0.02);
+      spawnDroppedItem(wx, wy, h.id, { count: qty, color: isShiny ? '#f472b6' : '#6ee7b7' });
       spawnParticles(wx, wy, isShiny ? '#f472b6' : '#6ee7b7', isShiny ? 20 : 10);
       spawnFloatText(wx, wy - 6, isShiny ? `🌈 色違い${D.ITEMS[h.id].name}！` : `+${qty} ${D.QUALITIES[quality].stars}${D.ITEMS[h.id].name}`, isShiny ? '#f472b6' : '#6ee7b7');
       if (isShiny) showToast(`🌈 レア光沢！虹色の「${D.ITEMS[h.id].name}」を発見！（売値2倍！）`);
@@ -721,6 +725,7 @@ function performAction(overrideTile = null) {
       actionSwing = 0.22;
       actionSwingTool = 'hoe';
       SoundFX.hoe();
+      triggerImpact(kind === 'stump' ? 2.6 : kind === 'stone' ? 2.0 : 0.9, kind === 'stump' ? 0.16 : 0.11, kind === 'stump' ? 0.038 : 0.022);
       const dropMap = {
         weed:  { id: 'fiber', qty: 1, col: '#86efac', label: 'せんい' },
         twig:  { id: 'wood',  qty: 1, col: '#d6a16c', label: '木材' },
@@ -730,6 +735,7 @@ function performAction(overrideTile = null) {
       if (dropMap) {
         const bKey = makeItemKey(dropMap.id, 1);
         state.bag[bKey] = (state.bag[bKey] || 0) + dropMap.qty;
+        spawnDroppedItem(wx, wy, dropMap.id, { count: dropMap.qty, color: dropMap.col });
         spawnParticles(wx, wy, dropMap.col, kind === 'stump' ? 14 : 9);
         spawnFloatText(wx, wy - 6, `+${dropMap.qty} ${dropMap.label}`, dropMap.col);
       }
@@ -820,6 +826,8 @@ function performAction(overrideTile = null) {
         plot.fertilized = false;
       }
       SoundFX.harvest();
+      triggerImpact(quality >= 3 ? 1.8 : 1.3, 0.11, 0.024);
+      spawnDroppedItem(wx, wy, def.id, { count: Math.min(5, yieldQty), color: qInfo.color, variety });
       spawnParticles(wx, wy, qInfo.color, quality === 3 ? 18 : 12);
       const vLabel = variety ? variety.name : def.name;
       const qtyTxt = yieldQty > 1 ? `×${yieldQty}` : '';
@@ -865,6 +873,7 @@ function performAction(overrideTile = null) {
     });
     addSkillXp('farming', 2 * valid.length);
     SoundFX.hoe();
+    triggerImpact(valid.length > 1 ? 1.9 : 1.2, 0.10, 0.02);
     updateHUD();
     saveState();
     return;
@@ -1760,6 +1769,14 @@ function tryMove(dx, dy) {
 }
 
 function update(dt) {
+  if (cameraShake.time > 0) {
+    cameraShake.time = Math.max(0, cameraShake.time - dt);
+    if (cameraShake.time === 0) cameraShake.power = 0;
+  }
+  if (hitStopTimer > 0) {
+    hitStopTimer = Math.max(0, hitStopTimer - dt);
+    return;
+  }
   animTime += dt;
   if (actionSwing > 0) actionSwing = Math.max(0, actionSwing - dt);
   if (toolCharge.active) {
@@ -1902,6 +1919,47 @@ function update(dt) {
     if (f.life <= 0) floatTexts.splice(i, 1);
   }
 
+  // スタバレ風：ドロップアイテムの放物線バウンス＆マグネット吸い込み
+  for (let i = droppedItems.length - 1; i >= 0; i--) {
+    const d = droppedItems[i];
+    d.age += dt;
+    if (d.age < d.magnetDelay) {
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      d.vz -= 240 * dt;
+      if (d.z <= 0) {
+        d.z = 0;
+        if (!d.bounced) {
+          d.bounced = true;
+          d.vz = 26;
+          d.vx *= 0.45;
+          d.vy *= 0.45;
+        } else {
+          d.vz = 0;
+          d.vx *= 0.7;
+          d.vy *= 0.7;
+        }
+      }
+    } else {
+      const tx = state.player.x;
+      const ty = state.player.y - 4;
+      const dx = tx - d.x;
+      const dy = ty - d.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 6 || d.age > 1.8) {
+        if (SoundFX.pickup) SoundFX.pickup();
+        spawnParticles(tx, ty - 2, d.color || '#fde047', 4);
+        droppedItems.splice(i, 1);
+        continue;
+      }
+      const pull = Math.min(260, 115 + (d.age - d.magnetDelay) * 320);
+      d.x += (dx / dist) * pull * dt;
+      d.y += (dy / dist) * pull * dt;
+      d.z += (4 - d.z) * Math.min(1, dt * 10);
+    }
+  }
+
   if (state.weather === 'rainy' || state.weather === 'storm') {
     const wind = state.weather === 'storm' ? 0.6 : 0.2;
     raindrops.forEach(r => {
@@ -2039,9 +2097,13 @@ function update(dt) {
           } else {
             const stx = Math.floor(state.player.x / TILE);
             const sty = Math.floor(state.player.y / TILE);
-            const plot = state.plots && state.plots[`${stx},${sty}`];
+            const pKey = `${stx},${sty}`;
+            const placedProp = state.placedProps && state.placedProps[pKey];
+            const plot = state.plots && state.plots[pKey];
             const stTile = staticMap[sty] && staticMap[sty][stx];
-            if (stTile === 'bridge' || stTile === 'pier' || stTile === 'path') surface = 'stone';
+            if (placedProp === 'wood_path' || stTile === 'bridge' || stTile === 'pier') surface = 'wood';
+            else if (placedProp === 'stone_path' || stTile === 'path' || stTile === 'plaza' || stTile === 'mountain') surface = 'stone';
+            else if (stTile === 'sand') surface = 'sand';
             else if (plot && plot.tilled) surface = 'soil';
             else if (state.seasonIndex === 3) surface = 'snow';
           }
