@@ -736,22 +736,48 @@ function render() {
     ctx.fillRect(bx + TILE - 2.5, by + TILE - 1, 2, 0.5);
   });
 
-  // 4. Crops (viewport culled, farm area only)
+  // 4. Crops (viewport culled, farm area only, variety-aware look!)
   if (inFarm) {
+    const fruitOffsets = [
+      [8, 8], [5, 7], [11, 7], [6.5, 4.5], [10, 10]
+    ];
     for (let y = startY; y <= endY; y++) {
       for (let x = startX; x <= endX; x++) {
         const plot = state.plots[`${x},${y}`];
         if (!plot || !plot.crop) continue;
         const def = D.CROPS[plot.crop.id];
         if (!def) continue;
-        const ratio = plot.crop.age / def.days;
+        const cropDays = getPlotCropDays(plot);
+        const ratio = plot.crop.age / Math.max(1, cropDays);
         const stage = ratio >= 1 ? 3 : ratio >= 0.55 ? 2 : ratio > 0 ? 1 : 0;
         const bob = stage === 3 ? (Math.sin(animTime * 4.5 + x + y) > 0 ? -1 : 0) : 0; // 熟した作物は1pxぴょこぴょこ
+        const variety = getPlotVariety(plot);
+        const look = (variety && window.Varieties) ? window.Varieties.describeLook(variety) : null;
+        const stemScale = look ? (0.86 + (look.stemHeight - 1) * 0.45) : 1;
+        const drawH = Math.max(10, Math.min(17, Math.round(13 * stemScale)));
+        const drawY = y * TILE + 14.5 - drawH + bob;
         const cropSpr = Sprites.crops[plot.crop.id][stage];
-        ctx.drawImage(cropSpr, x * TILE + 1.5, y * TILE + 1.5 + bob, 13, 13);
+        ctx.drawImage(cropSpr, x * TILE + 1.5, drawY, 13, drawH);
+
+        // 品種の見た目反映（実の色・実の数：成熟期または改良品種で視認しやすく描画）
+        if (look && stage >= 2 && (stage === 3 || (variety && variety.generation > 0))) {
+          const count = stage === 3 ? look.fruitCount : Math.max(1, Math.floor(look.fruitCount / 2));
+          const rad = stage === 3 ? 1.7 : 1.2;
+          for (let fi = 0; fi < count && fi < fruitOffsets.length; fi++) {
+            const [ox, oy] = fruitOffsets[fi];
+            const fx = x * TILE + ox;
+            const fy = drawY + oy * (drawH / 13);
+            ctx.fillStyle = 'rgba(42, 24, 14, 0.55)';
+            ctx.fillRect(fx - rad - 0.3, fy - rad + 0.5, rad * 2 + 0.6, rad * 2 + 0.2);
+            ctx.fillStyle = look.fruitColor.css;
+            ctx.fillRect(fx - rad, fy - rad, rad * 2, rad * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+            ctx.fillRect(fx - rad + 0.3, fy - rad + 0.3, 1, 0.9);
+          }
+        }
         if (stage === 3 && Math.floor(animTime * 3 + x * 2 + y) % 3 === 0) {
-          ctx.fillStyle = plot.fertilized ? '#fde047' : '#fff9c4';
-          ctx.fillRect(x * TILE + 11, y * TILE + 2, 1.5, 1.5);
+          ctx.fillStyle = (variety && variety.generation > 0) ? '#f9a8d4' : (plot.fertilized ? '#fde047' : '#fff9c4');
+          ctx.fillRect(x * TILE + 11, drawY + 0.5, 1.5, 1.5);
         }
       }
     }

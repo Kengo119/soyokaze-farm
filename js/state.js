@@ -507,6 +507,36 @@ function getMapBounds() {
   return isIndoors() ? { w: HOUSE_W, h: HOUSE_H } : { w: MAP_W, h: MAP_H };
 }
 
+function getVarietyById(vid, fallbackCropId = null) {
+  if (typeof state !== 'undefined' && state && state.varieties && vid && state.varieties[vid]) {
+    return state.varieties[vid];
+  }
+  if (fallbackCropId) {
+    const activeId = typeof state !== 'undefined' && state && state.activeVariety && state.activeVariety[fallbackCropId];
+    if (activeId && state.varieties && state.varieties[activeId]) return state.varieties[activeId];
+    if (D.INITIAL_VARIETIES && D.INITIAL_VARIETIES[fallbackCropId]) return D.INITIAL_VARIETIES[fallbackCropId];
+  }
+  return null;
+}
+
+function getActiveVarietyForCrop(cropId) {
+  const activeId = typeof state !== 'undefined' && state && state.activeVariety && state.activeVariety[cropId];
+  return getVarietyById(activeId, cropId);
+}
+
+function getPlotVariety(plot) {
+  if (!plot || !plot.crop) return null;
+  return getVarietyById(plot.crop.varietyId, plot.crop.id);
+}
+
+function getPlotCropDays(plot) {
+  if (!plot || !plot.crop) return 1;
+  const v = getPlotVariety(plot);
+  if (v && v.traits && Number.isFinite(v.traits.days)) return Math.max(1, v.traits.days);
+  const def = D.CROPS && D.CROPS[plot.crop.id];
+  return def ? def.days : 1;
+}
+
 function isFarmZone(x, y) {
   if (!isFarmArea()) return false;
   if (!staticMap[y] || staticMap[y][x] !== 'grass') return false;
@@ -663,6 +693,7 @@ function createInitialState() {
     fishingBuff: false,
     varieties: window.Varieties ? window.Varieties.createInitialVarieties() : {},
     activeVariety: window.Varieties ? window.Varieties.createInitialActiveMap() : {},
+    varietySeeds: {},
     shinyDiscovered: {},
     museumDonated: {},
     museumClaimed: {},
@@ -1202,6 +1233,14 @@ function sanitizeState(parsed) {
     }
   });
   merged.activeVariety = mergedActive;
+  const mergedVarSeeds = {};
+  if (parsed.varietySeeds && typeof parsed.varietySeeds === 'object' && !Array.isArray(parsed.varietySeeds)) {
+    Object.keys(parsed.varietySeeds).forEach(vid => {
+      const cnt = Math.floor(Number(parsed.varietySeeds[vid]) || 0);
+      if (cnt > 0 && mergedVarieties[vid]) mergedVarSeeds[vid] = cnt;
+    });
+  }
+  merged.varietySeeds = mergedVarSeeds;
   merged.shinyDiscovered = Object.assign({}, parsed.shinyDiscovered || {});
   merged.museumDonated = Object.assign({}, parsed.museumDonated || {});
   merged.museumClaimed = Object.assign({}, parsed.museumClaimed || {});

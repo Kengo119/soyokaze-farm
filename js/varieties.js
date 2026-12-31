@@ -226,6 +226,24 @@
     };
   }
 
+  // 交配前の期待値目安（確定値ではなく、両親と小さな突然変異から見込まれるレンジのみ返す）
+  function estimateBreedRange(parentA, parentB) {
+    const ranges = getTraitRanges();
+    const out = {};
+    TRAIT_KEYS.forEach(k => {
+      const r = ranges[k] || FALLBACK_RANGES[k];
+      const a = clampTrait(k, parentA && parentA.traits ? parentA.traits[k] : r.min);
+      const b = clampTrait(k, parentB && parentB.traits ? parentB.traits[k] : r.min);
+      const span = r.max - r.min;
+      const mutPad = span <= 10 ? 1 : span <= 20 ? 2 : 6;
+      const lo = clampTrait(k, Math.min(a, b) - mutPad);
+      const hi = clampTrait(k, Math.max(a, b) + mutPad);
+      const mid = clampTrait(k, (a + b) / 2);
+      out[k] = { min: lo, max: hi, mid };
+    });
+    return out;
+  }
+
   return {
     TRAIT_KEYS,
     getTraitRanges,
@@ -237,6 +255,7 @@
     sanitizeVariety,
     generateVarietyName,
     breed,
+    estimateBreedRange,
     describeLook
   };
 });
