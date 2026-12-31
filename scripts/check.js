@@ -127,6 +127,47 @@ for (const entry of fs.readdirSync(path.join(ROOT, 'js'))) {
   }
 }
 
+// 6. scripts/ 配下のツールJS（sim.js 等）構文チェック＆ js/varieties.js の Node 動作検証
+const scriptsDir = path.join(ROOT, 'scripts');
+for (const entry of fs.readdirSync(scriptsDir)) {
+  if (!entry.endsWith('.js')) continue;
+  const rel = `scripts/${entry}`;
+  const code = fs.readFileSync(path.join(scriptsDir, entry), 'utf8').replace(/^#!.*\n/, '');
+  try {
+    new vm.Script(code, { filename: rel });
+  } catch (err) {
+    errors.push(`[Syntax Error] ${rel}: ${err.message}`);
+  }
+}
+
+try {
+  const GD = require(path.join(ROOT, 'js', 'data.js'));
+  const V = require(path.join(ROOT, 'js', 'varieties.js'));
+  const initV = V.createInitialVarieties();
+  const initA = V.createInitialActiveMap();
+  for (const cid of GD.CROP_IDS) {
+    if (!initA[cid] || !initV[initA[cid]]) {
+      errors.push(`[Varieties] 作物 "${cid}" の初期品種が不足しています`);
+    }
+  }
+  const sampleA = initV[initA[GD.CROP_IDS[0]]];
+  const sampleB = initV[initA[GD.CROP_IDS[1]]];
+  const child = V.breed(sampleA, sampleB, { rng: () => 0.75 });
+  const ranges = V.getTraitRanges();
+  for (const k of V.TRAIT_KEYS) {
+    const val = child.traits[k];
+    if (val < ranges[k].min || val > ranges[k].max) {
+      errors.push(`[Varieties] 交配後の形質 "${k}" (${val}) が範囲 [${ranges[k].min}, ${ranges[k].max}] を逸脱しています`);
+    }
+  }
+  const look = V.describeLook(child);
+  if (!look || !look.fruitColor || typeof look.fruitCount !== 'number' || typeof look.stemHeight !== 'number') {
+    errors.push('[Varieties] describeLook() の戻り値が不正です');
+  }
+} catch (err) {
+  errors.push(`[Varieties Node Test] ${err.message}`);
+}
+
 if (errors.length > 0) {
   console.error('❌ 整合性チェックで問題が見つかりました:');
   errors.forEach(e => console.error('  - ' + e));
