@@ -1029,7 +1029,17 @@ function eatItemFromBag(itemKey) {
 }
 
 // --- Sleep & Next Day ---
-function startSleepSequence() {
+function getShipCategory(itemId) {
+  if (D.CROPS && D.CROPS[itemId]) return 'farming';
+  const def = D.getItemDef(itemId);
+  const cat = def && def.category;
+  if (cat === 'animal' || cat === 'artisan' || cat === 'dish') return 'ranching';
+  if (cat === 'fish') return 'fishing';
+  if (cat === 'ore') return 'mining';
+  return 'foraging';
+}
+
+function startSleepSequence(passOut = false) {
   if (isSleeping) return;
   isSleeping = true;
   tapTarget = null;
@@ -1047,16 +1057,21 @@ function startSleepSequence() {
       entries.forEach(e => {
         const val = e.qty * D.getItemValue(e.id, e.quality, true, state.wonderfuls.yellow, state.professions, e.shiny, getItemMarketMult(e.id, e.shiny));
         totalEarned += val;
-        shippedRows.push({ name: `${e.shiny ? '🌈' : ''}${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`, qty: e.qty, val });
+        shippedRows.push({
+          cat: getShipCategory(e.id),
+          name: `${e.shiny ? '🌈' : ''}${D.QUALITIES[e.quality].stars} ${D.getItemDef(e.id).name}`,
+          qty: e.qty,
+          val
+        });
       });
       if (totalEarned > 0 && state.companionId === 'chen') {
         const bonus = Math.round(totalEarned * 0.08);
         totalEarned += bonus;
-        shippedRows.push({ name: '🏮 チェン同行ボーナス(+8%)', qty: 1, val: bonus });
+        shippedRows.push({ cat: 'foraging', name: '🏮 チェン同行ボーナス(+8%)', qty: 1, val: bonus });
       } else if (totalEarned > 0 && state.companionId === 'mirabelle') {
         const bonus = Math.round(totalEarned * 0.05);
         totalEarned += bonus;
-        shippedRows.push({ name: '🐄 ミラベル同行ボーナス(+5%)', qty: 1, val: bonus });
+        shippedRows.push({ cat: 'ranching', name: '🐄 ミラベル同行ボーナス(+5%)', qty: 1, val: bonus });
       }
       state.shippedToday = {};
       state.gold += totalEarned;
@@ -1233,9 +1248,17 @@ function startSleepSequence() {
         spouseNote = spouseNote ? `${spouseNote}<br>${catMsg}` : catMsg;
       }
 
-      // Restore stamina based on fullness (Spirit Blessing guarantees 100% recovery!)
-      const recoverRate = (state.spiritBlessing || state.fullness >= 30) ? 1.0 : 0.65;
-      state.stamina = Math.round(MAX_STAMINA * recoverRate);
+      // Restore stamina based on fullness (26:00 pass-out drops recovery to 50% + rescue fee!)
+      let passOutNote = '';
+      if (passOut) {
+        const rescueFee = Math.min(300, Math.floor((state.gold || 0) * 0.1));
+        state.gold = Math.max(0, (state.gold || 0) - rescueFee);
+        state.stamina = Math.round(MAX_STAMINA * 0.5);
+        passOutNote = `💫 昨夜は深夜2時に力尽きてしまいました…島のみんなが自宅へ運んでくれたよ（救護費 -${rescueFee}G ／ 体力50%で起床）`;
+      } else {
+        const recoverRate = (state.spiritBlessing || state.fullness >= 30) ? 1.0 : 0.65;
+        state.stamina = Math.round(MAX_STAMINA * recoverRate);
+      }
       state.fullness = Math.max(20, Math.round(state.fullness - 15));
 
       state.location = 'house';
@@ -1246,7 +1269,7 @@ function startSleepSequence() {
       saveState();
       updateHUD();
       if (totalEarned > 0) pulseGold();
-      openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote, meteorNote, yearChanged);
+      openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote, meteorNote, yearChanged, passOutNote);
     } catch (err) {
       console.error('Sleep sequence error:', err);
       elFadeCurtain.classList.remove('active');
@@ -1257,11 +1280,14 @@ function startSleepSequence() {
   }, appSettings.fastAnim ? 140 : 360);
 }
 
-function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = '', meteorNote = '', yearChanged = false) {
+function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = '', meteorNote = '', yearChanged = false, passOutNote = '') {
   modalOpen = true;
   elFadeCurtain.classList.remove('active');
   document.getElementById('summaryTitle').textContent = `🌅 ${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日`;
   let html = '';
+  if (passOutNote) {
+    html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fee2e2;border-color:#dc2626;color:#7f1d1d;">${passOutNote}</div>`;
+  }
   if (yearChanged) {
     const mCnt = (D.MUSEUM_ITEMS || []).filter(id => state.museumDonated && state.museumDonated[id]).length;
     html += `
@@ -1292,35 +1318,91 @@ function openSummaryModal(shippedRows, totalEarned, seasonChanged, spouseNote = 
     const fest = (D.FESTIVALS_BY_SEASON && D.FESTIVALS_BY_SEASON[state.seasonIndex]) || { emoji: '🏆', name: `${D.SEASONS[state.seasonIndex]}の作物祭り` };
     html += `<div class="summary-weather" style="margin-top:0;margin-bottom:8px;background:#fee2e2;border-color:#ef4444;">${fest.emoji} 本日は「${fest.name}」開催日！お祭り広場で参加しよう！</div>`;
   }
+  const catDefs = [
+    { key: 'farming',  label: '🌾 農業' },
+    { key: 'ranching', label: '🥚 牧畜・加工' },
+    { key: 'fishing',  label: '🐟 釣り' },
+    { key: 'mining',   label: '⛏️ 採掘' },
+    { key: 'foraging', label: '🌿 採取・その他' }
+  ];
+  const catTotals = { farming: 0, ranching: 0, fishing: 0, mining: 0, foraging: 0 };
   if (shippedRows.length === 0) {
     html += `<p style="text-align:center;color:#6b4e35;margin:8px 0;">昨日の出荷はありませんでした。</p>`;
   } else {
     shippedRows.forEach(r => {
-      html += `<div class="summary-row"><span>${r.name} × ${r.qty}</span><strong>+${r.val} G</strong></div>`;
+      const ck = (r.cat && catTotals[r.cat] !== undefined) ? r.cat : 'foraging';
+      catTotals[ck] += r.val;
     });
-    html += `<div class="summary-total"><span>出荷売上</span><span>+${totalEarned.toLocaleString()} G</span></div>`;
+    // スタバレ風：カテゴリ別集計ボード（金額カウントアップ対象）
+    html += `<div class="summary-cat-board" style="background:#f8ecd3;border:2px solid #b58652;border-radius:10px;padding:8px 10px;margin:6px 0;">`;
+    catDefs.forEach(cd => {
+      const v = catTotals[cd.key];
+      const muted = v === 0 ? 'opacity:0.45;' : '';
+      html += `<div class="summary-row" style="padding:3px 0;${muted}"><span>${cd.label}</span><strong class="summary-tally-num" data-target="${v}">${v > 0 ? '+0 G' : '0 G'}</strong></div>`;
+    });
+    html += `<div class="summary-total" style="margin-top:6px;padding-top:6px;"><span>💰 合計出荷売上</span><span class="summary-tally-num" data-target="${totalEarned}" data-is-total="1">+0 G</span></div>`;
+    html += `</div>`;
+    // 内訳（詳細）
+    html += `<details style="margin:6px 0 2px;font-size:12px;"><summary style="cursor:pointer;color:#78441e;font-weight:700;">📋 出荷アイテム内訳（${shippedRows.length}件）</summary><div style="margin-top:4px;">`;
+    shippedRows.forEach(r => {
+      html += `<div class="summary-row"><span>${r.name} × ${r.qty}</span><strong>+${r.val.toLocaleString()} G</strong></div>`;
+    });
+    html += `</div></details>`;
   }
   const w = D.WEATHERS[state.weather];
   const spCount = Object.keys(state.sprinklers || {}).length;
   const wNote = w.autoWater ? '（雨で畑が潤ったよ！）' : spCount > 0 ? `（スプリンクラー${spCount}台が自動水やり！）` : w.sun >= 2 ? '（太陽たっぷり！作物がよく育つよ）' : '（過ごしやすい天気）';
   html += `<div class="summary-weather">${w.icon} 今日の天気：${w.label}${wNote}</div>`;
-  document.getElementById('summaryBody').innerHTML = html;
+  const bodyEl = document.getElementById('summaryBody');
+  bodyEl.innerHTML = html;
   document.getElementById('summaryModal').classList.remove('hidden');
-  if (totalEarned > 0) SoundFX.coin();
-  else SoundFX.morning();
+
+  // カウントアップアニメーション＋SE（fastAnim時は即表示）
+  if (totalEarned > 0) {
+    const nums = Array.from(bodyEl.querySelectorAll('.summary-tally-num'));
+    const dur = (appSettings && appSettings.fastAnim) ? 180 : 680;
+    const startAt = performance.now();
+    let lastTick = 0;
+    const stepTally = (now) => {
+      const p = Math.min(1, (now - startAt) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      nums.forEach(el => {
+        const target = Number(el.dataset.target) || 0;
+        if (target <= 0) return;
+        const cur = p >= 1 ? target : Math.round(target * eased);
+        el.textContent = `+${cur.toLocaleString()} G`;
+      });
+      if (p < 1) {
+        if (now - lastTick >= 72) {
+          lastTick = now;
+          if (SoundFX.countTick) SoundFX.countTick();
+        }
+        requestAnimationFrame(stepTally);
+      } else {
+        SoundFX.coin();
+      }
+    };
+    requestAnimationFrame(stepTally);
+  } else {
+    SoundFX.morning();
+  }
 }
 
 
 // --- HUD Update ---
 function formatClock(mins) {
-  const h = Math.floor(mins / 60) % 24;
+  const rawH = Math.floor(mins / 60);
+  const h = rawH >= 24 ? rawH : (rawH % 24);
   const m = Math.floor((mins % 60) / 10) * 10;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 function updateHUD() {
   elDate.textContent = `${state.year}年目 ${D.SEASONS[state.seasonIndex]} ${state.day}日`;
-  if (elClock) elClock.textContent = formatClock(state.timeMinutes || 360);
+  if (elClock) {
+    elClock.textContent = formatClock(state.timeMinutes || 360);
+    elClock.style.color = (state.timeMinutes || 360) >= 1440 ? '#dc2626' : '';
+  }
   elWeather.textContent = D.WEATHERS[state.weather].icon;
   elDev.textContent = `${getDevPercent()}%`;
   if (elAchDot) elAchDot.classList.toggle('hidden', !(hasUnclaimedAchievement() || hasUnchosenProfession()));
@@ -1882,11 +1964,18 @@ function update(dt) {
     if (clockAccum >= 4.5) {
       clockAccum = 0;
       state.timeMinutes = (state.timeMinutes || 360) + 10;
-      if (elClock) elClock.textContent = formatClock(state.timeMinutes);
+      if (elClock) {
+        elClock.textContent = formatClock(state.timeMinutes);
+        elClock.style.color = state.timeMinutes >= 1440 ? '#dc2626' : '';
+      }
       if (runAutoChestTick() > 0) updateHUD();
-      if (state.timeMinutes >= 1440) {
-        showToast('🌙 もう深夜0時！おうちに戻って休みました');
-        startSleepSequence();
+      if (state.timeMinutes === 1440) {
+        showToast('🌙 もう深夜0時…そろそろ眠くなってきた');
+      } else if (state.timeMinutes === 1500) {
+        showToast('🥱 深夜1時！2時を過ぎると行き倒れてしまうよ！');
+      } else if (state.timeMinutes >= 1560) {
+        showToast('💫 深夜2時！力尽きて眠ってしまった…');
+        startSleepSequence(true);
       }
     }
   }

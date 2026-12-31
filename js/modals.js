@@ -1583,6 +1583,43 @@ function openBoardModal() {
       openBoardModal();
     });
   }
+  // スタバレ風：今季の15日カレンダー（誕生日・お祭り・珍品商）
+  const calWrap = document.createElement('div');
+  calWrap.style.cssText = 'margin-top:12px;padding-top:10px;border-top:2px dashed #d6b68a;';
+  const sIdx = state.seasonIndex || 0;
+  const sName = D.SEASONS[sIdx] || 'はる';
+  const fest = (D.FESTIVALS_BY_SEASON && D.FESTIVALS_BY_SEASON[sIdx]) || { emoji: '🏆', name: `${sName}のお祭り` };
+  const collectorDays = D.COLLECTOR_DAYS || [5, 12];
+  const bdayByDay = {};
+  Object.values(D.VILLAGERS || {}).forEach(vil => {
+    if (vil.birthday && vil.birthday.season === sIdx) {
+      bdayByDay[vil.birthday.day] = vil;
+    }
+  });
+  let calCells = '';
+  for (let d = 1; d <= 15; d++) {
+    const isToday = d === state.day;
+    const bv = bdayByDay[d];
+    const isCol = collectorDays.includes(d);
+    const isFest = d === 15;
+    const bg = isToday ? '#fef3c7' : isFest ? '#fee2e2' : bv ? '#fce7f3' : isCol ? '#e0f2fe' : '#fffaf0';
+    const border = isToday ? '2px solid #d97706' : '1px solid #d6b68a';
+    let badge = '';
+    if (isFest) badge += `<div style="font-size:10px;line-height:1.15;color:#b91c1c;font-weight:800;">${fest.emoji}祭</div>`;
+    if (bv) badge += `<div style="font-size:10px;line-height:1.15;color:#9d174d;font-weight:800;">🎂${bv.name.slice(0, 3)}</div>`;
+    if (isCol) badge += `<div style="font-size:10px;line-height:1.15;color:#0369a1;font-weight:700;">🧳商</div>`;
+    calCells += `<div style="background:${bg};border:${border};border-radius:6px;padding:4px 2px;min-height:42px;text-align:center;box-sizing:border-box;">
+      <div style="font-size:10px;font-weight:900;color:${isToday ? '#b45309' : '#6b4e35'};">${d}日${isToday ? '★' : ''}</div>
+      ${badge}
+    </div>`;
+  }
+  calWrap.innerHTML = `
+    <div style="font-size:12px;font-weight:900;color:#5c3416;margin-bottom:6px;">📅 ${sName}のカレンダー（15日お祭り：${fest.emoji}${fest.name}）</div>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;">${calCells}</div>
+    <div style="font-size:10px;color:#78441e;margin-top:5px;text-align:center;">🎂誕生日（贈物♥3倍） ／ 🧳珍品商（5・12日） ／ 🏆お祭り（15日）</div>
+  `;
+  body.appendChild(calWrap);
+
   document.getElementById('boardModal').classList.remove('hidden');
 }
 
