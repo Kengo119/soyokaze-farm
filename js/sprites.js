@@ -4223,6 +4223,111 @@ window.Sprites = (function () {
     return varietyIconUrlCache.get(key);
   };
 
+  // --- データ駆動 牧場装飾スプライト（ベース4種 × トップ5種 × 2色） ---
+  const decorSpriteCache = new Map();
+  function createDecorSprite(decor) {
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    const base = (decor && decor.base) || 'post';
+    const top = (decor && decor.top) || 'hat';
+    const colA = (decor && decor.colorA) || '#c98e46';
+    const colB = (decor && decor.colorB) || '#e03138';
+    const out = '#2b1e16';
+
+    // 地面の落ち影
+    pixelEllipse(ctx, 16, 28, 10, 3, 'rgba(20, 22, 14, 0.28)');
+
+    // ベース形4種: post / planter / pedestal / barrel
+    if (base === 'planter') {
+      px(ctx, 5, 19, 22, 10, out);
+      px(ctx, 6, 20, 20, 8, colA);
+      px(ctx, 6, 20, 20, 2, 'rgba(255,255,255,0.22)');
+      px(ctx, 6, 26, 20, 2, 'rgba(0,0,0,0.20)');
+      px(ctx, 8, 21, 16, 3, '#5c3c20');
+      px(ctx, 11, 20, 1, 8, 'rgba(43,30,22,0.45)');
+      px(ctx, 20, 20, 1, 8, 'rgba(43,30,22,0.45)');
+    } else if (base === 'pedestal') {
+      px(ctx, 7, 24, 18, 5, out);
+      px(ctx, 8, 25, 16, 3, colA);
+      px(ctx, 10, 17, 12, 8, out);
+      px(ctx, 11, 18, 10, 6, colA);
+      px(ctx, 11, 18, 10, 2, 'rgba(255,255,255,0.28)');
+      px(ctx, 11, 22, 10, 2, 'rgba(0,0,0,0.18)');
+    } else if (base === 'barrel') {
+      drawBlobCluster(ctx, [[16, 22, 8, 6]], out, colA);
+      px(ctx, 9, 19, 14, 2, '#5c6670');
+      px(ctx, 9, 24, 14, 2, '#5c6670');
+      px(ctx, 11, 18, 2, 8, 'rgba(255,255,255,0.22)');
+    } else {
+      // 'post'（木の支柱）
+      px(ctx, 13, 15, 6, 14, out);
+      px(ctx, 14, 16, 4, 12, colA);
+      px(ctx, 14, 16, 1, 12, 'rgba(255,255,255,0.25)');
+      px(ctx, 17, 16, 1, 12, 'rgba(0,0,0,0.18)');
+    }
+
+    // トップ5種: hat / flowers / sign / lantern / birdhouse
+    if (top === 'flowers') {
+      drawBlobCluster(ctx, [[16, 17, 10, 5], [10, 18, 5, 4], [22, 18, 5, 4]], '#1c4019', '#49a33b');
+      pixelEllipse(ctx, 15, 15, 7, 3, '#7cd959');
+      [[10, 16], [16, 14], [22, 16], [13, 19], [19, 19]].forEach(([fx, fy]) => {
+        px(ctx, fx - 2, fy - 1, 4, 3, out);
+        px(ctx, fx - 1, fy - 1, 3, 2, colB);
+        px(ctx, fx, fy - 1, 1, 1, '#fff6cc');
+      });
+    } else if (top === 'sign') {
+      px(ctx, 6, 8, 19, 10, out);
+      px(ctx, 7, 9, 17, 8, colB);
+      px(ctx, 25, 10, 2, 6, out);
+      px(ctx, 24, 11, 2, 4, colB);
+      px(ctx, 9, 11, 11, 1, colA);
+      px(ctx, 9, 14, 8, 1, colA);
+      px(ctx, 7, 9, 17, 1, 'rgba(255,255,255,0.35)');
+    } else if (top === 'lantern') {
+      px(ctx, 11, 7, 10, 3, out);
+      px(ctx, 12, 8, 8, 2, colA);
+      px(ctx, 12, 10, 8, 8, out);
+      px(ctx, 13, 11, 6, 6, colB);
+      px(ctx, 14, 12, 4, 4, '#fff8c4');
+      px(ctx, 15, 5, 2, 2, out);
+    } else if (top === 'birdhouse') {
+      px(ctx, 9, 10, 14, 9, out);
+      px(ctx, 10, 11, 12, 7, colB);
+      // 三角屋根
+      px(ctx, 7, 10, 18, 2, out);
+      px(ctx, 9, 8, 14, 2, out);
+      px(ctx, 12, 6, 8, 2, out);
+      px(ctx, 10, 9, 12, 2, colA);
+      px(ctx, 13, 7, 6, 2, colA);
+      // 丸い入口
+      px(ctx, 15, 13, 3, 3, out);
+    } else {
+      // 'hat'（かかし：横木＋顔＋麦わら帽子）
+      px(ctx, 6, 17, 20, 3, out);
+      px(ctx, 7, 18, 18, 1, colA);
+      drawBlobCluster(ctx, [[16, 14, 5, 4]], out, '#f5e2c4');
+      px(ctx, 14, 13, 1, 1, out);
+      px(ctx, 18, 13, 1, 1, out);
+      // 麦わら帽子＋リボン
+      px(ctx, 7, 9, 18, 3, out);
+      px(ctx, 8, 10, 16, 1, '#eda024');
+      px(ctx, 11, 5, 10, 5, out);
+      px(ctx, 12, 6, 8, 4, '#eda024');
+      px(ctx, 12, 8, 8, 2, colB);
+      px(ctx, 13, 6, 4, 1, '#fff3b0');
+    }
+    return c;
+  }
+
+  lib.getDecorSprite = function (decor) {
+    if (!decor) return null;
+    const key = `${decor.base || 'post'}:${decor.top || 'hat'}:${decor.colorA || ''}:${decor.colorB || ''}`;
+    if (!decorSpriteCache.has(key)) {
+      decorSpriteCache.set(key, createDecorSprite(decor));
+    }
+    return decorSpriteCache.get(key);
+  };
+
   lib.getVarietyPalette = function (cropId, variety) {
     if (isInitialVariety(cropId, variety) || !window.Varieties || !window.Varieties.describeLook) {
       const f = EXISTING_FRUIT_PALETTES.find(p => p.id === cropId) || EXISTING_FRUIT_PALETTES[0];

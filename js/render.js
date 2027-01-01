@@ -691,6 +691,16 @@ function render() {
     });
   }
 
+  // 2b-2. Data-driven Farm Decors (GameData.DECORS — 装飾描画のみ・当たり判定/収穫には非干渉)
+  if (inFarm && Array.isArray(D.DECORS) && Sprites.getDecorSprite) {
+    D.DECORS.forEach(dec => {
+      if (!dec || typeof dec.x !== 'number' || typeof dec.y !== 'number') return;
+      if (dec.x < startX - 1 || dec.x > endX + 1 || dec.y < startY - 1 || dec.y > endY + 1) return;
+      const spr = Sprites.getDecorSprite(dec);
+      if (spr) drawSpr(spr, dec.x * TILE, dec.y * TILE - 4);
+    });
+  }
+
   // 2c. Area Exit Markers（キミと育つ島風：隣接エリアへの道案内矢印）
   getAreaExits(curArea).forEach(ex => {
     const cx = ((ex.x1 + ex.x2) / 2 + 0.5) * TILE;

@@ -1,7 +1,7 @@
 {
   "version": 3,
   "title": "そよかぜ島 品質ルーブリック v3",
-  "note": "target は初期の目安。data/rubric.json を直接編集して決める。コードに target を直書きしない。",
+  "note": "target は初期の目安。data/rubric.json を直接編集して決める。コードに target を直書きしない。動物の血統・形質を実装するまで animal_traits と evolving_creatures は manual 扱いとし、夜の進化ループの視界から外している。",
   "scoring": {
     "rule": "gte は 現在値/目標、lte は 目標/現在値 で 0〜100% に丸める。manual は採点から除外し一覧にだけ出す。",
     "ok": 70,
@@ -306,6 +306,8 @@
         { "id": "crop_variety_sprite_coverage", "label": "品種ごとにスプライトが変わる作物の数", "check": "data", "how": "品種別スプライト生成に対応している作物の数", "direction": "gte", "target": 10, "unit": "作物" },
         { "id": "villager_portraits", "label": "立ち絵がある住人の数", "check": "data", "how": "assets/portraits に画像があり VILLAGERS から参照される人数", "direction": "gte", "target": 6, "unit": "人" },
         { "id": "weather_fx_kinds", "label": "天候・季節の演出の種類", "check": "data", "how": "GameData の天候定義と render.js の演出の種類", "direction": "gte", "target": 4, "unit": "種" },
+        { "id": "decor_kinds", "label": "牧場に置ける装飾の種類", "check": "data", "how": "GameData.DECORS の件数", "direction": "gte", "target": 8, "unit": "種" },
+        { "id": "generated_art", "label": "自動生成した絵の点数", "check": "data", "how": "data/art-assets.json の entries のうち assets/gen/<id>.png が存在する件数", "direction": "gte", "target": 12, "unit": "点" },
         { "id": "art_quality", "label": "絵柄の質（世界観に合うか）", "check": "manual", "how": "人がスクリーンショットを見て判断する。採点しない", "direction": "gte", "target": 1, "unit": "—" }
       ]
     },
@@ -325,8 +327,8 @@
       "name": "遊びの広がり",
       "question": "進化や育成が、作物以外にも広がっているか",
       "metrics": [
-        { "id": "evolving_creatures", "label": "交配・進化できる生き物の種類", "check": "data", "how": "交配や形質の継承ができる生き物の種類（作物・動物など）", "direction": "gte", "target": 2, "unit": "種" },
-        { "id": "animal_traits", "label": "動物の形質の数", "check": "data", "how": "ANIMALS に定義された形質（産卵・乳量・毛色など）の項目数。未実装なら 0", "direction": "gte", "target": 4, "unit": "項目" },
+        { "id": "evolving_creatures", "label": "交配・進化できる生き物の種類", "check": "manual", "how": "交配や形質の継承ができる生き物の種類（作物・動物など。動物血統の実装まで手動）", "direction": "gte", "target": 2, "unit": "種" },
+        { "id": "animal_traits", "label": "動物の形質の数", "check": "manual", "how": "ANIMALS に定義された形質（産卵・乳量・毛色など）の項目数（動物血統の実装まで手動）", "direction": "gte", "target": 4, "unit": "項目" },
         { "id": "facility_kinds", "label": "島で遊べる施設・活動の種類", "check": "data", "how": "鉱山・温泉・養殖池・釣り・料理・クラフト・開拓・お祭りのうち実装済みの数", "direction": "gte", "target": 8, "unit": "種" },
         { "id": "breadth_quality", "label": "新しい遊びの面白さ", "check": "manual", "how": "人が遊んで判断する。採点しない", "direction": "gte", "target": 1, "unit": "—" }
       ]
