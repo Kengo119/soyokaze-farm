@@ -643,7 +643,7 @@ function createInitialState() {
     feed: 5,
     wonderfuls: { red: false, blue: false, green: false, yellow: false },
     projects: { bridge: false, barn: false, field: false, plaza: false, secret_woods: false, hotspring: false, minecart: false, fish_pond: false, tractor: false },
-    seeds: { turnip: 5, potato: 2, strawberry: 0, tomato: 0, corn: 0, melon: 0, pumpkin: 0, yam: 0, winterherb: 0 },
+    seeds: Object.fromEntries(D.CROP_IDS.map(id => [id, id === 'turnip' ? 5 : id === 'potato' ? 2 : 0])),
     bag: {},
     shippedToday: {},
     discovered: {},

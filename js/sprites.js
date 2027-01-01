@@ -1152,6 +1152,17 @@ window.Sprites = (function () {
       px(ctx, 15, 6, 2, 10, '#e8f9ff');
       px(ctx, 10, 13, 4, 3, '#d8f4ff');
       px(ctx, 18, 13, 4, 3, '#d8f4ff');
+    } else if (cropId === 'daikon') {
+      // 青首ダイコン：元気な緑の葉束＋ずっしり縦長の純白根（上部が爽やかな青首）
+      drawBlobCluster(ctx, [[11, 7, 5, 4], [21, 7, 5, 4], [16, 5, 5, 4]], '#1c4019', '#3d9938');
+      pixelEllipse(ctx, 14, 5, 4, 2, '#7cd959');
+      px(ctx, 15, 4, 2, 1, '#b6f086');
+      drawBlobCluster(ctx, [[16, 15, 7, 6], [16, 21, 6, 6], [16, 26, 3, 3]], '#304224', '#f5f2e6');
+      pixelEllipse(ctx, 16, 13, 6, 3, '#9ed966');
+      pixelEllipse(ctx, 14, 12, 4, 2, '#c8ed94');
+      pixelEllipse(ctx, 18, 21, 3, 5, '#d8d2be');
+      px(ctx, 12, 16, 2, 7, '#ffffff');
+      px(ctx, 15, 27, 2, 2, '#d8d2be');
     }
     return c;
   }
@@ -1177,7 +1188,7 @@ window.Sprites = (function () {
     };
   }
 
-  // 既存9作物の HD-2D 5階調パレット（案B：最寄り2パレット補間用）
+  // 既存作物の HD-2D 5階調パレット（案B：最寄り2パレット補間用）
   const EXISTING_FRUIT_PALETTES = [
     { id: 'turnip',     h: 288, out: '#472245', dark: '#a955c7', mid: '#c472e0', hi: '#e4b3f7', spec: '#ffffff' },
     { id: 'potato',     h: 33,  out: '#4a2b14', dark: '#a66e2e', mid: '#c98e46', hi: '#ebb973', spec: '#fff1cc' },
@@ -1187,7 +1198,8 @@ window.Sprites = (function () {
     { id: 'melon',      h: 94,  out: '#2e4a14', dark: '#5a962b', mid: '#7dc442', hi: '#9ee05a', spec: '#edffc4' },
     { id: 'pumpkin',    h: 22,  out: '#4f1e0a', dark: '#a83c0c', mid: '#d95814', hi: '#f79538', spec: '#ffba61' },
     { id: 'yam',        h: 285, out: '#361347', dark: '#6d2287', mid: '#8b32a8', hi: '#c575e0', spec: '#ebd0f5' },
-    { id: 'winterherb', h: 202, out: '#163850', dark: '#226c9e', mid: '#2d8cc4', hi: '#6dc8f2', spec: '#e8f9ff' }
+    { id: 'winterherb', h: 202, out: '#163850', dark: '#226c9e', mid: '#2d8cc4', hi: '#6dc8f2', spec: '#e8f9ff' },
+    { id: 'daikon',     h: 95,  out: '#304224', dark: '#8fb868', mid: '#9ed966', hi: '#e8f2d5', spec: '#ffffff' }
   ];
 
   const EXISTING_LEAF_PALETTES = [
@@ -1325,6 +1337,27 @@ window.Sprites = (function () {
           drawBlobCluster(ctx, [[bx, by, rx, ry]], fruit.out, '#f7f0e2');
           pixelEllipse(ctx, bx, by - Math.max(1, ry - 3), rx - 1, Math.max(2, ry - 2), fruit.mid);
           px(ctx, bx - 1, by - Math.max(1, ry - 3), 2, 1, fruit.spec);
+        });
+      }
+    } else if (cropId === 'daikon') {
+      const leafY = Math.max(4, 7 - stemLift);
+      drawBlobCluster(ctx, [[11, leafY, 5, 4], [21, leafY, 5, 4], [16, leafY - 1, 5, 4]], leaf.out, leaf.mid);
+      pixelEllipse(ctx, 14, leafY - 2, 4, 2, leaf.hi);
+      px(ctx, 15, leafY - 3, 2, 1, leaf.spec);
+      if (fruitCount === 1) {
+        drawBlobCluster(ctx, [[16, 15, 7, 6], [16, 21, 6, 6], [16, 26, 3, 3]], fruit.out, '#f5f2e6');
+        pixelEllipse(ctx, 16, 13, 6, 3, fruit.mid);
+        pixelEllipse(ctx, 14, 12, 4, 2, fruit.hi);
+        pixelEllipse(ctx, 18, 21, 3, 5, '#d8d2be');
+        px(ctx, 12, 16, 2, 7, fruit.spec);
+      } else {
+        const pts = pickSlots([[16, 19], [9, 20], [23, 20], [12, 16], [20, 16]], fruitCount);
+        pts.forEach(([bx, by], idx) => {
+          const rx = idx === 0 ? 5 : 4;
+          const ry = idx === 0 ? 8 : 6;
+          drawBlobCluster(ctx, [[bx, by, rx, ry]], fruit.out, '#f5f2e6');
+          pixelEllipse(ctx, bx, by - Math.max(2, ry - 4), rx - 1, Math.max(2, Math.floor(ry * 0.4)), fruit.mid);
+          px(ctx, bx - 1, by - Math.max(2, ry - 4), 2, 2, fruit.spec);
         });
       }
     } else if (cropId === 'potato' || cropId === 'yam') {
@@ -4160,7 +4193,10 @@ window.Sprites = (function () {
     }
   };
 
-  ['turnip', 'potato', 'strawberry', 'tomato', 'corn', 'melon', 'pumpkin', 'yam', 'winterherb'].forEach(id => {
+  const cropIds = (window.GameData && Array.isArray(window.GameData.CROP_IDS))
+    ? window.GameData.CROP_IDS
+    : ['turnip', 'potato', 'strawberry', 'tomato', 'corn', 'melon', 'pumpkin', 'yam', 'winterherb', 'daikon'];
+  cropIds.forEach(id => {
     lib.crops[id] = [0, 1, 2, 3].map(st => createCropSprite(id, st));
   });
 
