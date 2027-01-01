@@ -851,8 +851,8 @@ function render() {
       sortY: 9 * TILE,
       draw: () => {
         const spr = Sprites.shrine[shrineFrame];
-        if (spr && spr._ext) drawSpr(spr, 1.5 * TILE - spr._lw / 2, 9 * TILE - spr._lh);
-        else drawSpr(spr, 0.5 * TILE, 7 * TILE);
+        if (spr && spr._ext) drawSpr(spr, 1.0 * TILE, 9 * TILE - spr._lh);
+        else drawSpr(spr, 1.0 * TILE, 7 * TILE);
       }
     });
     // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
