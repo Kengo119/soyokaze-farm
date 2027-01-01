@@ -36,7 +36,8 @@
     melon:      { id: 'melon',      name: 'メロン',       seedName: 'メロンの種',       seasons: [1],    seedPrice: 180, sellPrice: 520, days: 6, regrow: 0, eatStamina: 35, eatFull: 30, desc: '極上なら1,144Gの高級品！（夏）' },
     pumpkin:    { id: 'pumpkin',    name: 'カボチャ',     seedName: 'カボチャの種',     seasons: [2],    seedPrice: 90,  sellPrice: 290, days: 5, regrow: 0, eatStamina: 25, eatFull: 32, desc: '秋の味覚！ずっしり高値（秋）' },
     yam:        { id: 'yam',        name: 'サツマイモ',   seedName: 'サツマイモの種',   seasons: [2],    seedPrice: 60,  sellPrice: 160, days: 3, regrow: 2, eatStamina: 22, eatFull: 30, desc: '2日ごとに採れる秋の稼ぎ頭（秋）' },
-    winterherb: { id: 'winterherb', name: 'ふゆのハーブ', seedName: '冬ハーブの種',     seasons: [3],    seedPrice: 75,  sellPrice: 240, days: 3, regrow: 0, eatStamina: 30, eatFull: 22, desc: '雪の中でも育つ香り豊かな草（冬）' }
+    winterherb: { id: 'winterherb', name: 'ふゆのハーブ', seedName: '冬ハーブの種',     seasons: [3],    seedPrice: 75,  sellPrice: 240, days: 3, regrow: 0, eatStamina: 30, eatFull: 22, desc: '雪の中でも育つ香り豊かな草（冬）' },
+    daikon:     { id: 'daikon',     name: 'ダイコン',     seedName: 'ダイコンの種',     seasons: [3],    seedPrice: 100, sellPrice: 340, days: 5, regrow: 0, eatStamina: 26, eatFull: 34, desc: '5日でずっしり育つ冬の名物根菜（冬）' }
   };
 
   // Non-crop items (herbs, animal products, artisan goods, fish, ores, dishes)
@@ -913,12 +914,16 @@
     winterherb: {
       id: 'winterherb_v0', cropId: 'winterherb', name: '在来ふゆハーブ', generation: 0, parents: null, baseHue: 188,
       traits: { days: 3, yield: 1, sweetness: 32, coldRes: 85, heatRes: 20, pestRes: 65, shelfLife: 7 }
+    },
+    daikon: {
+      id: 'daikon_v0', cropId: 'daikon', name: '在来ダイコン', generation: 0, parents: null, baseHue: 95,
+      traits: { days: 5, yield: 1, sweetness: 68, coldRes: 90, heatRes: 22, pestRes: 62, shelfLife: 14 }
     }
   };
 
   // 掲示板のデイリークエスト候補（毎日の達成感：収穫・採取/釣り・島の整備の3枠）
   const DAILY_QUESTS = [
-    { id: 'daily_harvest', category: 'farming',  title: '旬の作物を届けよう',   villagerIds: ['chen', 'mirabelle'], itemPool: ['turnip', 'potato', 'strawberry', 'tomato', 'corn', 'melon', 'pumpkin', 'yam', 'winterherb'], qty: 2, rewardMult: 2.2 },
+    { id: 'daily_harvest', category: 'farming',  title: '旬の作物を届けよう',   villagerIds: ['chen', 'mirabelle'], itemPool: Object.keys(CROPS), qty: 2, rewardMult: 2.2 },
     { id: 'daily_forage',  category: 'foraging', title: '島の恵みを集めよう',   villagerIds: ['lilia', 'lily'],     itemPool: ['blue_herb', 'red_herb', 'funa', 'tai'],                                                         qty: 2, rewardMult: 2.2 },
     { id: 'daily_supply',  category: 'supply',   title: '島の仕事を手伝おう',   villagerIds: ['goran', 'ren'],      itemPool: ['wood', 'stone', 'copper_ore', 'egg', 'milk'],                                                   qty: 2, rewardMult: 2.4 }
   ];
