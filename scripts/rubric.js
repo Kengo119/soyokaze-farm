@@ -1,0 +1,335 @@
+#!/usr/bin/env node
+// そよかぜ島: 品質ルーブリック計測ツール (scripts/rubric.js)
+// 使い方:
+//   node scripts/rubric.js         # 全軸の表とサマリーを表示
+//   node scripts/rubric.js --json  # JSON 形式で出力
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+// ブラウザAPIなしで js/data.js を読み込むための最小シム
+globalThis.window = globalThis;
+
+const ROOT = path.resolve(__dirname, '..');
+const RUBRIC_PATH = path.join(ROOT, 'data', 'rubric.json');
+const GameData = require(path.join(ROOT, 'js', 'data.js'));
+
+function loadRubric() {
+  const raw = fs.readFileSync(RUBRIC_PATH, 'utf8');
+  return JSON.parse(raw);
+}
+
+// metric.id ごとに GameData から現在値を計測する
+function measureMetric(metricId, GD) {
+  const items = Object.values(GD.ITEMS || {});
+  const crops = Object.values(GD.CROPS || {});
+  const villagers = Object.values(GD.VILLAGERS || {});
+
+  switch (metricId) {
+    case 'daily_quests': {
+      // GameData 内のデイリークエスト配列があれば件数、無ければ 0
+      if (Array.isArray(GD.DAILY_QUESTS)) return GD.DAILY_QUESTS.length;
+      if (Array.isArray(GD.QUESTS)) return GD.QUESTS.length;
+      return 0;
+    }
+
+    case 'daily_services': {
+      // 1日1回の特典・同行パークを持つ住人数（COMPANION_PERKS 登録数）
+      return Object.keys(GD.COMPANION_PERKS || {}).length;
+    }
+
+    case 'unlock_total': {
+      // 開拓 + クラフト + レシピ + 実績 の合計
+      const projects = Object.keys(GD.PROJECTS || {}).length;
+      const crafts = Object.keys(GD.CRAFTS || {}).length;
+      const recipes = Array.isArray(GD.RECIPES) ? GD.RECIPES.length : 0;
+      const achievements = Array.isArray(GD.ACHIEVEMENTS) ? GD.ACHIEVEMENTS.length : 0;
+      return projects + crafts + recipes + achievements;
+    }
+
+    case 'festival_seasons': {
+      // 春夏秋冬のお祭り登録数
+      return Array.isArray(GD.FESTIVALS_BY_SEASON)
+        ? GD.FESTIVALS_BY_SEASON.filter(Boolean).length
+        : 0;
+    }
+
+    case 'season_exclusive_min': {
+      // 季節限定の作物・魚・お祭りの数を季節ごとに数え、その最小値
+      const seasonCount = Array.isArray(GD.SEASONS) ? GD.SEASONS.length : 4;
+      const counts = [];
+      for (let s = 0; s < seasonCount; s++) {
+        const exclusiveCrops = crops.filter(
+          c => Array.isArray(c.seasons) && c.seasons.length === 1 && c.seasons[0] === s
+        ).length;
+        const exclusiveFish = items.filter(
+          it => it.category === 'fish' && Array.isArray(it.seasons) && it.seasons.length === 1 && it.seasons[0] === s
+        ).length;
+        const hasFestival = Array.isArray(GD.FESTIVALS_BY_SEASON) && GD.FESTIVALS_BY_SEASON[s] ? 1 : 0;
+        counts.push(exclusiveCrops + exclusiveFish + hasFestival);
+      }
+      return counts.length > 0 ? Math.min(...counts) : 0;
+    }
+
+    case 'resident_count': {
+      return villagers.length;
+    }
+
+    case 'dialog_lines_min': {
+      // 住人ごとの基本セリフ（lines）登録数の最小値
+      if (villagers.length === 0) return 0;
+      return Math.min(...villagers.map(v => (Array.isArray(v.lines) ? v.lines.length : 0)));
+    }
+
+    case 'reachable_hours': {
+      // 06:00〜20:00（360分〜1140分、14時間枠）のうち、誰か1人以上に会える時間帯を合算
+      let hours = 0;
+      for (let h = 6; h < 20; h++) {
+        const min = h * 60;
+        const someoneOut = villagers.some(v =>
+          Array.isArray(v.schedule) && v.schedule.some(slot => Number(slot.min) <= min)
+        );
+        if (someoneOut) hours++;
+      }
+      return hours;
+    }
+
+    case 'income_sources': {
+      // 作物・釣り・動物・料理・クラフト（加工品）・鉱石のうち実装済みの数
+      let count = 0;
+      if (crops.some(c => (c.sellPrice || 0) > 0)) count++;
+      if (items.some(i => i.category === 'fish' && (i.sellPrice || 0) > 0)) count++;
+      if (items.some(i => i.category === 'animal' && (i.sellPrice || 0) > 0)) count++;
+      if (items.some(i => i.category === 'dish' && (i.sellPrice || 0) > 0)) count++;
+      if (items.some(i => i.category === 'artisan' && (i.sellPrice || 0) > 0)) count++;
+      if (items.some(i => i.category === 'ore' && (i.sellPrice || 0) > 0)) count++;
+      return count;
+    }
+
+    case 'expense_sinks': {
+      // 開拓・動物・エサ・クラフト・強化（すてき）のうち実装済みの数
+      let count = 0;
+      if (Object.values(GD.PROJECTS || {}).some(p => (p.cost || p.gold || p.price || 0) > 0)) count++;
+      if (Object.values(GD.ANIMALS || {}).some(a => (a.cost || a.gold || a.price || 0) > 0)) count++;
+      if ((GD.FEED_PRICE || 0) > 0) count++;
+      if (Object.values(GD.CRAFTS || {}).some(c => (c.gold || c.cost || c.price || 0) > 0)) count++;
+      if (Object.values(GD.WONDERFULS || {}).some(w => (w.cost || w.gold || w.price || 0) > 0)) count++;
+      return count;
+    }
+
+    case 'collection_total': {
+      // 図鑑登録対象（作物＋アイテム）＋実績の総数
+      const encCount = Array.isArray(GD.ALL_ENCYCLOPEDIA_IDS)
+        ? GD.ALL_ENCYCLOPEDIA_IDS.length
+        : (crops.length + items.length);
+      const achCount = Array.isArray(GD.ACHIEVEMENTS) ? GD.ACHIEVEMENTS.length : 0;
+      return encCount + achCount;
+    }
+
+    case 'secret_places': {
+      // 条件付きで開く場所・要素（秘密の森・温泉・鉱山B10F・精霊の祠バンドル）
+      let count = 0;
+      if (GD.PROJECTS && GD.PROJECTS.secret_woods) count++;
+      if (GD.PROJECTS && GD.PROJECTS.hotspring) count++;
+      if ((GD.MINE_MAX_FLOOR || 0) >= 10) count++;
+      if (GD.BUNDLES && Object.keys(GD.BUNDLES).length > 0) count++;
+      return count;
+    }
+
+    case 'prose_slots': {
+      // 手紙ストーリーチェーン等の文章枠が実装されているか（1/0）
+      return (Array.isArray(GD.MAIL_STORY_CHAIN) && GD.MAIL_STORY_CHAIN.length > 0) ? 1 : 0;
+    }
+
+    default:
+      throw new Error(`未対応のメトリクスIDです: "${metricId}"`);
+  }
+}
+
+function calcRate(current, target, direction) {
+  if (typeof current !== 'number' || !Number.isFinite(current)) return 0;
+  if (typeof target !== 'number' || !Number.isFinite(target) || target <= 0) return 0;
+  let ratio;
+  if (direction === 'lte') {
+    ratio = current <= 0 ? 1 : target / current;
+  } else {
+    ratio = current / target;
+  }
+  return Math.round(Math.max(0, Math.min(100, ratio * 100)));
+}
+
+function judgeStatus(rate, scoring) {
+  if (rate >= scoring.ok) return 'OK';
+  if (rate >= scoring.warn) return '要改善';
+  return '手薄';
+}
+
+function evaluateRubric(rubric, GD) {
+  const scoring = rubric.scoring || { ok: 70, warn: 50 };
+  const axesResults = (rubric.axes || []).map(axis => {
+    const metrics = (axis.metrics || []).map(m => {
+      if (m.check === 'manual') {
+        return {
+          id: m.id,
+          label: m.label,
+          check: m.check,
+          direction: m.direction,
+          target: m.target,
+          unit: m.unit || '',
+          current: null,
+          rate: null,
+          status: 'MANUAL'
+        };
+      }
+      const current = measureMetric(m.id, GD);
+      const rate = calcRate(current, m.target, m.direction);
+      const status = judgeStatus(rate, scoring);
+      return {
+        id: m.id,
+        label: m.label,
+        check: m.check,
+        direction: m.direction,
+        target: m.target,
+        unit: m.unit || '',
+        current,
+        rate,
+        status
+      };
+    });
+
+    const scored = metrics.filter(m => m.rate !== null);
+    const average = scored.length > 0
+      ? Math.round(scored.reduce((sum, m) => sum + m.rate, 0) / scored.length)
+      : null;
+    const status = average === null ? 'MANUAL' : judgeStatus(average, scoring);
+
+    return {
+      id: axis.id,
+      name: axis.name,
+      question: axis.question,
+      average,
+      status,
+      metrics
+    };
+  });
+
+  // いちばん薄い軸（平均スコアが最小の軸）を特定
+  const scoredAxes = axesResults.filter(a => a.average !== null);
+  let weakest = null;
+  if (scoredAxes.length > 0) {
+    const minAxis = scoredAxes.reduce((best, cur) => (cur.average < best.average ? cur : best), scoredAxes[0]);
+    const sorted = minAxis.metrics
+      .filter(m => m.rate !== null)
+      .sort((a, b) => a.rate - b.rate);
+    const underOk = sorted.filter(m => m.rate < scoring.ok);
+    const picked = (underOk.length > 0 ? underOk : sorted.slice(0, 1))
+      .map(m => `${m.label}(${m.current}/${m.target}${m.unit === '—' ? '' : m.unit}, ${m.rate}%)`);
+    weakest = {
+      id: minAxis.id,
+      name: minAxis.name,
+      average: minAxis.average,
+      status: minAxis.status,
+      reason: picked.join('・')
+    };
+  }
+
+  return {
+    version: rubric.version,
+    title: rubric.title,
+    scoring,
+    axes: axesResults,
+    weakest
+  };
+}
+
+// 全角文字を幅2・半角を幅1として揃えるパディング
+function displayWidth(str) {
+  let w = 0;
+  for (const ch of String(str)) {
+    const code = ch.codePointAt(0);
+    w += (code > 0x7f) ? 2 : 1;
+  }
+  return w;
+}
+
+function padEndW(str, width) {
+  const s = String(str);
+  const diff = width - displayWidth(s);
+  return diff > 0 ? s + ' '.repeat(diff) : s;
+}
+
+function padStartW(str, width) {
+  const s = String(str);
+  const diff = width - displayWidth(s);
+  return diff > 0 ? ' '.repeat(diff) + s : s;
+}
+
+function printTable(result) {
+  console.log(`=== ${result.title} ===`);
+  console.log(`判定基準: OK >= ${result.scoring.ok}% / 要改善 >= ${result.scoring.warn}% / 手薄 < ${result.scoring.warn}%（MANUALは採点除外）`);
+  console.log('');
+
+  const rows = [];
+  result.axes.forEach(axis => {
+    axis.metrics.forEach(m => {
+      const unitDisp = m.unit === '—' ? '' : m.unit;
+      const curStr = m.check === 'manual' ? 'MANUAL' : `${m.current}${unitDisp}`;
+      const dirMark = m.direction === 'lte' ? '<=' : '>=';
+      const tgtStr = `${dirMark}${m.target}${unitDisp}`;
+      const rateStr = m.rate === null ? 'MANUAL' : `${m.rate}%`;
+      rows.push([axis.name, m.label, curStr, tgtStr, rateStr, m.status]);
+    });
+  });
+
+  const headers = ['軸', '指標', '現在値', '目標', '達成率', '判定'];
+  const widths = headers.map((h, i) =>
+    Math.max(displayWidth(h), ...rows.map(r => displayWidth(r[i])))
+  );
+
+  const sep = widths.map(w => '-'.repeat(w)).join('-+-');
+  console.log(headers.map((h, i) => padEndW(h, widths[i])).join(' | '));
+  console.log(sep);
+  rows.forEach(r => {
+    console.log([
+      padEndW(r[0], widths[0]),
+      padEndW(r[1], widths[1]),
+      padStartW(r[2], widths[2]),
+      padStartW(r[3], widths[3]),
+      padStartW(r[4], widths[4]),
+      padEndW(r[5], widths[5])
+    ].join(' | '));
+  });
+
+  console.log('');
+  console.log('--- 軸ごとの平均 ---');
+  result.axes.forEach(axis => {
+    const avgStr = axis.average === null ? 'MANUAL' : `${axis.average}%`;
+    console.log(`・${padEndW(axis.name, 16)} : ${padStartW(avgStr, 6)} [${axis.status}]`);
+  });
+
+  if (result.weakest) {
+    console.log('');
+    console.log(
+      `いちばん薄い軸: ${result.weakest.name}（平均 ${result.weakest.average}% / ${result.weakest.status}）— 理由: ${result.weakest.reason}`
+    );
+  }
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const asJson = args.includes('--json');
+  const rubric = loadRubric();
+  const result = evaluateRubric(rubric, GameData);
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    printTable(result);
+  }
+}
+
+if (require.main === module) {
+  main();
+}
+
+module.exports = { loadRubric, measureMetric, calcRate, judgeStatus, evaluateRubric };
