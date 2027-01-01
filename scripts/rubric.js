@@ -246,6 +246,37 @@ function measureMetric(metricId, GD) {
       return (Array.isArray(GD.MAIL_STORY_CHAIN) && GD.MAIL_STORY_CHAIN.length > 0) ? 1 : 0;
     }
 
+    case 'opening_present': {
+      // js/data.js の OPENING_SCENES（オープニング導入会話）が定義されているか（1/0）
+      return (Array.isArray(GD.OPENING_SCENES) && GD.OPENING_SCENES.length > 0) ? 1 : 0;
+    }
+
+    case 'main_chapters': {
+      // js/data.js の STORY_CHAPTERS（メインシナリオの章配列）の件数
+      return Array.isArray(GD.STORY_CHAPTERS) ? GD.STORY_CHAPTERS.length : 0;
+    }
+
+    case 'first_meet_residents': {
+      // js/data.js の VILLAGERS のうち firstMeetLine を持つ住人の数
+      return villagers.filter(v => typeof v.firstMeetLine === 'string' && v.firstMeetLine.trim().length > 0).length;
+    }
+
+    case 'favorite_reveal_residents': {
+      // js/modals.js で好物の段階開示（revealedFavorites）が実装されていることを確認したうえで、
+      // js/data.js の VILLAGERS のうち favorites を持つ住人の数を数える
+      const modalsPath = path.join(ROOT, 'js', 'modals.js');
+      if (!fs.existsSync(modalsPath)) return 0;
+      const modalsCode = fs.readFileSync(modalsPath, 'utf8');
+      const hasRevealLogic = /revealedFavorites/.test(modalsCode);
+      if (!hasRevealLogic) return 0;
+      return villagers.filter(v => Array.isArray(v.favorites) && v.favorites.length > 0).length;
+    }
+
+    case 'mail_story_steps': {
+      // js/data.js の MAIL_STORY_CHAIN（手紙ストーリーチェーン）の段数
+      return Array.isArray(GD.MAIL_STORY_CHAIN) ? GD.MAIL_STORY_CHAIN.length : 0;
+    }
+
     default:
       throw new Error(`未対応のメトリクスIDです: "${metricId}"`);
   }

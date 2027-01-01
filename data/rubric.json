@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "title": "そよかぜ島 品質ルーブリック v1（たたき台）",
+  "version": 2,
+  "title": "そよかぜ島 品質ルーブリック v2",
   "note": "target は初期の目安。data/rubric.json を直接編集して決める。コードに target を直書きしない。",
   "scoring": {
     "rule": "gte は 現在値/目標、lte は 目標/現在値 で 0〜100% に丸める。manual は採点から除外し一覧にだけ出す。",
@@ -201,6 +201,76 @@
         },
         {
           "id": "prose_quality",
+          "label": "文章の質",
+          "check": "manual",
+          "how": "人が読んで判断する。採点しない",
+          "direction": "gte",
+          "target": 1,
+          "unit": "—"
+        }
+      ]
+    },
+    {
+      "id": "story",
+      "name": "物語",
+      "question": "島に始まりがあり、進んでいく筋があるか",
+      "metrics": [
+        {
+          "id": "opening_present",
+          "label": "オープニング導入があるか",
+          "check": "data",
+          "how": "オープニング会話（4コマ）の定義が js/data.js にあるか（1/0）",
+          "direction": "gte",
+          "target": 1,
+          "unit": "有無"
+        },
+        {
+          "id": "main_chapters",
+          "label": "メインシナリオの章数",
+          "check": "data",
+          "how": "「そよかぜ島の物語」の章配列の件数",
+          "direction": "gte",
+          "target": 5,
+          "unit": "章"
+        },
+        {
+          "id": "first_meet_residents",
+          "label": "初対面セリフがある住人の数",
+          "check": "data",
+          "how": "VILLAGERS のうち firstMeetLine を持つ住人の数",
+          "direction": "gte",
+          "target": 6,
+          "unit": "人"
+        },
+        {
+          "id": "favorite_reveal_residents",
+          "label": "好物の段階開示がある住人の数",
+          "check": "data",
+          "how": "好物メモを段階的に開示する仕組みを持つ住人の数",
+          "direction": "gte",
+          "target": 6,
+          "unit": "人"
+        },
+        {
+          "id": "mail_story_steps",
+          "label": "手紙ストーリーの段階数",
+          "check": "data",
+          "how": "MAIL_STORY_CHAIN の段数",
+          "direction": "gte",
+          "target": 4,
+          "unit": "段階"
+        },
+        {
+          "id": "heart_events",
+          "label": "住人ごとの心イベントの数",
+          "check": "manual",
+          "how": "好感度しきい値で起きる住人ごとのイベントの数。まだ無ければ 0。文章が絡むので人が判断",
+          "direction": "gte",
+          "target": 12,
+          "unit": "個"
+        },
+        {
+          "id": "story_quality",
           "label": "文章の質",
           "check": "manual",
           "how": "人が読んで判断する。採点しない",
