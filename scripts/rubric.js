@@ -28,9 +28,15 @@ function measureMetric(metricId, GD) {
 
   switch (metricId) {
     case 'daily_quests': {
-      // GameData 内のデイリークエスト配列があれば件数、無ければ 0
+      // GameData にデイリークエスト配列があればその件数。
+      // 未定義の場合は js/state.js の generateDailyQuest()（単一オブジェクト state.dailyQuest を1日1件生成）を検出して 1 件と数える。
       if (Array.isArray(GD.DAILY_QUESTS)) return GD.DAILY_QUESTS.length;
       if (Array.isArray(GD.QUESTS)) return GD.QUESTS.length;
+      const statePath = path.join(ROOT, 'js', 'state.js');
+      if (fs.existsSync(statePath)) {
+        const stateCode = fs.readFileSync(statePath, 'utf8');
+        if (/function\s+generateDailyQuest\s*\(/.test(stateCode)) return 1;
+      }
       return 0;
     }
 
