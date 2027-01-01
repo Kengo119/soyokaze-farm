@@ -495,6 +495,7 @@
       ],
       birthday: { season: 0, day: 10 },
       favorites: ['copper_ore', 'silver_ore', 'gold_ore', 'corn', 'cheese'],
+      firstMeetLine: 'ようこそそよかぜ島へ！大工のゴランだ。先代からこの牧場を受け継いでくれて本当に嬉しいぜ。橋や施設のことならいつでも俺に任せな！',
       lines: [
         'おう！この島をみんなで立派な島にしようぜ！',
         '鉱石が貯まったら「クラフト」でスプリンクラーや加工機を作るといいぞ！',
@@ -518,6 +519,7 @@
       ],
       birthday: { season: 1, day: 8 },
       favorites: ['turnip', 'strawberry', 'melon', 'diamond', 'star_wine'],
+      firstMeetLine: 'はじめまして！行商人のチェンだよ。新しい牧場主さんが来るのを心待ちにしてたんだ。種やひりょうが必要になったら、いつでも僕の店に寄ってね！',
       lines: [
         'いらっしゃい！季節に合った種をそろえてるよ！',
         '西の森にある「精霊の祠」にバンドルを奉納すると、すごい奇跡が起きるらしいよ！',
@@ -541,6 +543,7 @@
       ],
       birthday: { season: 2, day: 12 },
       favorites: ['egg', 'milk', 'mayo', 'cheese', 'heart_herb'],
+      firstMeetLine: 'こんにちは、あなたが新しい牧場主さんね！動物屋のミラよ。動物小屋ができたと聞いて飛んできたの♪ これから仲良くしてね！',
       lines: [
         'すてきな動物小屋ね！私もこの島に移住してきたわ♪',
         'たまごはマヨネーズ機、ミルクはチーズメーカーで加工すると高く売れるわよ！',
@@ -564,6 +567,7 @@
       ],
       birthday: { season: 1, day: 13 },
       favorites: ['tai', 'maguro', 'gold_ore', 'tomato', 'jam'],
+      firstMeetLine: 'やっほー！はじめまして、釣り名人のリリィだよ！東の橋をかけてくれたんだって？おかげで最高の釣り場に渡れるようになったよ、ありがとう！',
       lines: [
         '橋をかけてくれてありがとう！東の海は最高の釣りスポットだよ！',
         '北の鉱山は地下10階まであるんだって！運勢がいい日に潜るとダイヤが見つかるかも！？',
@@ -587,6 +591,7 @@
       ],
       birthday: { season: 0, day: 6 },
       favorites: ['forest_berry', 'truffle', 'heart_herb', 'relax_tea', 'strawberry'],
+      firstMeetLine: 'はじめまして…森の薬草師のリリアと申します。倒木を片づけてくださったのですね。静かだった森に、また優しい風が戻ってきた気がしますわ♪',
       lines: [
         '秘密の森を開いてくれてありがとう。ここは精霊の息吹が満ちる場所なの。',
         '森のベリーやトリュフは毎日少しずつ芽吹くのよ。そっと摘んでいってね♪',
@@ -610,6 +615,7 @@
       ],
       birthday: { season: 3, day: 9 },
       favorites: ['gold_ore', 'diamond', 'silver_ore', 'truffle', 'grilled_fish'],
+      firstMeetLine: 'あんたが噂の牧場主か。俺は鍛冶職人のレンだ。この島がまた活気を取り戻しつつあると聞いてな、腕を振るいに来たぜ。よろしくな。',
       lines: [
         'いい鉱石を求めてこの島に辿り着いたんだ。鉱山の質はなかなかだな。',
         '自動加工チェストを作れば、牧場の加工仕事がぐっと楽になるぞ。',
@@ -921,6 +927,102 @@
     }
   };
 
+  // オープニング導入シナリオ（1日目・朝、新規開始時に再生）
+  const OPENING_SCENES = [
+    {
+      speaker: 'goran',
+      mood: 'happy',
+      text: 'ようこそ、{name}！俺は大工のゴランだ。先代からこの「{farm}」を受け継いでくれて、本当にありがとうな！'
+    },
+    {
+      speaker: 'chen',
+      mood: 'normal',
+      text: 'はじめまして、行商人のチェンだよ。かつて賑わっていたそよかぜ島も、橋が壊れて森の道がふさがってから、少し静かになってしまってね…。'
+    },
+    {
+      speaker: 'goran',
+      mood: 'normal',
+      text: 'でもな、{name}が来てくれた今なら、もう一度この島をひらけるはずだ！橋をかけたり、小屋を建てたり、島をどんどん開拓していこうぜ！'
+    },
+    {
+      speaker: 'chen',
+      mood: 'happy',
+      text: 'まずは目の前で育ったカブを収穫して、家の横の出荷箱に入れてみてね。ポストにもお祝いの手紙が届いてるよ！準備ができたら街にも遊びに来てね♪'
+    }
+  ];
+
+  // メインシナリオ「そよかぜ島の物語」（全5章：開拓・住人・祠・お祭りと連動）
+  const STORY_CHAPTERS = [
+    {
+      id: 1,
+      title: '第1章：そよかぜの始まり',
+      summary: '先代から受け継いだ牧場で最初の一歩を踏み出し、島の住人と顔を合わせよう。',
+      goalText: '作物を収穫・出荷して、住人1人に挨拶しよう',
+      rewardGold: 120,
+      rewardItem: null,
+      rewardQty: 0,
+      scenes: [
+        { speaker: 'goran', mood: 'happy', text: 'おおっ、もう牧場の仕事が板についてきたな！最初の収穫と出荷、見事だったぜ、{name}！' },
+        { speaker: 'chen', mood: 'happy', text: '街のみんなも新しい牧場主さんの話で持ちきりだよ。次は東の川に「橋」をかければ、海辺の桟橋や山の鉱山へ行けるようになるよ！' }
+      ]
+    },
+    {
+      id: 2,
+      title: '第2章：東の橋の向こうへ',
+      summary: '壊れた東の橋を直し、海の釣り場と山の鉱山、そして新たな仲間との出会いを開こう。',
+      goalText: '開拓メニューから「東の橋をかける」を達成しよう',
+      rewardGold: 150,
+      rewardItem: 'copper_ore',
+      rewardQty: 3,
+      scenes: [
+        { speaker: 'lily', mood: 'happy', text: 'やっほー！橋をかけてくれてありがとう、{name}！これで東の桟橋も山の鉱山も自由に行き来できるね♪' },
+        { speaker: 'goran', mood: 'normal', text: '島が少しずつ昔のにぎわいを取り戻してきたぞ。次は西の森の「精霊の祠」や、倒木の奥にある秘密の森を調べてみるといいぜ！' }
+      ]
+    },
+    {
+      id: 3,
+      title: '第3章：森の精霊のささやき',
+      summary: '島に古くから伝わる森の精霊の祠へ奉納するか、倒木を片づけて秘密の森をひらこう。',
+      goalText: '精霊の祠バンドル1つ達成、または「秘密の森」を開拓しよう',
+      rewardGold: 200,
+      rewardItem: 'forest_berry',
+      rewardQty: 3,
+      scenes: [
+        { speaker: 'lilia', mood: 'happy', text: '素晴らしいわ、{name}さん…。森の精霊たちが、あなたの優しさに呼応して目を覚ましたのを感じます。' },
+        { speaker: 'ren', mood: 'normal', text: 'なるほど、あんたが島の風向きを変えた張本人か。いい腕してるな。島の仲間たちともっと絆を深めていくといいぜ。' }
+      ]
+    },
+    {
+      id: 4,
+      title: '第4章：島の絆とお祭り',
+      summary: '住人と仲良くなって心を近づけるか、季節のお祭りに参加して島の一員になろう。',
+      goalText: '住人誰かと♥3以上になる、またはお祭りに参加しよう',
+      rewardGold: 300,
+      rewardItem: 'heart_herb',
+      rewardQty: 2,
+      scenes: [
+        { speaker: 'mirabelle', mood: 'happy', text: 'みんながあなたのことを本当に頼りにしているわ♪ そよかぜ島がこんなに温かい場所になったのは、{name}さんのおかげよ！' },
+        { speaker: 'chen', mood: 'happy', text: '島全体の開拓もあと少しだね！開拓プロジェクトを5つ以上達成したら、みんなで盛大にお祝いしようよ！' }
+      ]
+    },
+    {
+      id: 5,
+      title: '最終章：よみがえるそよかぜ島',
+      summary: '島の開拓をさらに進め、かつての輝きを取り戻したそよかぜ島の復興を成し遂げよう。',
+      goalText: '開拓プロジェクトを5つ以上達成しよう',
+      rewardGold: 500,
+      rewardItem: 'star_wine',
+      rewardQty: 2,
+      isEnding: true,
+      scenes: [
+        { speaker: 'goran', mood: 'happy', text: 'やったな、{name}！！橋も、広場も、牧場も…そよかぜ島は俺が夢見た以上に立派な島になったぜ！' },
+        { speaker: 'chen', mood: 'happy', text: '先代島主の記録帳に書いてあった通りだよ。「住人たちの笑顔と豊かな畑が揃うとき、島は本当の輝きを取り戻す」——君が叶えてくれたんだ！' },
+        { speaker: 'mirabelle', mood: 'happy', text: '動物たちも、島のみんなも、今がいちばん幸せよ♪ ありがとう、{name}さん！' },
+        { speaker: 'lilia', mood: 'happy', text: '精霊の風が、これからもずっと「{farm}」を祝福してくれますように。あなたの島暮らしは、ここからさらに自由に続いていきますわ♪' }
+      ]
+    }
+  ];
+
   return {
     SEASONS,
     WEATHERS,
@@ -930,6 +1032,8 @@
     CROP_IDS: Object.keys(CROPS),
     TRAIT_RANGES,
     INITIAL_VARIETIES,
+    OPENING_SCENES,
+    STORY_CHAPTERS,
     ITEMS,
     CRAFTS,
     ARTISAN_RECIPES,

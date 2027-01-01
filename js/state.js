@@ -621,8 +621,7 @@ function createInitialState() {
     }
   }
   plots['5,7'].crop = { id: 'turnip', age: 1, sunPoints: 2, waterPoints: 1 };
-  plots['6,7'].fertilized = true;
-  plots['6,7'].crop = { id: 'turnip', age: 2, sunPoints: 4, waterPoints: 2 };
+  plots['6,7'].crop = { id: 'turnip', age: 2, sunPoints: 2, waterPoints: 2 };
 
   const init = {
     year: 1,
@@ -709,6 +708,14 @@ function createInitialState() {
     petsOwned: { dog: true },
     activePet: 'dog',
     weeklyWantDoneWeek: '',
+    story: {
+      openingSeen: false,
+      chapter: 1,
+      completedChapters: {},
+      metVillagers: {},
+      revealedFavorites: {},
+      bannerDismissed: false
+    },
     talkedToday: {},
     giftedToday: {},
     festivalDoneSeason: -1,
@@ -1185,6 +1192,27 @@ function spawnFarmDebris(count, includeStumps = false) {
   }
 }
 
+// メインシナリオ各章の達成判定（sanitizeState の既存セーブ引き継ぎと checkStoryProgress で共用）
+function isStoryChapterConditionMet(chId, targetState) {
+  const s = targetState || state;
+  if (!s) return false;
+  const st = s.story || {};
+  const metCount = Object.keys(st.metVillagers || {}).length;
+  const devDone = Object.values(s.projects || {}).filter(Boolean).length;
+  const bundleDone = Object.values(s.bundleCompleted || {}).filter(Boolean).length;
+  const maxHeart = Math.max(0, ...Object.values(s.hearts || {}).map(h => Math.floor(h || 0)));
+  if (chId === 1) {
+    const hasPendingShip = Object.values(s.shippedToday || {}).some(q => (Number(q) || 0) > 0);
+    const shippedOrEarned = hasPendingShip || (s.stats && s.stats.totalEarned > 0);
+    return (s.stats && s.stats.harvests > 0) && shippedOrEarned && metCount >= 1;
+  }
+  if (chId === 2) return !!(s.projects && s.projects.bridge);
+  if (chId === 3) return bundleDone >= 1 || !!(s.projects && s.projects.secret_woods);
+  if (chId === 4) return maxHeart >= 3 || (s.festivalDoneSeason != null && s.festivalDoneSeason >= 0);
+  if (chId === 5) return devDone >= 5;
+  return false;
+}
+
 // セーブデータ破損時の安全補完・後方互換マージ
 function sanitizeState(parsed) {
   const init = createInitialState();
@@ -1261,6 +1289,53 @@ function sanitizeState(parsed) {
   merged.machineJobs = Array.isArray(parsed.machineJobs) ? parsed.machineJobs : [];
   merged.bundles = Object.assign({}, parsed.bundles || {});
   merged.bundleCompleted = Object.assign({}, parsed.bundleCompleted || {});
+  const ps = (parsed.story && typeof parsed.story === 'object') ? parsed.story : null;
+  if (ps) {
+    merged.story = {
+      openingSeen: !!ps.openingSeen,
+      chapter: typeof ps.chapter === 'number' ? Math.max(1, Math.min(6, Math.floor(ps.chapter))) : 1,
+      completedChapters: Object.assign({}, ps.completedChapters || {}),
+      metVillagers: Object.assign({}, ps.metVillagers || {}),
+      revealedFavorites: Object.assign({}, ps.revealedFavorites || {}),
+      bannerDismissed: !!ps.bannerDismissed
+    };
+  } else {
+    // 既存セーブ（story未定義）からの後方互換マイグレーション
+    const metVillagers = {};
+    const revealedFavorites = {};
+    Object.keys(merged.hearts || {}).forEach(vid => {
+      const hv = Number(merged.hearts[vid]) || 0;
+      if (hv > 0) metVillagers[vid] = true;
+      const hFloor = Math.floor(hv);
+      const vDef = D.VILLAGERS && D.VILLAGERS[vid];
+      if (hFloor > 0 && vDef && Array.isArray(vDef.favorites)) {
+        revealedFavorites[vid] = vDef.favorites.slice(0, hFloor);
+      }
+    });
+    const hasProgress = (merged.day || 1) > 1
+      || (merged.seasonIndex || 0) > 0
+      || (merged.year || 1) > 1
+      || (merged.stats && merged.stats.harvests > 0)
+      || Object.keys(metVillagers).length > 0
+      || Object.values(merged.projects || {}).some(Boolean);
+    merged.story = {
+      openingSeen: hasProgress,
+      chapter: 1,
+      completedChapters: {},
+      metVillagers,
+      revealedFavorites,
+      bannerDismissed: false
+    };
+    const totalChapters = Array.isArray(D.STORY_CHAPTERS) ? D.STORY_CHAPTERS.length : 5;
+    for (let chId = 1; chId <= totalChapters; chId++) {
+      if (isStoryChapterConditionMet(chId, merged)) {
+        merged.story.completedChapters[chId] = true;
+        merged.story.chapter = chId + 1;
+      } else {
+        break;
+      }
+    }
+  }
   merged.profile = {
     name: String((parsed.profile && parsed.profile.name) || init.profile.name).slice(0, 10) || 'そら',
     farmName: String((parsed.profile && parsed.profile.farmName) || init.profile.farmName).slice(0, 12) || 'そよかぜ牧場',
