@@ -26,7 +26,7 @@
           "id": "daily_services",
           "label": "1日1回の住人サービス数",
           "check": "data",
-          "how": "1日1回の特典を持つ住人（チェン・ミラ・リリィ・リリア等）を数える",
+          "how": "js/modals.js で state.dailyServices に登録された1日1回特典を持つ住人（チェン・ミラ・リリィ・リリア等）を数える（同行パッシブ COMPANION_PERKS は除く）",
           "direction": "gte",
           "target": 3,
           "unit": "人"
@@ -51,7 +51,7 @@
           "id": "unlock_total",
           "label": "解放できる要素の総数",
           "check": "data",
-          "how": "開拓9＋クラフト17＋レシピ7＋実績12 の合計",
+          "how": "条件・コストを満たして使えるようになる要素（開拓9＋クラフト17＋料理レシピ7＋すてき強化4。実績は除外）の合計",
           "direction": "gte",
           "target": 45,
           "unit": "個"
@@ -85,7 +85,7 @@
           "id": "season_exclusive_min",
           "label": "季節限定要素がいちばん少ない季節の数",
           "check": "data",
-          "how": "季節限定の作物・魚・イベントの数を季節ごとに数え、その最小値",
+          "how": "お祭りを除き、その季節限定の作物・魚・アイテムの数を季節ごとに数え、その最小値",
           "direction": "gte",
           "target": 2,
           "unit": "個"
@@ -110,7 +110,7 @@
           "id": "dialog_lines_min",
           "label": "セリフが最少の住人の登録数",
           "check": "data",
-          "how": "住人ごとの雑談・セリフ登録数を数え、その最小値",
+          "how": "住人ごとの固有セリフ数（data.js の lines＋getVillagerDialogue固有分＋heartEvents＋modals.js の仕事中セリフ、重複・共通文除外）の最小値",
           "direction": "gte",
           "target": 6,
           "unit": "本"
@@ -135,7 +135,7 @@
           "id": "income_sources",
           "label": "収入源の種類",
           "check": "data",
-          "how": "作物・釣り・動物・料理・クラフト・鉱石のうち、実装済みの数",
+          "how": "作物・釣り・動物・料理・クラフト加工品・鉱石のうち、GameDataに売値があり game.js/modals.js に取得＋売却/出荷処理が実装済みの数",
           "direction": "gte",
           "target": 4,
           "unit": "種"
@@ -144,7 +144,7 @@
           "id": "expense_sinks",
           "label": "お金を使う先の種類",
           "check": "data",
-          "how": "開拓・動物・エサ・クラフト・強化のうち、実装済みの数",
+          "how": "開拓・動物・エサ・クラフト・すてき強化のうち、GameDataに価格があり modals.js に購入/消費処理が実装済みの数",
           "direction": "gte",
           "target": 4,
           "unit": "種"
@@ -169,7 +169,7 @@
           "id": "collection_total",
           "label": "図鑑・博物館に登録できる要素の総数",
           "check": "data",
-          "how": "アイテム36＋料理7＋実績12＋魚など",
+          "how": "ALL_ENCYCLOPEDIA_IDS と MUSEUM_ITEMS の和集合（作物・野草・動物産物・加工品・魚・鉱石・料理・樹液。実績は除外）",
           "direction": "gte",
           "target": 55,
           "unit": "種"
