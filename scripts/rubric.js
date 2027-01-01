@@ -54,12 +54,13 @@ function measureMetric(metricId, GD) {
     }
 
     case 'unlock_total': {
-      // 開拓 + クラフト + レシピ + 実績 の合計
+      // 条件・コストを満たすと使えるようになる解放要素の合計（開拓 + クラフト + 料理レシピ + すてき強化）
+      // ※実績(ACHIEVEMENTS)は機能解放ではなく達成バッジのため除外
       const projects = Object.keys(GD.PROJECTS || {}).length;
       const crafts = Object.keys(GD.CRAFTS || {}).length;
       const recipes = Array.isArray(GD.RECIPES) ? GD.RECIPES.length : 0;
-      const achievements = Array.isArray(GD.ACHIEVEMENTS) ? GD.ACHIEVEMENTS.length : 0;
-      return projects + crafts + recipes + achievements;
+      const wonderfuls = Object.keys(GD.WONDERFULS || {}).length;
+      return projects + crafts + recipes + wonderfuls;
     }
 
     case 'festival_seasons': {
@@ -203,12 +204,18 @@ function measureMetric(metricId, GD) {
     }
 
     case 'collection_total': {
-      // 図鑑登録対象（作物＋アイテム）＋実績の総数
-      const encCount = Array.isArray(GD.ALL_ENCYCLOPEDIA_IDS)
-        ? GD.ALL_ENCYCLOPEDIA_IDS.length
-        : (crops.length + items.length);
-      const achCount = Array.isArray(GD.ACHIEVEMENTS) ? GD.ACHIEVEMENTS.length : 0;
-      return encCount + achCount;
+      // 図鑑・博物館に登録できる要素の和集合（実績 ACHIEVEMENTS は除外）
+      const ids = new Set();
+      if (Array.isArray(GD.ALL_ENCYCLOPEDIA_IDS)) {
+        GD.ALL_ENCYCLOPEDIA_IDS.forEach(id => ids.add(id));
+      } else {
+        Object.keys(GD.CROPS || {}).forEach(id => ids.add(id));
+        Object.keys(GD.ITEMS || {}).forEach(id => { if (id !== 'blue_feather') ids.add(id); });
+      }
+      if (Array.isArray(GD.MUSEUM_ITEMS)) {
+        GD.MUSEUM_ITEMS.forEach(id => ids.add(id));
+      }
+      return ids.size;
     }
 
     case 'secret_places': {

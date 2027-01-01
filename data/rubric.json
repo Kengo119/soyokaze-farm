@@ -51,7 +51,7 @@
           "id": "unlock_total",
           "label": "解放できる要素の総数",
           "check": "data",
-          "how": "開拓9＋クラフト17＋レシピ7＋実績12 の合計",
+          "how": "条件・コストを満たして使えるようになる要素（開拓9＋クラフト17＋料理レシピ7＋すてき強化4。実績は除外）の合計",
           "direction": "gte",
           "target": 45,
           "unit": "個"
@@ -169,7 +169,7 @@
           "id": "collection_total",
           "label": "図鑑・博物館に登録できる要素の総数",
           "check": "data",
-          "how": "アイテム36＋料理7＋実績12＋魚など",
+          "how": "ALL_ENCYCLOPEDIA_IDS と MUSEUM_ITEMS の和集合（作物・野草・動物産物・加工品・魚・鉱石・料理・樹液。実績は除外）",
           "direction": "gte",
           "target": 55,
           "unit": "種"
