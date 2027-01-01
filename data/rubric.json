@@ -135,7 +135,7 @@
           "id": "income_sources",
           "label": "収入源の種類",
           "check": "data",
-          "how": "作物・釣り・動物・料理・クラフト・鉱石のうち、実装済みの数",
+          "how": "作物・釣り・動物・料理・クラフト加工品・鉱石のうち、GameDataに売値があり game.js/modals.js に取得＋売却/出荷処理が実装済みの数",
           "direction": "gte",
           "target": 4,
           "unit": "種"
@@ -144,7 +144,7 @@
           "id": "expense_sinks",
           "label": "お金を使う先の種類",
           "check": "data",
-          "how": "開拓・動物・エサ・クラフト・強化のうち、実装済みの数",
+          "how": "開拓・動物・エサ・クラフト・すてき強化のうち、GameDataに価格があり modals.js に購入/消費処理が実装済みの数",
           "direction": "gte",
           "target": 4,
           "unit": "種"

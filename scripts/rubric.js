@@ -181,25 +181,36 @@ function measureMetric(metricId, GD) {
     }
 
     case 'income_sources': {
-      // 作物・釣り・動物・料理・クラフト（加工品）・鉱石のうち実装済みの数
+      // 作物・釣り・動物・料理・クラフト（加工品）・鉱石のうち、
+      // GameData に sellPrice > 0 の定義があり、かつ js/game.js・js/modals.js に取得＋売却/出荷処理が実装済みの数
+      const gamePath = path.join(ROOT, 'js', 'game.js');
+      const modalsPath = path.join(ROOT, 'js', 'modals.js');
+      const gameCode = fs.existsSync(gamePath) ? fs.readFileSync(gamePath, 'utf8') : '';
+      const modalsCode = fs.existsSync(modalsPath) ? fs.readFileSync(modalsPath, 'utf8') : '';
+      const hasSellPath = /function\s+sellItem\s*\(/.test(modalsCode) || /function\s+shipAllFromBag\s*\(/.test(gameCode);
+      if (!hasSellPath) return 0;
+
       let count = 0;
-      if (crops.some(c => (c.sellPrice || 0) > 0)) count++;
-      if (items.some(i => i.category === 'fish' && (i.sellPrice || 0) > 0)) count++;
-      if (items.some(i => i.category === 'animal' && (i.sellPrice || 0) > 0)) count++;
-      if (items.some(i => i.category === 'dish' && (i.sellPrice || 0) > 0)) count++;
-      if (items.some(i => i.category === 'artisan' && (i.sellPrice || 0) > 0)) count++;
-      if (items.some(i => i.category === 'ore' && (i.sellPrice || 0) > 0)) count++;
+      if (crops.some(c => (c.sellPrice || 0) > 0) && /ctxInfo\.type\s*===\s*['"]harvest['"]/.test(gameCode)) count++;
+      if (items.some(i => i.category === 'fish' && (i.sellPrice || 0) > 0) && /function\s+completeFishingCatch\s*\(/.test(gameCode)) count++;
+      if (items.some(i => i.category === 'animal' && (i.sellPrice || 0) > 0) && /aDef\.product/.test(gameCode)) count++;
+      if (items.some(i => i.category === 'dish' && (i.sellPrice || 0) > 0) && /function\s+openCookModal\s*\(/.test(modalsCode)) count++;
+      if (items.some(i => i.category === 'artisan' && (i.sellPrice || 0) > 0) && /function\s+openCraftModal\s*\(/.test(modalsCode)) count++;
+      if (items.some(i => i.category === 'ore' && (i.sellPrice || 0) > 0) && /function\s+openMineModal\s*\(/.test(modalsCode)) count++;
       return count;
     }
 
     case 'expense_sinks': {
-      // 開拓・動物・エサ・クラフト・強化（すてき）のうち実装済みの数
+      // 開拓・動物・エサ・クラフト・強化（すてき）のうち、
+      // GameData にコスト > 0 の定義があり、かつ js/modals.js に購入・消費処理が実装済みの数
+      const modalsPath = path.join(ROOT, 'js', 'modals.js');
+      const modalsCode = fs.existsSync(modalsPath) ? fs.readFileSync(modalsPath, 'utf8') : '';
       let count = 0;
-      if (Object.values(GD.PROJECTS || {}).some(p => (p.cost || p.gold || p.price || 0) > 0)) count++;
-      if (Object.values(GD.ANIMALS || {}).some(a => (a.cost || a.gold || a.price || 0) > 0)) count++;
-      if ((GD.FEED_PRICE || 0) > 0) count++;
-      if (Object.values(GD.CRAFTS || {}).some(c => (c.gold || c.cost || c.price || 0) > 0)) count++;
-      if (Object.values(GD.WONDERFULS || {}).some(w => (w.cost || w.gold || w.price || 0) > 0)) count++;
+      if (Object.values(GD.PROJECTS || {}).some(p => (p.cost || p.gold || p.price || 0) > 0) && /function\s+openDevModal\s*\(/.test(modalsCode)) count++;
+      if (Object.values(GD.ANIMALS || {}).some(a => (a.cost || a.gold || a.price || 0) > 0) && /Object\.values\(\s*D\.ANIMALS\s*\)/.test(modalsCode)) count++;
+      if ((GD.FEED_PRICE || 0) > 0 && /buySupply\(\s*['"]feed['"]/.test(modalsCode)) count++;
+      if (Object.values(GD.CRAFTS || {}).some(c => (c.gold || c.cost || c.price || 0) > 0) && /Object\.values\(\s*D\.CRAFTS\s*\)/.test(modalsCode)) count++;
+      if (Object.values(GD.WONDERFULS || {}).some(w => (w.cost || w.gold || w.price || 0) > 0) && /Object\.values\(\s*D\.WONDERFULS\s*\)/.test(modalsCode)) count++;
       return count;
     }
 
