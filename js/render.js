@@ -1446,6 +1446,111 @@ function render() {
     ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
     ctx.restore();
   }
+
+  // スタバレ風：縦型釣りゲージミニゲームUI（phase === 'reel'）
+  if (fishing && fishing.phase === 'reel') {
+    ctx.save();
+    const boxW = 54;
+    const boxH = Math.min(240, Math.max(176, Math.round(viewH * 0.42)));
+    const boxX = Math.min(viewW - boxW - 14, Math.round(viewW / 2 + 44));
+    const boxY = Math.round((viewH - boxH) / 2 - 14);
+    const pad = 6;
+    const trackX = boxX + pad;
+    const trackY = boxY + pad;
+    const trackW = 24;
+    const trackH = boxH - pad * 2;
+    const progX = trackX + trackW + 6;
+    const progW = 11;
+
+    // 外枠（木目調フレーム＋影）
+    ctx.fillStyle = 'rgba(20, 12, 6, 0.48)';
+    ctx.beginPath();
+    ctx.roundRect(boxX + 3, boxY + 4, boxW, boxH, 9);
+    ctx.fill();
+    ctx.fillStyle = '#c68b52';
+    ctx.strokeStyle = '#4a2610';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // 水柱背景（上ほど明るいグラデーション＋泡）
+    const wg = ctx.createLinearGradient(0, trackY, 0, trackY + trackH);
+    wg.addColorStop(0, '#5bb5e8');
+    wg.addColorStop(0.55, '#2b7bb0');
+    wg.addColorStop(1, '#18446b');
+    ctx.fillStyle = wg;
+    ctx.fillRect(trackX, trackY, trackW, trackH);
+    ctx.strokeStyle = '#2d1a0b';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(trackX, trackY, trackW, trackH);
+    ctx.fillStyle = 'rgba(220, 246, 255, 0.32)';
+    for (let i = 0; i < 6; i++) {
+      const by = trackY + trackH - (((animTime * 28 + i * 39) % (trackH - 6)) + 3);
+      const bx = trackX + 4 + ((i * 7) % (trackW - 8));
+      ctx.fillRect(Math.round(bx), Math.round(by), 2, 2);
+    }
+
+    // 緑キャッチバー（0=下, 1=上）
+    const barPxH = Math.round(fishing.barH * trackH);
+    const barTopY = Math.round(trackY + (1 - (fishing.barPos + fishing.barH)) * trackH);
+    ctx.fillStyle = fishing.onFish ? 'rgba(74, 222, 128, 0.88)' : 'rgba(250, 204, 21, 0.58)';
+    ctx.fillRect(trackX + 1.5, barTopY, trackW - 3, barPxH);
+    ctx.strokeStyle = fishing.onFish ? '#dcfce7' : '#fef08a';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(trackX + 2, barTopY + 0.5, trackW - 4, barPxH - 1);
+
+    // 宝箱アイコン（出現時）
+    if (fishing.treasure && !fishing.treasure.caught) {
+      const ty = Math.round(trackY + (1 - fishing.treasure.pos) * trackH);
+      ctx.fillStyle = '#4a2610';
+      ctx.fillRect(trackX + 5, ty - 6, 14, 11);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(trackX + 6, ty - 5, 12, 9);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(trackX + 10, ty - 2, 4, 3);
+      // 宝箱ミニ進捗バー
+      if (fishing.treasure.progress > 0) {
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(trackX + 4, ty + 7, 16, 3);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(trackX + 4, ty + 7, Math.round(16 * Math.min(1, fishing.treasure.progress)), 3);
+      }
+    }
+
+    // 魚アイコン（枠内を上下に泳ぐ）
+    const fy = Math.round(trackY + (1 - fishing.fishPos) * trackH);
+    const fishWob = fishing.onFish ? Math.sin(animTime * 28) * 1.2 : 0;
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fishing.fishId === 'maguro' ? '🦈' : fishing.fishId === 'tai' ? '🐠' : '🐟', trackX + trackW / 2 + fishWob, fy);
+
+    // 右側・釣り上げ進捗ゲージ
+    ctx.fillStyle = '#24140a';
+    ctx.fillRect(progX, trackY, progW, trackH);
+    const pRatio = Math.max(0, Math.min(1, fishing.progress || 0));
+    const fillH = Math.round(pRatio * (trackH - 2));
+    const pColor = pRatio > 0.65 ? '#22c55e' : pRatio > 0.3 ? '#facc15' : '#ef4444';
+    ctx.fillStyle = pColor;
+    ctx.fillRect(progX + 1, trackY + trackH - 1 - fillH, progW - 2, fillH);
+    ctx.strokeStyle = '#3b2110';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(progX, trackY, progW, trackH);
+
+    // 操作ヒントラベル
+    ctx.fillStyle = 'rgba(58, 32, 14, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(boxX - 8, boxY + boxH + 6, boxW + 16, 20, 7);
+    ctx.fill();
+    ctx.fillStyle = fishing.holding ? '#fde047' : '#fff8e7';
+    ctx.font = 'bold 10px "Hiragino Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fishing.holding ? '▲ 上昇中' : '長押しで▲', boxX + boxW / 2, boxY + boxH + 16);
+    ctx.restore();
+  }
 }
 
 function handleResize() {
