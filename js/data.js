@@ -921,13 +921,6 @@
     }
   };
 
-  // 掲示板のデイリークエスト候補（毎日の達成感：収穫・採取/釣り・島の整備の3枠）
-  const DAILY_QUESTS = [
-    { id: 'daily_harvest', category: 'farming',  title: '旬の作物を届けよう',   villagerIds: ['chen', 'mirabelle'], itemPool: Object.keys(CROPS), qty: 2, rewardMult: 2.2 },
-    { id: 'daily_forage',  category: 'foraging', title: '島の恵みを集めよう',   villagerIds: ['lilia', 'lily'],     itemPool: ['blue_herb', 'red_herb', 'funa', 'tai'],                                                         qty: 2, rewardMult: 2.2 },
-    { id: 'daily_supply',  category: 'supply',   title: '島の仕事を手伝おう',   villagerIds: ['goran', 'ren'],      itemPool: ['wood', 'stone', 'copper_ore', 'egg', 'milk'],                                                   qty: 2, rewardMult: 2.4 }
-  ];
-
   return {
     SEASONS,
     WEATHERS,
@@ -937,7 +930,6 @@
     CROP_IDS: Object.keys(CROPS),
     TRAIT_RANGES,
     INITIAL_VARIETIES,
-    DAILY_QUESTS,
     ITEMS,
     CRAFTS,
     ARTISAN_RECIPES,
