@@ -1697,6 +1697,20 @@ function openShrineModal() {
 function generateMineFloor(floor) {
   const ladderIdx = floor < D.MINE_MAX_FLOOR ? Math.floor(Math.random() * 12) : -1;
   const luck = getLuckBonus();
+  // B2F以降はスタバレ風にスライム／コウモリが1〜2体出現
+  const monsterIndices = new Set();
+  if (floor >= 2) {
+    const mCount = floor >= 6 ? 2 : 1;
+    while (monsterIndices.size < mCount) {
+      monsterIndices.add(Math.floor(Math.random() * 12));
+    }
+  }
+  const monsterKind = floor >= 8
+    ? { name: 'シャドースライム', emoji: '🟣', maxHp: 4, loot: 'gold_ore' }
+    : floor >= 5
+      ? { name: '洞窟コウモリ', emoji: '🦇', maxHp: 3, loot: 'silver_ore' }
+      : { name: 'みどりスライム', emoji: '🟢', maxHp: 2, loot: 'copper_ore' };
+
   const rocks = Array.from({ length: 12 }, (_, i) => {
     const r = Math.random() + floor * 0.04 + luck * 0.35;
     let ore = 'copper_ore';
@@ -1704,14 +1718,23 @@ function generateMineFloor(floor) {
     else if (floor >= 4 && r > 0.85) ore = 'gold_ore';
     else if (floor >= 2 && r > 0.52) ore = 'silver_ore';
     else if (r < 0.28) ore = null; // empty stone
+    const monster = monsterIndices.has(i) ? { ...monsterKind, hp: monsterKind.maxHp } : null;
     return {
       ore,
-      isGemVisual: ore === 'diamond' || ore === 'gold_ore',
+      isGemVisual: !monster && (ore === 'diamond' || ore === 'gold_ore'),
+      monster,
       broken: false,
       isLadder: i === ladderIdx
     };
   });
-  return { floor, rocks, ladderFound: false, log: `B${floor}F に到着！岩をタップして鉱石やはしごを探そう！` };
+  return {
+    floor,
+    rocks,
+    ladderFound: false,
+    log: floor >= 2
+      ? `B${floor}F に到着！岩を砕いて鉱石を探し、魔物はタップで剣撃しよう！`
+      : `B${floor}F に到着！岩をタップして鉱石やはしごを探そう！`
+  };
 }
 
 function openMineModal(startFloor = null) {
@@ -1768,6 +1791,44 @@ function renderMineModal() {
       cell.className = 'mine-cell cleared';
       cell.textContent = '・';
       cell.disabled = true;
+    } else if (rk.monster && rk.monster.hp > 0) {
+      const m = rk.monster;
+      const pips = '●'.repeat(m.hp) + '○'.repeat(Math.max(0, m.maxHp - m.hp));
+      cell.className = 'mine-cell gem-rock';
+      cell.style.background = 'linear-gradient(180deg,#581c87,#3b0764)';
+      cell.style.borderColor = '#e879f9';
+      cell.innerHTML = `<span style="font-size:18px;line-height:1;">${m.emoji}</span><span style="font-size:8px;color:#fde047;letter-spacing:1px;">${pips}</span>`;
+      cell.addEventListener('click', () => {
+        if (!consumeEnergy(2, 1)) {
+          ms.log = '体力が足りない！リュックで食べて回復しよう';
+          renderMineModal();
+          return;
+        }
+        m.hp -= 1;
+        SoundFX.mine();
+        if (m.hp > 0) {
+          ms.log = `⚔️ ${m.name}に剣でヒット！（残りHP ${m.hp}/${m.maxHp}）`;
+        } else {
+          rk.broken = true;
+          state.stats.mined = (state.stats.mined || 0) + 1;
+          addSkillXp('mining', 15);
+          const lootId = (ms.floor >= 7 && Math.random() < 0.22) ? 'diamond' : m.loot;
+          const lKey = makeItemKey(lootId, 1);
+          state.bag[lKey] = (state.bag[lKey] || 0) + 1;
+          recordDiscovery(lootId);
+          const lDef = D.getItemDef(lootId);
+          SoundFX.harvest();
+          let msg = `⚔️ ${m.name}を撃破！${lDef ? lDef.emoji + lDef.name : lootId}をドロップ！`;
+          if (rk.isLadder) {
+            ms.ladderFound = true;
+            msg += ' 🪜 下の階へのはしごが出現！';
+          }
+          ms.log = msg;
+        }
+        updateHUD();
+        saveState();
+        renderMineModal();
+      });
     } else {
       cell.className = `mine-cell${rk.isGemVisual ? ' gem-rock' : ''}`;
       cell.textContent = rk.isGemVisual ? '✨🪨' : '🪨';

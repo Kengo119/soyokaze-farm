@@ -852,16 +852,43 @@ function render() {
       const my = 2 * TILE - 2;
       const jobsForType = (state.machineJobs || []).filter(j => j.machine === mType);
       const isWorking = jobsForType.length > 0;
-      const isReady = jobsForType.some(j => mins >= j.readyAtMin);
+      const readyJob = jobsForType.find(j => mins >= j.readyAtMin);
+      const isReady = !!readyJob;
       const mFrame = isWorking ? (Math.abs(Math.floor(animTime * 6)) % 2) : 0;
       drawables.push({
         sortY: 3 * TILE - 2,
         draw: () => {
-          drawSpr(Sprites.machines[mType][mFrame], mx, my);
+          const spr = Sprites.machines[mType][mFrame];
+          if (isWorking && !isReady) {
+            // スタバレ風：稼働中のポコポコ伸縮アニメーション
+            const w = Math.sin(animTime * 10.5 + idx * 1.4);
+            const sx = 1 + w * 0.08;
+            const sy = 1 - w * 0.09;
+            ctx.save();
+            ctx.translate(mx + 8, my + 16);
+            ctx.scale(sx, sy);
+            drawSpr(spr, -8, -16);
+            ctx.restore();
+          } else {
+            drawSpr(spr, mx, my);
+          }
           if (isReady) {
-            const b = Math.round(Math.sin(animTime * 7) * 1.5);
-            ctx.fillStyle = '#3b2110'; ctx.fillRect(mx + 5, my - 7 + b, 6, 6);
-            ctx.fillStyle = '#86efac'; ctx.fillRect(mx + 6, my - 6 + b, 4, 4);
+            // スタバレ風：頭上に完成品アイコン入り吹き出しバブル
+            const b = Math.round(Math.sin(animTime * 5.5 + idx) * 1.4);
+            const bx = mx + 2;
+            const by = my - 13 + b;
+            ctx.fillStyle = '#3b2110';
+            ctx.fillRect(bx, by, 12, 11);
+            ctx.fillRect(bx + 4, by + 11, 4, 2);
+            ctx.fillStyle = '#fffdf5';
+            ctx.fillRect(bx + 1, by + 1, 10, 9);
+            ctx.fillRect(bx + 5, by + 10, 2, 2);
+            const outDef = readyJob && readyJob.outputId ? D.getItemDef(readyJob.outputId) : null;
+            const iconTxt = (outDef && outDef.emoji) || (mType === 'mayo' ? '🫙' : mType === 'cheese' ? '🧀' : '🍓');
+            ctx.font = '7px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(iconTxt, bx + 6, by + 6);
           }
         }
       });
