@@ -11,7 +11,7 @@ function closeAllModals() {
     'summaryModal', 'helpModal', 'charCreateModal', 'settingsModal',
     'shippingBinModal', 'homeDecorModal',
     'mailModal', 'minecartModal', 'autoChestModal', 'heartEventModal', 'museumModal',
-    'fishPondModal', 'caskModal'
+    'fishPondModal', 'caskModal', 'storyModal'
   ].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
@@ -2152,16 +2152,23 @@ function renderVillagerWorkPanel(v, hearts, container) {
 // --- Villager Modal (Stardew Framed Portrait + 5-Expression Mood + Typewriter Speech!) ---
 function openVillagerModal(v, moodOverride = null, modeOverride = null) {
   modalOpen = true;
+  if (!state.story) state.story = { openingSeen: true, chapter: 1, completedChapters: {}, metVillagers: {}, revealedFavorites: {}, bannerDismissed: false };
+  const isFirstMeet = !state.story.metVillagers[v.id];
+  if (isFirstMeet) {
+    state.story.metVillagers[v.id] = true;
+  }
   if (!state.talkedToday[v.id]) {
     state.talkedToday[v.id] = true;
     state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + 0.5);
     saveState();
     if (checkAndTriggerHeartEvent(v.id)) return;
+  } else if (isFirstMeet) {
+    saveState();
   }
   const hearts = Math.floor(state.hearts[v.id] || 0);
   const isBday = !!(v.birthday && v.birthday.season === state.seasonIndex && v.birthday.day === state.day);
   const workingNow = isVillagerWorking(v);
-  const mode = modeOverride || (workingNow ? 'work' : 'private');
+  const mode = modeOverride || (isFirstMeet ? 'private' : (workingNow ? 'work' : 'private'));
 
   document.getElementById('villagerName').textContent = isBday ? `🎂 ${v.name}（誕生日！）` : `💬 ${v.name}`;
   document.getElementById('villagerRole').textContent = mode === 'work'
@@ -2173,7 +2180,7 @@ function openVillagerModal(v, moodOverride = null, modeOverride = null) {
 
   const portraitEl = document.getElementById('villagerPortrait');
   const portraitNameEl = document.getElementById('villagerPortraitName');
-  const mood = moodOverride || (isBday ? 'happy' : hearts >= 4 ? 'blush' : 'normal');
+  const mood = moodOverride || (isFirstMeet || isBday ? 'happy' : hearts >= 4 ? 'blush' : 'normal');
   if (portraitEl) {
     portraitEl.src = Sprites.portraitUrl(v.id, mood);
     const frame = portraitEl.closest('.portrait-frame');
@@ -2184,9 +2191,11 @@ function openVillagerModal(v, moodOverride = null, modeOverride = null) {
   }
   if (portraitNameEl) portraitNameEl.textContent = v.name;
 
-  const line = mode === 'work' && VILLAGER_WORK_LINES[v.id]
-    ? VILLAGER_WORK_LINES[v.id]
-    : `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`;
+  const line = (isFirstMeet && v.firstMeetLine)
+    ? `「${v.firstMeetLine}」`
+    : (mode === 'work' && VILLAGER_WORK_LINES[v.id]
+      ? VILLAGER_WORK_LINES[v.id]
+      : `「${D.getVillagerDialogue ? D.getVillagerDialogue(v, state) : v.lines[(state.day + hearts) % v.lines.length]}」`);
   const speechEl = document.getElementById('villagerSpeech');
   if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
   if (appSettings.fastAnim) {
@@ -2232,8 +2241,11 @@ function openVillagerModal(v, moodOverride = null, modeOverride = null) {
     giftList.appendChild(offNote);
   }
 
-  // Gift Taste Helper: 住人の大好物メモ＆誕生日表示
-  const favNames = (v.favorites || []).map(fid => {
+  // 好物の段階開示：贈って判明した品＋♥数に応じて1つずつ公開（最初は「？？？」）
+  const revList = (state.story && state.story.revealedFavorites && state.story.revealedFavorites[v.id]) || [];
+  const favNames = (v.favorites || []).map((fid, idx) => {
+    const revealed = idx < hearts || revList.includes(fid);
+    if (!revealed) return '？？？';
     const fd = D.getItemDef(fid);
     return fd ? fd.name : fid;
   }).join('・');
@@ -2241,9 +2253,9 @@ function openVillagerModal(v, moodOverride = null, modeOverride = null) {
   if (favNames) {
     const favNote = document.createElement('div');
     favNote.style.cssText = 'font-size:11px;color:#9d174d;background:#fdf2f8;border:1.5px solid #f9a8d4;border-radius:6px;padding:5px 8px;font-weight:800;';
-    const bondId = D.VILLAGER_BONDS && D.VILLAGER_BONDS[v.id];
+    const bondId = hearts >= 2 && D.VILLAGER_BONDS && D.VILLAGER_BONDS[v.id];
     const bondName = bondId && D.VILLAGERS[bondId] ? ` ・ 仲良し: ${D.VILLAGERS[bondId].name}` : '';
-    favNote.textContent = `💖 大好物：${favNames}${bdayLabel}${isBday ? '（今日3倍！）' : ''}${bondName}`;
+    favNote.textContent = `💖 好物メモ：${favNames}${bdayLabel}${isBday ? '（今日3倍！）' : ''}${bondName}`;
     giftList.appendChild(favNote);
   }
 
@@ -2338,6 +2350,12 @@ function openVillagerModal(v, moodOverride = null, modeOverride = null) {
           const mult = isBday ? 3 : 1;
           const gain = (isFav ? 1.5 : 0.5) * mult;
           state.hearts[v.id] = Math.min(5, (state.hearts[v.id] || 0) + gain);
+          if (isFav) {
+            if (!state.story) state.story = { openingSeen: true, chapter: 1, completedChapters: {}, metVillagers: {}, revealedFavorites: {}, bannerDismissed: false };
+            if (!state.story.revealedFavorites) state.story.revealedFavorites = {};
+            if (!Array.isArray(state.story.revealedFavorites[v.id])) state.story.revealedFavorites[v.id] = [];
+            if (!state.story.revealedFavorites[v.id].includes(e.id)) state.story.revealedFavorites[v.id].push(e.id);
+          }
           const bondFriend = isFav ? applyVillagerBondRipple(v.id) : null;
           SoundFX.pet();
           if (isBday) {
@@ -2822,6 +2840,100 @@ function renderBookContent() {
   const subbar = document.getElementById('bookSubbar');
   const list = document.getElementById('bookList');
   list.innerHTML = '';
+
+  if (currentBookTab === 'story') {
+    const st = state.story || { openingSeen: false, chapter: 1, completedChapters: {}, metVillagers: {} };
+    const chapters = D.STORY_CHAPTERS || [];
+    const doneCh = chapters.filter(c => st.completedChapters && st.completedChapters[c.id]).length;
+    subbar.innerHTML = `メイン物語: <strong>${doneCh} / ${chapters.length}章</strong>${doneCh >= chapters.length ? ' ✨ 復興達成！' : ''}`;
+
+    // オープニング回想カード
+    const opRow = document.createElement('div');
+    opRow.className = 'item-row';
+    opRow.style.cssText = 'background:#fffbeb;border-color:#f59e0b;';
+    opRow.innerHTML = `
+      <div class="item-info">
+        <div style="font-size:20px;width:28px;text-align:center;">🌅</div>
+        <div>
+          <div class="item-title">プロローグ：そよかぜ島へようこそ</div>
+          <div class="item-meta">先代から牧場を受け継ぎ、ゴラン＆チェンに迎えられた始まりの朝</div>
+        </div>
+      </div>
+      <div class="item-actions">
+        <button class="mini-btn storyReplayBtn" type="button">回想</button>
+      </div>
+    `;
+    opRow.querySelector('.storyReplayBtn').addEventListener('click', () => {
+      SoundFX.click();
+      openStorySceneModal('🌅 プロローグ：そよかぜ島へようこそ', D.OPENING_SCENES || [], null, () => openBookModal('story'));
+    });
+    list.appendChild(opRow);
+
+    // 全5章リスト
+    chapters.forEach(ch => {
+      const done = !!(st.completedChapters && st.completedChapters[ch.id]);
+      const isCurrent = !done && (st.chapter || 1) === ch.id;
+      const locked = !done && ch.id > (st.chapter || 1);
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      if (isCurrent) row.style.cssText = 'background:#f0fdf4;border-color:#22c55e;';
+      else if (locked) row.style.cssText = 'opacity:0.62;';
+      const rewardLabel = ch.rewardItem && D.getItemDef(ch.rewardItem)
+        ? `${ch.rewardGold}G ＋ ${D.getItemDef(ch.rewardItem).name}×${ch.rewardQty}`
+        : `${ch.rewardGold}G`;
+      row.innerHTML = `
+        <div class="item-info">
+          <div style="font-size:20px;width:28px;text-align:center;">${done ? '✅' : isCurrent ? '📖' : '🔒'}</div>
+          <div>
+            <div class="item-title">${ch.title}</div>
+            <div class="item-meta">${locked ? '前の章を進めると解放されます' : `${ch.summary}<br><strong>目標：${ch.goalText}</strong>（報酬: ${rewardLabel}）`}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${done
+            ? '<button class="mini-btn storyChReplayBtn" type="button">回想</button>'
+            : isCurrent
+              ? '<span class="upgrade-done" style="background:#dcfce7;color:#166534;">進行中</span>'
+              : '<span class="item-meta">未解放</span>'
+          }
+        </div>
+      `;
+      const repBtn = row.querySelector('.storyChReplayBtn');
+      if (repBtn) {
+        repBtn.addEventListener('click', () => {
+          SoundFX.click();
+          openStorySceneModal(`📖 ${ch.title}`, ch.scenes || [], null, () => openBookModal('story'));
+        });
+      }
+      list.appendChild(row);
+    });
+
+    // 手紙ストーリーチェーン（既存の4段階サイドストーリー）進捗
+    const mailChain = D.MAIL_STORY_CHAIN || [];
+    if (mailChain.length > 0) {
+      const mHead = document.createElement('div');
+      mHead.style.cssText = 'font-size:12px;font-weight:900;color:#6e3616;margin:8px 0 2px;padding-left:2px;';
+      mHead.textContent = `✉️ 手紙のサイドストーリー（${Math.min(state.mailChainStage || 0, mailChain.length)}/${mailChain.length}）`;
+      list.appendChild(mHead);
+      mailChain.forEach(mc => {
+        const unlocked = (state.mailChainStage || 0) >= mc.stage;
+        const mRow = document.createElement('div');
+        mRow.className = 'item-row';
+        if (!unlocked) mRow.style.opacity = '0.58';
+        mRow.innerHTML = `
+          <div class="item-info">
+            <div style="font-size:18px;width:26px;text-align:center;">${unlocked ? '✉️' : '🔒'}</div>
+            <div>
+              <div class="item-title">${unlocked ? mc.title : `【島物語 ${mc.stage}/${mailChain.length}】？？？`}</div>
+              <div class="item-meta">${unlocked ? mc.body : '島暮らしを進めるとポストに届きます'}</div>
+            </div>
+          </div>
+        `;
+        list.appendChild(mRow);
+      });
+    }
+    return;
+  }
 
   if (currentBookTab === 'achievements') {
     const doneCount = D.ACHIEVEMENTS.filter(a => state.claimedAchievements[a.id]).length;
@@ -3599,13 +3711,171 @@ function hydratePixelIcons() {
   });
 }
 
-// --- 初回3ステップ初心者ガイド ---
+// --- メインシナリオ＆オープニング演出 ---
+let storyQueueState = null;
+
+function formatStoryText(raw) {
+  const name = (state && state.profile && state.profile.name) || 'そら';
+  const farm = (state && state.profile && state.profile.farmName) || 'そよかぜ牧場';
+  return String(raw || '').replace(/\{name\}/g, name).replace(/\{farm\}/g, farm);
+}
+
+function renderStoryStep() {
+  if (!storyQueueState) return;
+  const { title, scenes, index, reward } = storyQueueState;
+  const beat = scenes[index];
+  if (!beat) {
+    finishStoryScene();
+    return;
+  }
+  const v = D.VILLAGERS[beat.speaker] || D.VILLAGERS.goran;
+  const titleEl = document.getElementById('storyModalTitle');
+  const portEl = document.getElementById('storyPortrait');
+  const nameEl = document.getElementById('storySpeakerName');
+  const speechEl = document.getElementById('storySpeech');
+  const stepEl = document.getElementById('storyStepText');
+  const nextBtn = document.getElementById('storyNextBtn');
+  const rewEl = document.getElementById('storyRewardBox');
+
+  if (titleEl) titleEl.textContent = title;
+  if (portEl) {
+    portEl.src = Sprites.portraitUrl(v.id, beat.mood || 'normal');
+    const frame = portEl.closest('.portrait-frame');
+    if (frame) frame.dataset.mood = beat.mood || 'normal';
+  }
+  if (nameEl) nameEl.textContent = v.name;
+  if (stepEl) stepEl.textContent = `${index + 1} / ${scenes.length}`;
+  const isLast = index >= scenes.length - 1;
+  if (nextBtn) nextBtn.textContent = isLast ? '✨ 物語を閉じる' : 'つぎへ ▶';
+
+  if (rewEl) {
+    if (isLast && reward && (reward.gold > 0 || reward.itemName)) {
+      const parts = [];
+      if (reward.gold > 0) parts.push(`+${reward.gold}G`);
+      if (reward.itemName) parts.push(`${reward.itemName}×${reward.qty || 1}`);
+      rewEl.textContent = `🎁 章クリア報酬：${parts.join(' ／ ')}`;
+      rewEl.classList.remove('hidden');
+    } else {
+      rewEl.classList.add('hidden');
+    }
+  }
+
+  const line = `「${formatStoryText(beat.text)}」`;
+  if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
+  if (appSettings.fastAnim) {
+    if (speechEl) speechEl.textContent = line;
+  } else if (speechEl) {
+    speechEl.textContent = '';
+    let charIdx = 0;
+    dialogueTimer = setInterval(() => {
+      charIdx += 2;
+      speechEl.textContent = line.slice(0, charIdx);
+      if (charIdx >= line.length) {
+        clearInterval(dialogueTimer);
+        dialogueTimer = null;
+      }
+    }, 20);
+  }
+}
+
+function finishStoryScene() {
+  if (dialogueTimer) { clearInterval(dialogueTimer); dialogueTimer = null; }
+  const doneCb = storyQueueState && storyQueueState.onDone;
+  storyQueueState = null;
+  const el = document.getElementById('storyModal');
+  if (el) el.classList.add('hidden');
+  modalOpen = false;
+  if (typeof doneCb === 'function') doneCb();
+}
+
+function openStorySceneModal(title, scenes, reward = null, onDone = null) {
+  if (!Array.isArray(scenes) || scenes.length === 0) {
+    if (typeof onDone === 'function') onDone();
+    return;
+  }
+  closeAllModals();
+  modalOpen = true;
+  storyQueueState = { title, scenes, index: 0, reward, onDone };
+  const el = document.getElementById('storyModal');
+  if (el) el.classList.remove('hidden');
+  renderStoryStep();
+}
+
+function maybeTriggerOpeningStory() {
+  if (!state || onTitleScreen || modalOpen) return false;
+  if (!state.story) state.story = { openingSeen: false, chapter: 1, completedChapters: {}, metVillagers: {}, revealedFavorites: {}, bannerDismissed: false };
+  if (state.story.openingSeen) return false;
+  state.story.openingSeen = true;
+  saveState();
+  openStorySceneModal('🌅 島の物語：プロローグ', D.OPENING_SCENES || [], null, () => {
+    updateTutorialGuide();
+  });
+  return true;
+}
+
+function isStoryChapterConditionMet(chId) {
+  if (!state) return false;
+  const st = state.story || {};
+  const metCount = Object.keys(st.metVillagers || {}).length;
+  const devDone = Object.values(state.projects || {}).filter(Boolean).length;
+  const bundleDone = Object.values(state.bundleCompleted || {}).filter(Boolean).length;
+  const maxHeart = Math.max(0, ...Object.values(state.hearts || {}).map(h => Math.floor(h || 0)));
+  if (chId === 1) {
+    const shippedOrEarned = getPendingShipGold() > 0 || (state.stats && state.stats.totalEarned > 0);
+    return (state.stats && state.stats.harvests > 0) && shippedOrEarned && metCount >= 1;
+  }
+  if (chId === 2) return !!(state.projects && state.projects.bridge);
+  if (chId === 3) return bundleDone >= 1 || !!(state.projects && state.projects.secret_woods);
+  if (chId === 4) return maxHeart >= 3 || (state.festivalDoneSeason != null && state.festivalDoneSeason >= 0);
+  if (chId === 5) return devDone >= 5;
+  return false;
+}
+
+function checkStoryProgress() {
+  if (!state || onTitleScreen || modalOpen) return false;
+  if (!state.story) state.story = { openingSeen: true, chapter: 1, completedChapters: {}, metVillagers: {}, revealedFavorites: {}, bannerDismissed: false };
+  if (!state.story.openingSeen) return false;
+  const chapters = D.STORY_CHAPTERS || [];
+  const curId = state.story.chapter || 1;
+  const ch = chapters.find(c => c.id === curId);
+  if (!ch || (state.story.completedChapters && state.story.completedChapters[ch.id])) return false;
+  if (!isStoryChapterConditionMet(ch.id)) return false;
+
+  if (!state.story.completedChapters) state.story.completedChapters = {};
+  state.story.completedChapters[ch.id] = true;
+  state.story.chapter = Math.min(chapters.length + 1, ch.id + 1);
+  if (ch.rewardGold > 0) {
+    state.gold += ch.rewardGold;
+    state.stats.totalEarned = (state.stats.totalEarned || 0) + ch.rewardGold;
+    pulseGold();
+  }
+  let rewardItemName = '';
+  if (ch.rewardItem && ch.rewardQty > 0) {
+    addItemToBag(ch.rewardItem, 1, ch.rewardQty);
+    const def = D.getItemDef(ch.rewardItem);
+    rewardItemName = def ? def.name : ch.rewardItem;
+  }
+  SoundFX.fanfare();
+  saveState();
+  openStorySceneModal(
+    ch.isEnding ? `🎉 ${ch.title}（復興達成！）` : `📖 ${ch.title} クリア！`,
+    ch.scenes || [],
+    { gold: ch.rewardGold, itemName: rewardItemName, qty: ch.rewardQty },
+    () => {
+      updateHUD();
+      updateTutorialGuide();
+    }
+  );
+  return true;
+}
+
+// --- 初回3ステップ初心者ガイド ＋ メイン物語バナー ---
 function updateTutorialGuide() {
   const elBanner = document.getElementById('tutorialBanner');
   const elBadge = document.getElementById('tutorialStepBadge');
   const elText = document.getElementById('tutorialText');
   if (!elBanner || !state.tutorial) return;
-  if (onTitleScreen || state.tutorial.dismissed || state.tutorial.rewarded) {
+  if (onTitleScreen) {
     elBanner.classList.add('hidden');
     return;
   }
@@ -3615,27 +3885,44 @@ function updateTutorialGuide() {
   if (state.day >= 2 || state.seasonIndex > 0 || state.year > 1) {
     state.tutorial.step3 = true;
   }
-  if (state.tutorial.step1 && state.tutorial.step2 && state.tutorial.step3) {
+  if (!state.tutorial.rewarded && state.tutorial.step1 && state.tutorial.step2 && state.tutorial.step3) {
     state.tutorial.rewarded = true;
     state.gold += 100;
-    elBanner.classList.add('hidden');
     SoundFX.fanfare();
     pulseGold();
     showToast('🎉 牧場ガイド完了！お祝い 100G を受け取ったよ！');
     saveState();
     elGold.textContent = state.gold.toLocaleString();
+  }
+
+  // 初心者3ステップが未完了かつ閉じていない場合はそれを優先表示
+  if (!state.tutorial.dismissed && !state.tutorial.rewarded) {
+    elBanner.classList.remove('hidden');
+    elBanner.dataset.mode = 'tutorial';
+    if (!state.tutorial.step1) {
+      elBadge.textContent = '1/3';
+      elText.textContent = '🌾 育ったカブを収穫して、家の右の出荷箱に入れよう';
+    } else if (!state.tutorial.step2) {
+      elBadge.textContent = '2/3';
+      elText.textContent = '🌱 畑に種をまいて、じょうろで水やりしよう';
+    } else {
+      elBadge.textContent = '3/3';
+      elText.textContent = '🏠 自宅のドアから中に入り、ベッドで休もう';
+    }
     return;
   }
-  elBanner.classList.remove('hidden');
-  if (!state.tutorial.step1) {
-    elBadge.textContent = '1/3';
-    elText.textContent = '🌾 育ったカブを収穫して、家の右の出荷箱に入れよう';
-  } else if (!state.tutorial.step2) {
-    elBadge.textContent = '2/3';
-    elText.textContent = '🌱 畑に種をまいて、じょうろで水やりしよう';
+
+  // チュートリアル終了後は、メイン物語の現在章目標を表示（タップで物語ノートへ）
+  const st = state.story;
+  const chapters = D.STORY_CHAPTERS || [];
+  const curCh = st && !st.bannerDismissed ? chapters.find(c => c.id === (st.chapter || 1)) : null;
+  if (curCh && !(st.completedChapters && st.completedChapters[curCh.id])) {
+    elBanner.classList.remove('hidden');
+    elBanner.dataset.mode = 'story';
+    elBadge.textContent = `第${curCh.id}章`;
+    elText.textContent = `📖 ${curCh.goalText}`;
   } else {
-    elBadge.textContent = '3/3';
-    elText.textContent = '🏠 自宅のドアから中に入り、ベッドで休もう';
+    elBanner.classList.add('hidden');
   }
 }
 

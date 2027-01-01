@@ -621,8 +621,7 @@ function createInitialState() {
     }
   }
   plots['5,7'].crop = { id: 'turnip', age: 1, sunPoints: 2, waterPoints: 1 };
-  plots['6,7'].fertilized = true;
-  plots['6,7'].crop = { id: 'turnip', age: 2, sunPoints: 4, waterPoints: 2 };
+  plots['6,7'].crop = { id: 'turnip', age: 2, sunPoints: 2, waterPoints: 2 };
 
   const init = {
     year: 1,
@@ -709,6 +708,14 @@ function createInitialState() {
     petsOwned: { dog: true },
     activePet: 'dog',
     weeklyWantDoneWeek: '',
+    story: {
+      openingSeen: false,
+      chapter: 1,
+      completedChapters: {},
+      metVillagers: {},
+      revealedFavorites: {},
+      bannerDismissed: false
+    },
     talkedToday: {},
     giftedToday: {},
     festivalDoneSeason: -1,
@@ -1261,6 +1268,15 @@ function sanitizeState(parsed) {
   merged.machineJobs = Array.isArray(parsed.machineJobs) ? parsed.machineJobs : [];
   merged.bundles = Object.assign({}, parsed.bundles || {});
   merged.bundleCompleted = Object.assign({}, parsed.bundleCompleted || {});
+  const ps = (parsed.story && typeof parsed.story === 'object') ? parsed.story : null;
+  merged.story = {
+    openingSeen: ps ? !!ps.openingSeen : ((parsed.day || 1) > 1 || (parsed.seasonIndex || 0) > 0 || (parsed.year || 1) > 1 || (parsed.stats && parsed.stats.harvests > 0)),
+    chapter: ps && typeof ps.chapter === 'number' ? Math.max(1, Math.min(6, Math.floor(ps.chapter))) : 1,
+    completedChapters: Object.assign({}, (ps && ps.completedChapters) || {}),
+    metVillagers: Object.assign({}, (ps && ps.metVillagers) || {}),
+    revealedFavorites: Object.assign({}, (ps && ps.revealedFavorites) || {}),
+    bannerDismissed: !!(ps && ps.bannerDismissed)
+  };
   merged.profile = {
     name: String((parsed.profile && parsed.profile.name) || init.profile.name).slice(0, 10) || 'そら',
     farmName: String((parsed.profile && parsed.profile.farmName) || init.profile.farmName).slice(0, 12) || 'そよかぜ牧場',

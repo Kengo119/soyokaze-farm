@@ -224,7 +224,7 @@ function travelToArea(areaId, spawnTx, spawnTy, dir = 'down') {
 
 // AutoToolSelect（目の前のマスに応じて最適な道具を判定）
 function resolveAutoTool(tx, ty) {
-  if (!appSettings.autoTool || isIndoors()) return state.tool;
+  if (!appSettings.autoTool || !isFarmArea()) return state.tool;
   if (state.tool === 'fertilizer') return 'fertilizer';
   const plot = state.plots[`${tx},${ty}`];
   if (plot && plot.tilled) {
@@ -303,7 +303,7 @@ function getTargetContext(tx, ty) {
 
   // 4. Static Map Objects & Placed Sprinklers
   const t = staticMap[ty][tx];
-  if (t === 'door' || t === 'house') return { type: 'enter_house', icon: '🚪', label: '家に入る', hint: 'わが家：中に入ってテレビ・料理・模様替え・ベッド！' };
+  if (t === 'door') return { type: 'enter_house', icon: '🚪', label: '家に入る', hint: 'わが家：中に入ってテレビ・料理・模様替え・ベッド！' };
   if (t === 'mailbox') {
     const unread = hasUnreadMail();
     return { type: 'mailbox', icon: unread ? '✉️' : '📮', label: 'ポスト', hint: unread ? '📮 そよかぜポスト：新しい手紙が届いているよ！' : '📮 そよかぜポスト：手紙を読む・住人へ郵便で贈る' };
@@ -387,15 +387,15 @@ function getTargetContext(tx, ty) {
     return { type: 'pickup_scarecrow', icon: '🎃', label: '回収', hint: 'カカシ：半径6マスの作物をカラスから守る（タップで回収）' };
   }
 
-  // 4b. Placed Sprinkler (tap to pick up back to bag)
-  if (state.sprinklers && state.sprinklers[`${tx},${ty}`]) {
+  // 4b. Placed Sprinkler (tap to pick up back to bag, farm area only)
+  if (isFarmArea() && state.sprinklers && state.sprinklers[`${tx},${ty}`]) {
     const spKind = state.sprinklers[`${tx},${ty}`];
     const spDef = D.CRAFTS[spKind];
     return { type: 'pickup_sprinkler', spKind, icon: spDef ? spDef.emoji : '💦', label: '回収', hint: `${spDef ? spDef.name : 'スプリンクラー'}：毎朝周囲を自動水やり（タップで回収）` };
   }
 
-  // 5. Ripe Crop
-  const plot = state.plots[`${tx},${ty}`];
+  // 5. Ripe Crop (farm area only)
+  const plot = isFarmArea() ? state.plots[`${tx},${ty}`] : null;
   if (plot && plot.crop) {
     const def = D.CROPS[plot.crop.id];
     const cropDays = getPlotCropDays(plot);
@@ -433,8 +433,8 @@ function updateContextUI() {
     return;
   }
 
-  // UI Info Suite 2: 未成熟作物の残り日数＆水やり状況をさりげなく表示
-  const plot = !isIndoors() ? state.plots[`${f.tx},${f.ty}`] : null;
+  // UI Info Suite 2: 未成熟作物の残り日数＆水やり状況をさりげなく表示（牧場のみ）
+  const plot = isFarmArea() ? state.plots[`${f.tx},${f.ty}`] : null;
   if (plot && plot.crop) {
     const def = D.CROPS[plot.crop.id];
     if (def) {
@@ -947,6 +947,7 @@ function performAction(overrideTile = null) {
   }
 
   if (state.tool === 'water') {
+    if (!isFarmArea()) { SoundFX.error(); showToast('水やりは牧場の畑でしよう！'); return; }
     if (state.water <= 0) {
       SoundFX.error();
       showToast('じょうろが空！牧場の井戸で水をくもう');
@@ -980,6 +981,7 @@ function performAction(overrideTile = null) {
   }
 
   if (state.tool === 'seed') {
+    if (!isFarmArea()) { SoundFX.error(); showToast('種まきは牧場の畑でしよう！'); return; }
     const seedId = state.selectedSeed;
     const def = D.CROPS[seedId];
     if (!def || (state.seeds[seedId] || 0) <= 0) {
@@ -1010,6 +1012,7 @@ function performAction(overrideTile = null) {
   }
 
   if (state.tool === 'fertilizer') {
+    if (!isFarmArea()) { SoundFX.error(); showToast('ひりょうは牧場の畑で使おう！'); return; }
     if (state.fertilizer <= 0) { SoundFX.error(); showToast('ひりょうがないよ！🏪ショップで買おう'); return; }
     const plot = state.plots[`${tx},${ty}`];
     if (!plot || !plot.tilled) { SoundFX.error(); showToast('耕した畑にひりょうをまこう！'); return; }
@@ -1511,6 +1514,7 @@ function updateHUD() {
   updateContextUI();
   updateTutorialGuide();
   updateInfoSuiteBar();
+  if (typeof checkStoryProgress === 'function') checkStoryProgress();
 }
 
 // --- UI Info Suite 2 風 ステータス情報バー ---
@@ -1522,9 +1526,8 @@ function updateInfoSuiteBar() {
     return;
   }
   const chips = [];
-  const luck = D.FORTUNES[state.dailyLuck] || D.FORTUNES[2];
   const luckShort = ['運:凶', '運:小凶', '運:普通', '運:吉', '運:大吉'][state.dailyLuck] || '運:普通';
-  chips.push(`<span class="info-chip">${luck.emoji} ${luckShort}</span>`);
+  chips.push(`<span class="info-chip">🔮 ${luckShort}</span>`);
 
   // 今日の誕生日住人
   const bdayV = getTodayBirthdayVillager();
@@ -1543,9 +1546,9 @@ function updateInfoSuiteBar() {
     chips.push(`<span class="info-chip highlight">🤝 ${D.VILLAGERS[state.companionId].name}</span>`);
   }
 
-  // 未読の手紙・未受取ギフト
+  // 未読の手紙・未受取ギフト（タップでそのままポストを開ける）
   if (hasUnreadMail()) {
-    chips.push(`<span class="info-chip highlight">✉️ 手紙</span>`);
+    chips.push(`<button type="button" class="info-chip highlight info-chip-btn" onclick="openMailModal('inbox')">✉️ 手紙</button>`);
   }
 
   // 収穫可能な作物数
@@ -1707,7 +1710,11 @@ function setupControls() {
       saveState();
       closeAllModals();
       enterGameFromTitle();
-      showToast(`🌿 ${farmVal}へようこそ、${nameVal}！`);
+      if (typeof maybeTriggerOpeningStory === 'function' && maybeTriggerOpeningStory()) {
+        // オープニング演出中はトーストを重ねない
+      } else {
+        showToast(`🌿 ${farmVal}へようこそ、${nameVal}！`);
+      }
     } else {
       state.profile = { name: nameVal, farmName: farmVal, appearance: Object.assign({}, charDraft.appearance) };
       if (Sprites.applyPlayerAppearance) Sprites.applyPlayerAppearance(state.profile.appearance);
@@ -1718,10 +1725,55 @@ function setupControls() {
     }
   });
 
-  // Beginner Guide dismiss & PWA Update apply
-  document.getElementById('dismissTutorialBtn').addEventListener('click', () => {
+  // Story Modal Next / Skip controls
+  const storyNextBtn = document.getElementById('storyNextBtn');
+  if (storyNextBtn) {
+    storyNextBtn.addEventListener('click', () => {
+      SoundFX.click();
+      if (!storyQueueState) { finishStoryScene(); return; }
+      if (dialogueTimer) {
+        clearInterval(dialogueTimer);
+        dialogueTimer = null;
+        const beat = storyQueueState.scenes[storyQueueState.index];
+        const speechEl = document.getElementById('storySpeech');
+        if (beat && speechEl) speechEl.textContent = `「${formatStoryText(beat.text)}」`;
+        return;
+      }
+      storyQueueState.index++;
+      if (storyQueueState.index >= storyQueueState.scenes.length) {
+        finishStoryScene();
+      } else {
+        renderStoryStep();
+      }
+    });
+  }
+  const storySkipBtn = document.getElementById('storySkipBtn');
+  if (storySkipBtn) {
+    storySkipBtn.addEventListener('click', () => {
+      SoundFX.click();
+      finishStoryScene();
+    });
+  }
+
+  // Beginner Guide / Story Banner click & dismiss
+  const tutorialBannerEl = document.getElementById('tutorialBanner');
+  if (tutorialBannerEl) {
+    tutorialBannerEl.addEventListener('click', () => {
+      if (tutorialBannerEl.dataset.mode === 'story' && !modalOpen) {
+        SoundFX.click();
+        openBookModal('story');
+      }
+    });
+  }
+  document.getElementById('dismissTutorialBtn').addEventListener('click', e => {
+    e.stopPropagation();
     SoundFX.click();
-    if (state.tutorial) state.tutorial.dismissed = true;
+    const banner = document.getElementById('tutorialBanner');
+    if (banner && banner.dataset.mode === 'story') {
+      if (state.story) state.story.bannerDismissed = true;
+    } else if (state.tutorial) {
+      state.tutorial.dismissed = true;
+    }
     saveState();
     updateTutorialGuide();
   });
@@ -2074,10 +2126,10 @@ function update(dt) {
     });
   }
 
-  // In-game clock progression (+10 mins every 4.5s while playing)
+  // In-game clock progression (+10 mins every 6.5s while playing — Stardew風のゆとりある1日)
   if (!modalOpen && !isSleeping && !onTitleScreen) {
     clockAccum += dt;
-    if (clockAccum >= 4.5) {
+    if (clockAccum >= 6.5) {
       clockAccum = 0;
       state.timeMinutes = (state.timeMinutes || 360) + 10;
       if (elClock) {
