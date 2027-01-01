@@ -3409,22 +3409,29 @@ function runTractorSweep() {
     if (!p || !p.tilled) return;
     if (p.crop) {
       const def = D.CROPS[p.crop.id];
-      if (def && p.crop.age >= def.days) {
+      const cropDays = getPlotCropDays(p);
+      if (def && p.crop.age >= cropDays) {
+        const variety = getPlotVariety(p);
+        const yieldQty = (variety && variety.traits && Number.isFinite(variety.traits.yield)) ? Math.max(1, variety.traits.yield) : 1;
         const q = rollHarvestQuality(p);
         const ik = makeItemKey(def.id, q);
-        state.bag[ik] = (state.bag[ik] || 0) + 1;
+        state.bag[ik] = (state.bag[ik] || 0) + yieldQty;
+        if (variety && variety.id) {
+          if (!state.varietySeeds) state.varietySeeds = {};
+          state.varietySeeds[variety.id] = (state.varietySeeds[variety.id] || 0) + 1;
+        }
         recordDiscovery(def.id);
-        state.stats.harvests = (state.stats.harvests || 0) + 1;
+        state.stats.harvests = (state.stats.harvests || 0) + yieldQty;
         if (q === 3) state.stats.star3 = (state.stats.star3 || 0) + 1;
         if (def.regrow > 0) {
-          p.crop.age = def.days - def.regrow;
+          p.crop.age = Math.max(0, cropDays - def.regrow);
           p.crop.sunPoints = 2;
           p.crop.waterPoints = 1;
         } else {
           p.crop = null;
           p.fertilized = false;
         }
-        harvested++;
+        harvested += yieldQty;
       }
     }
     if (!p.watered) {
