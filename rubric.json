@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "title": "そよかぜ島 品質ルーブリック v1（たたき台）",
+  "note": "target は初期の目安。data/rubric.json を直接編集して決める。コードに target を直書きしない。",
+  "scoring": {
+    "rule": "gte は 現在値/目標、lte は 目標/現在値 で 0〜100% に丸める。manual は採点から除外し一覧にだけ出す。",
+    "ok": 70,
+    "warn": 50
+  },
+  "axes": [
+    {
+      "id": "daily",
+      "name": "毎日の達成感",
+      "question": "1日に1つは「できた」と思えるか",
+      "metrics": [
+        {
+          "id": "daily_quests",
+          "label": "掲示板のデイリークエスト数",
+          "check": "data",
+          "how": "GameData のクエスト配列（掲示板のデイリー）の件数",
+          "direction": "gte",
+          "target": 3,
+          "unit": "件"
+        },
+        {
+          "id": "daily_services",
+          "label": "1日1回の住人サービス数",
+          "check": "data",
+          "how": "1日1回の特典を持つ住人（チェン・ミラ・リリィ・リリア等）を数える",
+          "direction": "gte",
+          "target": 3,
+          "unit": "人"
+        },
+        {
+          "id": "daily_actions",
+          "label": "1日に完了できる目標の目安",
+          "check": "manual",
+          "how": "収穫・納品・デイリーを合わせて数える（まずは手動）",
+          "direction": "gte",
+          "target": 5,
+          "unit": "個"
+        }
+      ]
+    },
+    {
+      "id": "goal_chain",
+      "name": "目標の連鎖",
+      "question": "次の解放まで、あと少しと思えるか",
+      "metrics": [
+        {
+          "id": "unlock_total",
+          "label": "解放できる要素の総数",
+          "check": "data",
+          "how": "開拓9＋クラフト17＋レシピ7＋実績12 の合計",
+          "direction": "gte",
+          "target": 45,
+          "unit": "個"
+        },
+        {
+          "id": "unlock_tiers",
+          "label": "解放コストの段階数",
+          "check": "manual",
+          "how": "解放条件のコストをおおまかに3段階に分けられるか",
+          "direction": "gte",
+          "target": 3,
+          "unit": "段階"
+        }
+      ]
+    },
+    {
+      "id": "season_peaks",
+      "name": "季節の山場",
+      "question": "どの季節にも楽しみな予定があるか",
+      "metrics": [
+        {
+          "id": "festival_seasons",
+          "label": "お祭りがある季節の数",
+          "check": "data",
+          "how": "季節の15日のお祭りを、春夏秋冬で数える",
+          "direction": "gte",
+          "target": 4,
+          "unit": "季節"
+        },
+        {
+          "id": "season_exclusive_min",
+          "label": "季節限定要素がいちばん少ない季節の数",
+          "check": "data",
+          "how": "季節限定の作物・魚・イベントの数を季節ごとに数え、その最小値",
+          "direction": "gte",
+          "target": 2,
+          "unit": "個"
+        }
+      ]
+    },
+    {
+      "id": "residents",
+      "name": "住人の存在感",
+      "question": "毎日会えて、話すと何かが変わるか",
+      "metrics": [
+        {
+          "id": "resident_count",
+          "label": "住人の人数",
+          "check": "data",
+          "how": "GameData の住人配列の件数",
+          "direction": "gte",
+          "target": 6,
+          "unit": "人"
+        },
+        {
+          "id": "dialog_lines_min",
+          "label": "セリフが最少の住人の登録数",
+          "check": "data",
+          "how": "住人ごとの雑談・セリフ登録数を数え、その最小値",
+          "direction": "gte",
+          "target": 6,
+          "unit": "本"
+        },
+        {
+          "id": "reachable_hours",
+          "label": "住人に会える時間帯の合計",
+          "check": "data",
+          "how": "スケジュールから、誰かと会える時間帯を 06:00〜20:00 で合算",
+          "direction": "gte",
+          "target": 14,
+          "unit": "時間"
+        }
+      ]
+    },
+    {
+      "id": "economy",
+      "name": "経済の気持ちよさ",
+      "question": "稼ぐ手段と使う先が、複数あるか",
+      "metrics": [
+        {
+          "id": "income_sources",
+          "label": "収入源の種類",
+          "check": "data",
+          "how": "作物・釣り・動物・料理・クラフト・鉱石のうち、実装済みの数",
+          "direction": "gte",
+          "target": 4,
+          "unit": "種"
+        },
+        {
+          "id": "expense_sinks",
+          "label": "お金を使う先の種類",
+          "check": "data",
+          "how": "開拓・動物・エサ・クラフト・強化のうち、実装済みの数",
+          "direction": "gte",
+          "target": 4,
+          "unit": "種"
+        },
+        {
+          "id": "dominant_strategy_ratio",
+          "label": "最強戦略と平均の収入比",
+          "check": "manual",
+          "how": "sim で最良の1手と平均の比を測る（未実装なら MANUAL）",
+          "direction": "lte",
+          "target": 2.5,
+          "unit": "倍"
+        }
+      ]
+    },
+    {
+      "id": "discovery",
+      "name": "発見",
+      "question": "まだ見ていないものがあるか",
+      "metrics": [
+        {
+          "id": "collection_total",
+          "label": "図鑑・博物館に登録できる要素の総数",
+          "check": "data",
+          "how": "アイテム36＋料理7＋実績12＋魚など",
+          "direction": "gte",
+          "target": 55,
+          "unit": "種"
+        },
+        {
+          "id": "secret_places",
+          "label": "隠された場所・要素の数",
+          "check": "data",
+          "how": "秘密の森・鉱山B10F・女神の泉など、条件付きで開く場所の数",
+          "direction": "gte",
+          "target": 3,
+          "unit": "か所"
+        }
+      ]
+    },
+    {
+      "id": "prose",
+      "name": "文章の手触り",
+      "question": "読んでいて心地よいか（ここは機械で測れない）",
+      "metrics": [
+        {
+          "id": "prose_slots",
+          "label": "日記・手紙の枠があるか",
+          "check": "data",
+          "how": "日記・手紙ポストなど、文章を置く場所が実装されているか（1/0）",
+          "direction": "gte",
+          "target": 1,
+          "unit": "有無"
+        },
+        {
+          "id": "prose_quality",
+          "label": "文章の質",
+          "check": "manual",
+          "how": "人が読んで判断する。採点しない",
+          "direction": "gte",
+          "target": 1,
+          "unit": "—"
+        }
+      ]
+    }
+  ]
+}
