@@ -1731,6 +1731,8 @@ function setupControls() {
     }
   });
 
+  const actionHold = { active: false, timer: 0 };
+  window._actionHold = actionHold;
   elActionBtn.addEventListener('pointerdown', e => {
     e.preventDefault();
     elActionBtn.classList.add('pressed');
@@ -1746,10 +1748,13 @@ function setupControls() {
       toolCharge.level = 0;
     } else {
       performAction();
+      actionHold.active = true;
+      actionHold.timer = 0.28;
     }
   });
   const rel = (fire) => {
     elActionBtn.classList.remove('pressed');
+    actionHold.active = false;
     if (fishing && fishing.phase === 'reel') {
       fishing.holding = false;
       return;
@@ -1959,6 +1964,24 @@ function update(dt) {
     if (toolCharge.level > prevLv) {
       SoundFX.click();
       spawnParticles(state.player.x, state.player.y - 6, toolCharge.level >= 2 ? '#fb923c' : '#fde047', 6);
+    }
+  }
+  // スタバレ風：アクションボタン長押しによる歩きながら連続作業
+  if (window._actionHold && window._actionHold.active && !modalOpen && !isSleeping && !fishing && !onTitleScreen && !isIndoors()) {
+    window._actionHold.timer -= dt;
+    if (window._actionHold.timer <= 0) {
+      window._actionHold.timer = 0.21;
+      const ft = getFacingTile();
+      const ci = getTargetContext(ft.tx, ft.ty);
+      const repeatableCtx = ci && (ci.type === 'harvest' || ci.type === 'debris' || ci.type === 'herb');
+      const plot = state.plots && state.plots[`${ft.tx},${ft.ty}`];
+      const repeatableTool = !ci && plot && plot.tilled && (
+        (state.tool === 'seed' && !plot.crop && (state.seeds[state.selectedSeed] || 0) > 0) ||
+        (state.tool === 'fertilizer' && !plot.fertilized && (state.fertilizer || 0) > 0)
+      );
+      if (repeatableCtx || repeatableTool) {
+        performAction();
+      }
     }
   }
   if (binOpenTimer > 0) binOpenTimer = Math.max(0, binOpenTimer - dt);
