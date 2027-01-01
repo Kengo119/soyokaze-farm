@@ -1023,6 +1023,13 @@
     }
   ];
 
+  // 牧場のデータ駆動装飾（ベース4種: post/planter/pedestal/barrel × トップ5種: hat/flowers/sign/lantern/birdhouse × 2色）
+  const DECORS = [
+    { id: 'scarecrow', name: 'かかし', base: 'post',    top: 'hat',     colorA: '#c98e46', colorB: '#e03138', x: 4, y: 7 },
+    { id: 'flowerbed', name: '花壇',   base: 'planter', top: 'flowers', colorA: '#b8763e', colorB: '#e03138', x: 8, y: 7 },
+    { id: 'signpost',  name: '道標',   base: 'post',    top: 'sign',    colorA: '#8b5a2b', colorB: '#f5f2e6', x: 8, y: 4 }
+  ];
+
   return {
     SEASONS,
     WEATHERS,
@@ -1034,6 +1041,7 @@
     INITIAL_VARIETIES,
     OPENING_SCENES,
     STORY_CHAPTERS,
+    DECORS,
     ITEMS,
     CRAFTS,
     ARTISAN_RECIPES,

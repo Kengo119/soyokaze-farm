@@ -334,6 +334,28 @@ function measureMetric(metricId, GD) {
       return weatherIds.filter(w => new RegExp(`state\\.weather\\s*===\\s*['"]${w}['"]`).test(renderCode)).length;
     }
 
+    case 'decor_kinds': {
+      // js/data.js の GameData.DECORS の件数
+      return Array.isArray(GD.DECORS) ? GD.DECORS.length : 0;
+    }
+
+    case 'generated_art': {
+      // data/art-assets.json の entries のうち assets/gen/<id>.png が実在する件数
+      const assetsJsonPath = path.join(ROOT, 'data', 'art-assets.json');
+      if (!fs.existsSync(assetsJsonPath)) return 0;
+      try {
+        const parsed = JSON.parse(fs.readFileSync(assetsJsonPath, 'utf8'));
+        const entries = Array.isArray(parsed && parsed.entries) ? parsed.entries : [];
+        return entries.filter(e => {
+          const id = e && typeof e.id === 'string' ? e.id.trim() : '';
+          if (!id) return false;
+          return fs.existsSync(path.join(ROOT, 'assets', 'gen', `${id}.png`));
+        }).length;
+      } catch (_) {
+        return 0;
+      }
+    }
+
     case 'one_tap_features': {
       // index.html のヘッダー（.icon-btn）と右端メニュー（.dock-btn）の1タップボタン合計数
       const htmlPath = path.join(ROOT, 'index.html');

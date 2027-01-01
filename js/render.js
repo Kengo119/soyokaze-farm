@@ -691,6 +691,16 @@ function render() {
     });
   }
 
+  // 2b-2. Data-driven Farm Decors (GameData.DECORS — 装飾描画のみ・当たり判定/収穫には非干渉)
+  if (inFarm && Array.isArray(D.DECORS) && Sprites.getDecorSprite) {
+    D.DECORS.forEach(dec => {
+      if (!dec || typeof dec.x !== 'number' || typeof dec.y !== 'number') return;
+      if (dec.x < startX - 1 || dec.x > endX + 1 || dec.y < startY - 1 || dec.y > endY + 1) return;
+      const spr = Sprites.getDecorSprite(dec);
+      if (spr) drawSpr(spr, dec.x * TILE, dec.y * TILE - 4);
+    });
+  }
+
   // 2c. Area Exit Markers（キミと育つ島風：隣接エリアへの道案内矢印）
   getAreaExits(curArea).forEach(ex => {
     const cx = ((ex.x1 + ex.x2) / 2 + 0.5) * TILE;
@@ -841,8 +851,8 @@ function render() {
       sortY: 9 * TILE,
       draw: () => {
         const spr = Sprites.shrine[shrineFrame];
-        if (spr && spr._ext) drawSpr(spr, 1.5 * TILE - spr._lw / 2, 9 * TILE - spr._lh);
-        else drawSpr(spr, 0.5 * TILE, 7 * TILE);
+        if (spr && spr._ext) drawSpr(spr, 1.0 * TILE, 9 * TILE - spr._lh);
+        else drawSpr(spr, 1.0 * TILE, 7 * TILE);
       }
     });
     // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
