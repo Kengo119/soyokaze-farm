@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "title": "そよかぜ島 品質ルーブリック v2",
+  "version": 3,
+  "title": "そよかぜ島 品質ルーブリック v3",
   "note": "target は初期の目安。data/rubric.json を直接編集して決める。コードに target を直書きしない。",
   "scoring": {
     "rule": "gte は 現在値/目標、lte は 目標/現在値 で 0〜100% に丸める。manual は採点から除外し一覧にだけ出す。",
@@ -277,7 +277,58 @@
           "direction": "gte",
           "target": 1,
           "unit": "—"
+        },
+        {
+          "id": "story_chars",
+          "label": "メインシナリオの総文字数",
+          "check": "data",
+          "how": "STORY_CHAPTERS の本文・セリフの文字数を合計",
+          "direction": "gte",
+          "target": 4000,
+          "unit": "字"
+        },
+        {
+          "id": "cast_count",
+          "label": "登場人物帳に載っている人物の数",
+          "check": "data",
+          "how": "data/story-cast.json の cast 配列の件数",
+          "direction": "gte",
+          "target": 10,
+          "unit": "人"
         }
+      ]
+    },
+    {
+      "id": "art",
+      "name": "見た目",
+      "question": "作物も住人も島も、品種ごと・季節ごとに見分けがつくか",
+      "metrics": [
+        { "id": "crop_variety_sprite_coverage", "label": "品種ごとにスプライトが変わる作物の数", "check": "data", "how": "品種別スプライト生成に対応している作物の数", "direction": "gte", "target": 10, "unit": "作物" },
+        { "id": "villager_portraits", "label": "立ち絵がある住人の数", "check": "data", "how": "assets/portraits に画像があり VILLAGERS から参照される人数", "direction": "gte", "target": 6, "unit": "人" },
+        { "id": "weather_fx_kinds", "label": "天候・季節の演出の種類", "check": "data", "how": "GameData の天候定義と render.js の演出の種類", "direction": "gte", "target": 4, "unit": "種" },
+        { "id": "art_quality", "label": "絵柄の質（世界観に合うか）", "check": "manual", "how": "人がスクリーンショットを見て判断する。採点しない", "direction": "gte", "target": 1, "unit": "—" }
+      ]
+    },
+    {
+      "id": "ux",
+      "name": "使い勝手",
+      "question": "スマホで迷わず、片手で、1タップで届くか",
+      "metrics": [
+        { "id": "one_tap_features", "label": "1タップ以内で開ける主要機能の数", "check": "data", "how": "HUD・右端メニュー・ヘッダーのボタンから直接開ける機能の数", "direction": "gte", "target": 9, "unit": "個" },
+        { "id": "toast_fit", "label": "トーストが画面幅に収まるか（折り返し対応）", "check": "data", "how": "style.css のトーストに折り返しの指定があるか（1/0）", "direction": "gte", "target": 1, "unit": "有無" },
+        { "id": "area_signs", "label": "出口の案内があるエリアの数", "check": "data", "how": "画面端の出口矢印・案内が実装されているエリアの数", "direction": "gte", "target": 9, "unit": "エリア" },
+        { "id": "ux_quality", "label": "操作のわかりやすさ", "check": "manual", "how": "390×844 で触って判断する。採点しない", "direction": "gte", "target": 1, "unit": "—" }
+      ]
+    },
+    {
+      "id": "breadth",
+      "name": "遊びの広がり",
+      "question": "進化や育成が、作物以外にも広がっているか",
+      "metrics": [
+        { "id": "evolving_creatures", "label": "交配・進化できる生き物の種類", "check": "data", "how": "交配や形質の継承ができる生き物の種類（作物・動物など）", "direction": "gte", "target": 2, "unit": "種" },
+        { "id": "animal_traits", "label": "動物の形質の数", "check": "data", "how": "ANIMALS に定義された形質（産卵・乳量・毛色など）の項目数。未実装なら 0", "direction": "gte", "target": 4, "unit": "項目" },
+        { "id": "facility_kinds", "label": "島で遊べる施設・活動の種類", "check": "data", "how": "鉱山・温泉・養殖池・釣り・料理・クラフト・開拓・お祭りのうち実装済みの数", "direction": "gte", "target": 8, "unit": "種" },
+        { "id": "breadth_quality", "label": "新しい遊びの面白さ", "check": "manual", "how": "人が遊んで判断する。採点しない", "direction": "gte", "target": 1, "unit": "—" }
       ]
     }
   ]

@@ -277,6 +277,151 @@ function measureMetric(metricId, GD) {
       return Array.isArray(GD.MAIL_STORY_CHAIN) ? GD.MAIL_STORY_CHAIN.length : 0;
     }
 
+    case 'story_chars': {
+      // js/data.js の STORY_CHAPTERS の本文（summary）とセリフ（scenes[].text）の文字数合計
+      if (!Array.isArray(GD.STORY_CHAPTERS)) return 0;
+      let total = 0;
+      GD.STORY_CHAPTERS.forEach(ch => {
+        if (!ch) return;
+        total += String(ch.summary || '').length;
+        if (Array.isArray(ch.scenes)) {
+          ch.scenes.forEach(sc => { total += String((sc && sc.text) || '').length; });
+        }
+      });
+      return total;
+    }
+
+    case 'cast_count': {
+      // data/story-cast.json の cast 配列の件数
+      const castPath = path.join(ROOT, 'data', 'story-cast.json');
+      if (!fs.existsSync(castPath)) return 0;
+      try {
+        const parsed = JSON.parse(fs.readFileSync(castPath, 'utf8'));
+        return Array.isArray(parsed && parsed.cast) ? parsed.cast.length : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+
+    case 'crop_variety_sprite_coverage': {
+      // js/sprites.js に品種別スプライト生成（createVarietyCropSprite / getCropSprite）があり、
+      // GameData.CROP_IDS のうち INITIAL_VARIETIES に初期品種が定義されている作物数
+      const spritesPath = path.join(ROOT, 'js', 'sprites.js');
+      if (!fs.existsSync(spritesPath)) return 0;
+      const spritesCode = fs.readFileSync(spritesPath, 'utf8');
+      if (!/function\s+createVarietyCropSprite\s*\(/.test(spritesCode) || !/lib\.getCropSprite\s*=/.test(spritesCode)) {
+        return 0;
+      }
+      const cropIds = Array.isArray(GD.CROP_IDS) ? GD.CROP_IDS : Object.keys(GD.CROPS || {});
+      const initVars = GD.INITIAL_VARIETIES || {};
+      return cropIds.filter(id => !!initVars[id]).length;
+    }
+
+    case 'villager_portraits': {
+      // assets/portraits に画像ファイルが存在し、VILLAGERS の ID から参照されている人数
+      const portraitDir = path.join(ROOT, 'assets', 'portraits');
+      if (!fs.existsSync(portraitDir)) return 0;
+      const files = fs.readdirSync(portraitDir);
+      return villagers.filter(v => files.some(f => f.startsWith(`${v.id}.`))).length;
+    }
+
+    case 'weather_fx_kinds': {
+      // GameData.WEATHERS の天候定義のうち js/render.js に描画演出分岐がある種類数
+      const renderPath = path.join(ROOT, 'js', 'render.js');
+      if (!fs.existsSync(renderPath)) return 0;
+      const renderCode = fs.readFileSync(renderPath, 'utf8');
+      const weatherIds = Object.keys(GD.WEATHERS || {});
+      return weatherIds.filter(w => new RegExp(`state\\.weather\\s*===\\s*['"]${w}['"]`).test(renderCode)).length;
+    }
+
+    case 'one_tap_features': {
+      // index.html のヘッダー（.icon-btn）と右端メニュー（.dock-btn）の1タップボタン合計数
+      const htmlPath = path.join(ROOT, 'index.html');
+      if (!fs.existsSync(htmlPath)) return 0;
+      const html = fs.readFileSync(htmlPath, 'utf8');
+      const ids = new Set();
+      for (const m of html.matchAll(/<button[^>]*\bid="([^"]+)"[^>]*\bclass="[^"]*\b(?:icon-btn|dock-btn)\b[^"]*"/g)) {
+        ids.add(m[1]);
+      }
+      for (const m of html.matchAll(/<button[^>]*\bclass="[^"]*\b(?:icon-btn|dock-btn)\b[^"]*"[^>]*\bid="([^"]+)"/g)) {
+        ids.add(m[1]);
+      }
+      return ids.size;
+    }
+
+    case 'toast_fit': {
+      // style.css の .toast に折り返し（white-space: normal）と最大幅（max-width）指定があるか（1/0）
+      const cssPath = path.join(ROOT, 'style.css');
+      if (!fs.existsSync(cssPath)) return 0;
+      const css = fs.readFileSync(cssPath, 'utf8');
+      const m = css.match(/\.toast\s*\{([\s\S]*?)\}/);
+      if (!m) return 0;
+      const block = m[1];
+      return (/white-space\s*:\s*normal/.test(block) && /max-width\s*:/.test(block)) ? 1 : 0;
+    }
+
+    case 'area_signs': {
+      // js/state.js の getAreaExits() で出口案内（label）が定義されているエリア数
+      // （かつ js/render.js で getAreaExits が描画に参照されていること）
+      const statePath = path.join(ROOT, 'js', 'state.js');
+      const renderPath = path.join(ROOT, 'js', 'render.js');
+      if (!fs.existsSync(statePath) || !fs.existsSync(renderPath)) return 0;
+      const stateCode = fs.readFileSync(statePath, 'utf8');
+      const renderCode = fs.readFileSync(renderPath, 'utf8');
+      if (!/getAreaExits\s*\(/.test(renderCode)) return 0;
+      const fnMatch = stateCode.match(/function\s+getAreaExits\s*\([\s\S]*?\n\}/);
+      if (!fnMatch) return 0;
+      const areas = new Set();
+      for (const m of fnMatch[0].matchAll(/if\s*\(\s*area\s*===\s*['"]([a-z0-9_]+)['"]\s*\)/g)) {
+        areas.add(m[1]);
+      }
+      return areas.size;
+    }
+
+    case 'evolving_creatures': {
+      // 交配・形質継承が実装されている生き物の種類（作物: js/varieties.js / 動物: ANIMAL_TRAIT_RANGES等）
+      let count = 0;
+      const varPath = path.join(ROOT, 'js', 'varieties.js');
+      if (fs.existsSync(varPath) && GD.TRAIT_RANGES && Object.keys(GD.TRAIT_RANGES).length > 0) {
+        const varCode = fs.readFileSync(varPath, 'utf8');
+        if (/function\s+breed\s*\(/.test(varCode)) count++;
+      }
+      if (GD.ANIMAL_TRAIT_RANGES && Object.keys(GD.ANIMAL_TRAIT_RANGES).length > 0) {
+        count++;
+      } else if (Object.values(GD.ANIMALS || {}).some(a => a && a.traits && Object.keys(a.traits).length > 0)) {
+        count++;
+      }
+      return count;
+    }
+
+    case 'animal_traits': {
+      // GameData.ANIMAL_TRAIT_RANGES または ANIMALS[*].traits の項目数（未実装なら 0）
+      if (GD.ANIMAL_TRAIT_RANGES && typeof GD.ANIMAL_TRAIT_RANGES === 'object') {
+        return Object.keys(GD.ANIMAL_TRAIT_RANGES).length;
+      }
+      const traitKeys = new Set();
+      Object.values(GD.ANIMALS || {}).forEach(a => {
+        if (a && a.traits && typeof a.traits === 'object') {
+          Object.keys(a.traits).forEach(k => traitKeys.add(k));
+        }
+      });
+      return traitKeys.size;
+    }
+
+    case 'facility_kinds': {
+      // 鉱山・温泉・養殖池・釣り・料理・クラフト・開拓・お祭りの実装済み数（最大8種）
+      let count = 0;
+      if ((GD.MINE_MAX_FLOOR || 0) > 0) count++;                                         // 鉱山
+      if (GD.PROJECTS && GD.PROJECTS.hotspring) count++;                                 // 温泉
+      if (GD.PROJECTS && GD.PROJECTS.fish_pond) count++;                                 // 養殖池
+      if (items.some(it => it && it.category === 'fish')) count++;                       // 釣り
+      if (Array.isArray(GD.RECIPES) && GD.RECIPES.length > 0) count++;                   // 料理
+      if (GD.CRAFTS && Object.keys(GD.CRAFTS).length > 0) count++;                       // クラフト
+      if (GD.PROJECTS && Object.keys(GD.PROJECTS).length > 0) count++;                   // 開拓
+      if (Array.isArray(GD.FESTIVALS_BY_SEASON) && GD.FESTIVALS_BY_SEASON.length > 0) count++; // お祭り
+      return count;
+    }
+
     default:
       throw new Error(`未対応のメトリクスIDです: "${metricId}"`);
   }
