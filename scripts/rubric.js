@@ -62,18 +62,17 @@ function measureMetric(metricId, GD) {
     }
 
     case 'season_exclusive_min': {
-      // 季節限定の作物・魚・お祭りの数を季節ごとに数え、その最小値
+      // お祭りを除き、その季節限定の作物・魚/アイテム（seasons.length === 1）の数を季節ごとに数え、その最小値
       const seasonCount = Array.isArray(GD.SEASONS) ? GD.SEASONS.length : 4;
       const counts = [];
       for (let s = 0; s < seasonCount; s++) {
         const exclusiveCrops = crops.filter(
           c => Array.isArray(c.seasons) && c.seasons.length === 1 && c.seasons[0] === s
         ).length;
-        const exclusiveFish = items.filter(
-          it => it.category === 'fish' && Array.isArray(it.seasons) && it.seasons.length === 1 && it.seasons[0] === s
+        const exclusiveItems = items.filter(
+          it => Array.isArray(it.seasons) && it.seasons.length === 1 && it.seasons[0] === s
         ).length;
-        const hasFestival = Array.isArray(GD.FESTIVALS_BY_SEASON) && GD.FESTIVALS_BY_SEASON[s] ? 1 : 0;
-        counts.push(exclusiveCrops + exclusiveFish + hasFestival);
+        counts.push(exclusiveCrops + exclusiveItems);
       }
       return counts.length > 0 ? Math.min(...counts) : 0;
     }
