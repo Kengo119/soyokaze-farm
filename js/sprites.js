@@ -1177,29 +1177,83 @@ window.Sprites = (function () {
     };
   }
 
-  function makeHslRamp(col) {
-    const h = ((Math.round(col.h) % 360) + 360) % 360;
-    const s = Math.max(15, Math.min(96, Math.round(col.s)));
-    const l = Math.max(20, Math.min(82, Math.round(col.l)));
-    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+  // 既存9作物の HD-2D 5階調パレット（案B：最寄り2パレット補間用）
+  const EXISTING_FRUIT_PALETTES = [
+    { id: 'turnip',     h: 288, out: '#472245', dark: '#a955c7', mid: '#c472e0', hi: '#e4b3f7', spec: '#ffffff' },
+    { id: 'potato',     h: 33,  out: '#4a2b14', dark: '#a66e2e', mid: '#c98e46', hi: '#ebb973', spec: '#fff1cc' },
+    { id: 'strawberry', h: 358, out: '#5e1418', dark: '#bd2229', mid: '#e03138', hi: '#ff8588', spec: '#ffe899' },
+    { id: 'tomato',     h: 4,   out: '#5c1414', dark: '#bd241d', mid: '#e03128', hi: '#ff9c8f', spec: '#ffd6cc' },
+    { id: 'corn',       h: 42,  out: '#78480d', dark: '#c97b12', mid: '#eda024', hi: '#ffe052', spec: '#fff8b8' },
+    { id: 'melon',      h: 94,  out: '#2e4a14', dark: '#5a962b', mid: '#7dc442', hi: '#9ee05a', spec: '#edffc4' },
+    { id: 'pumpkin',    h: 22,  out: '#4f1e0a', dark: '#a83c0c', mid: '#d95814', hi: '#f79538', spec: '#ffba61' },
+    { id: 'yam',        h: 285, out: '#361347', dark: '#6d2287', mid: '#8b32a8', hi: '#c575e0', spec: '#ebd0f5' },
+    { id: 'winterherb', h: 202, out: '#163850', dark: '#226c9e', mid: '#2d8cc4', hi: '#6dc8f2', spec: '#e8f9ff' }
+  ];
+
+  const EXISTING_LEAF_PALETTES = [
+    { id: 'warm',  h: 90,  out: '#233b11', dark: '#477320', mid: '#62942c', hi: '#9ee05a', spec: '#c7f285' },
+    { id: 'fresh', h: 112, out: '#1c4019', dark: '#337d2d', mid: '#49a33b', hi: '#85d663', spec: '#b6f086' },
+    { id: 'deep',  h: 118, out: '#1a3d18', dark: '#2d7a2b', mid: '#398732', hi: '#64ba4c', spec: '#9ee05a' },
+    { id: 'frost', h: 162, out: '#163850', dark: '#1e635a', mid: '#2d8a78', hi: '#6dc8b4', spec: '#c6f2e8' }
+  ];
+
+  function hexToRgb(hx) {
+    return [parseInt(hx.slice(1, 3), 16), parseInt(hx.slice(3, 5), 16), parseInt(hx.slice(5, 7), 16)];
+  }
+  function rgbToHex(r, g, b) {
+    const cl = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return `#${cl(r)}${cl(g)}${cl(b)}`;
+  }
+  function mixHex(a, b, t) {
+    const ra = hexToRgb(a), rb = hexToRgb(b);
+    return rgbToHex(ra[0] + (rb[0] - ra[0]) * t, ra[1] + (rb[1] - ra[1]) * t, ra[2] + (rb[2] - ra[2]) * t);
+  }
+  function hueDistance(a, b) {
+    return Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  }
+
+  // 案B：既存パレットから最寄り2組を選び、色相距離＋明度差で滑らかに補間
+  function pickBlendedPalette(palettes, col) {
+    const targetH = ((Number(col && col.h) || 0) % 360 + 360) % 360;
+    const targetL = Number.isFinite(Number(col && col.l)) ? Number(col.l) : 50;
+    const ranked = palettes
+      .map(p => ({ p, d: hueDistance(targetH, p.h) }))
+      .sort((a, b) => a.d - b.d);
+    const p1 = ranked[0].p;
+    const p2 = ranked[1] ? ranked[1].p : p1;
+    const denom = Math.max(1, ranked[0].d + (ranked[1] ? ranked[1].d : 1));
+    const t = Math.max(0, Math.min(0.48, ranked[0].d / denom));
+    // 明度差を既存パレットの dark/hi 範囲内でごく控えめ（±12%）に反映し同系品種の微差を保つ
+    const lBias = Math.max(-0.12, Math.min(0.12, (targetL - 52) / 140));
+    const blendKey = (k, darkK, hiK) => {
+      const base = mixHex(p1[k], p2[k], t);
+      if (lBias > 0.01 && hiK) return mixHex(base, mixHex(p1[hiK], p2[hiK], t), lBias);
+      if (lBias < -0.01 && darkK) return mixHex(base, mixHex(p1[darkK], p2[darkK], t), -lBias);
+      return base;
+    };
     return {
-      out:  `hsl(${h}, ${cl(s * 0.85, 18, 85)}%, ${cl(l - 24, 14, 34)}%)`,
-      dark: `hsl(${h}, ${cl(s * 0.95, 20, 92)}%, ${cl(l - 11, 20, 58)}%)`,
-      mid:  `hsl(${h}, ${s}%, ${l}%)`,
-      hi:   `hsl(${h}, ${cl(s * 0.92, 22, 95)}%, ${cl(l + 15, 42, 86)}%)`,
-      spec: `hsl(${h}, ${cl(s * 0.75, 20, 90)}%, ${cl(l + 28, 68, 96)}%)`
+      out:  mixHex(p1.out, p2.out, t),
+      dark: blendKey('dark', 'out', 'mid'),
+      mid:  blendKey('mid', 'dark', 'hi'),
+      hi:   blendKey('hi', 'mid', 'spec'),
+      spec: mixHex(p1.spec, p2.spec, t)
     };
   }
 
+  function isInitialVariety(cropId, variety) {
+    if (!variety || !variety.id) return true;
+    return variety.generation === 0 || variety.id === `${cropId}_v0`;
+  }
+
   function createVarietyCropSprite(cropId, stage, variety) {
-    if (!variety || !window.Varieties || !window.Varieties.describeLook) {
+    if (isInitialVariety(cropId, variety) || !window.Varieties || !window.Varieties.describeLook) {
       return createCropSprite(cropId, stage);
     }
     const look = window.Varieties.describeLook(variety, cropId);
     const seed = hashVarietySeed(`${variety.id}:${cropId}`);
     const rng = makeSeededRng(seed);
-    const leaf = makeHslRamp(look.leafColor || { h: 116, s: 55, l: 42 });
-    const fruit = makeHslRamp(look.fruitColor || { h: 315, s: 65, l: 55 });
+    const leaf = pickBlendedPalette(EXISTING_LEAF_PALETTES, look.leafColor || { h: 112, s: 55, l: 42 });
+    const fruit = pickBlendedPalette(EXISTING_FRUIT_PALETTES, look.fruitColor || { h: 288, s: 65, l: 55 });
     const stemLift = Math.max(-3, Math.min(4, Math.round((look.stemHeight - 1.0) * 7)));
     const fruitCount = Math.max(1, Math.min(5, Math.round(look.fruitCount || 1)));
     const jx = () => Math.round((rng() - 0.5) * 2);
@@ -4111,8 +4165,9 @@ window.Sprites = (function () {
   });
 
   const varietyCropCache = new Map();
+  const varietyIconUrlCache = new Map();
   lib.getCropSprite = function (cropId, stage, variety = null) {
-    if (!variety || !variety.id || !window.Varieties) {
+    if (isInitialVariety(cropId, variety) || !window.Varieties) {
       return lib.crops[cropId] ? lib.crops[cropId][stage] : null;
     }
     const key = `${cropId}:${stage}:${variety.id}`;
@@ -4120,6 +4175,28 @@ window.Sprites = (function () {
       varietyCropCache.set(key, createVarietyCropSprite(cropId, stage, variety));
     }
     return varietyCropCache.get(key);
+  };
+
+  lib.varietyCropIconUrl = function (cropId, variety = null) {
+    const spr = lib.getCropSprite(cropId, 3, variety);
+    if (!spr) return '';
+    const key = isInitialVariety(cropId, variety) ? `${cropId}:v0` : `${cropId}:${variety.id}`;
+    if (!varietyIconUrlCache.has(key)) {
+      varietyIconUrlCache.set(key, spr.toDataURL());
+    }
+    return varietyIconUrlCache.get(key);
+  };
+
+  lib.getVarietyPalette = function (cropId, variety) {
+    if (isInitialVariety(cropId, variety) || !window.Varieties || !window.Varieties.describeLook) {
+      const f = EXISTING_FRUIT_PALETTES.find(p => p.id === cropId) || EXISTING_FRUIT_PALETTES[0];
+      return { fruit: f, leaf: EXISTING_LEAF_PALETTES[1] };
+    }
+    const look = window.Varieties.describeLook(variety, cropId);
+    return {
+      fruit: pickBlendedPalette(EXISTING_FRUIT_PALETTES, look.fruitColor || { h: 288, s: 65, l: 55 }),
+      leaf: pickBlendedPalette(EXISTING_LEAF_PALETTES, look.leafColor || { h: 112, s: 55, l: 42 })
+    };
   };
 
   lib.cropIconUrl = function (cropId) {
