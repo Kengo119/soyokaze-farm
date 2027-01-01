@@ -28,16 +28,18 @@ function measureMetric(metricId, GD) {
 
   switch (metricId) {
     case 'daily_quests': {
-      // GameData にデイリークエスト配列があればその件数。
-      // 未定義の場合は js/state.js の generateDailyQuest()（単一オブジェクト state.dailyQuest を1日1件生成）を検出して 1 件と数える。
-      if (Array.isArray(GD.DAILY_QUESTS)) return GD.DAILY_QUESTS.length;
-      if (Array.isArray(GD.QUESTS)) return GD.QUESTS.length;
+      // 1日に掲示板で受けられるデイリークエスト数を実装から計測する
+      // （js/state.js の generateDailyQuest() が単一オブジェクト state.dailyQuest を生成し、
+      //   js/modals.js の openBoardModal() がそれを表示・納品する設計 = 1日1件。
+      //   ゲーム本体が参照していない GameData.DAILY_QUESTS 等は数えない）
       const statePath = path.join(ROOT, 'js', 'state.js');
-      if (fs.existsSync(statePath)) {
-        const stateCode = fs.readFileSync(statePath, 'utf8');
-        if (/function\s+generateDailyQuest\s*\(/.test(stateCode)) return 1;
-      }
-      return 0;
+      const modalsPath = path.join(ROOT, 'js', 'modals.js');
+      if (!fs.existsSync(statePath) || !fs.existsSync(modalsPath)) return 0;
+      const stateCode = fs.readFileSync(statePath, 'utf8');
+      const modalsCode = fs.readFileSync(modalsPath, 'utf8');
+      const hasGenerator = /function\s+generateDailyQuest\s*\(/.test(stateCode);
+      const boardReadsDailyQuest = /function\s+openBoardModal\s*\([\s\S]*?state\.dailyQuest\b/.test(modalsCode);
+      return (hasGenerator && boardReadsDailyQuest) ? 1 : 0;
     }
 
     case 'daily_services': {
