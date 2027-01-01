@@ -950,6 +950,16 @@ const breedLabState = { cropId: 'turnip', parentA: '', parentB: '', lastChildId:
 
 function renderVarietySwatchHtml(v) {
   if (!v || !window.Varieties) return '<div style="width:32px;height:32px;">🌱</div>';
+  if (window.Sprites && typeof window.Sprites.varietyCropIconUrl === 'function') {
+    const url = window.Sprites.varietyCropIconUrl(v.cropId, v);
+    if (url) {
+      return `
+        <div style="width:34px;height:34px;border-radius:8px;background:#f3f8e8;border:1.5px solid #a3c27a;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <img src="${url}" alt="${v.name || v.cropId}" style="width:32px;height:32px;image-rendering:pixelated;display:block;" />
+        </div>
+      `;
+    }
+  }
   const look = window.Varieties.describeLook(v);
   const hPx = Math.max(10, Math.min(22, Math.round(look.stemHeight * 14)));
   const dots = [];
