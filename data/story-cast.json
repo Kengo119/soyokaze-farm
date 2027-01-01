@@ -1,0 +1,12 @@
+{
+  "note": "物語に登場する人物の台帳。エージェントは story-only の人物だけ追加できる。resident は人間が追加する。",
+  "cast": [
+    { "id": "goran", "name": "ゴラン", "kind": "resident", "role": "開拓" },
+    { "id": "chen", "name": "チェン", "kind": "resident", "role": "行商" },
+    { "id": "mirabelle", "name": "ミラ", "kind": "resident", "role": "動物" },
+    { "id": "lily", "name": "リリィ", "kind": "resident", "role": "釣り" },
+    { "id": "lilia", "name": "リリア", "kind": "resident", "role": "薬草・お茶" },
+    { "id": "ren", "name": "レン", "kind": "resident", "role": "鍛冶" },
+    { "id": "koharu", "name": "こはる", "kind": "story-only", "role": "はじまりの海岸で貝をひろう島の子ども" }
+  ]
+}
