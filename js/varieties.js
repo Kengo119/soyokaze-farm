@@ -25,6 +25,7 @@
   };
 
   const TRAIT_KEYS = ['days', 'yield', 'sweetness', 'coldRes', 'heatRes', 'pestRes', 'shelfLife'];
+  const MAX_VARIETIES_PER_CROP = 12;
 
   function getTraitRanges() {
     return (GameData && GameData.TRAIT_RANGES) ? GameData.TRAIT_RANGES : FALLBACK_RANGES;
@@ -63,11 +64,13 @@
 
   function cloneVariety(v) {
     if (!v || typeof v !== 'object') return null;
+    const by = Number(v.bornYear);
     return {
       id: String(v.id),
       cropId: String(v.cropId),
       name: String(v.name || v.id),
       generation: Math.max(0, Math.floor(Number(v.generation) || 0)),
+      bornYear: (Number.isFinite(by) && by >= 1) ? Math.floor(by) : null,
       parents: Array.isArray(v.parents) && v.parents.length === 2 ? [String(v.parents[0]), String(v.parents[1])] : null,
       baseHue: Number.isFinite(Number(v.baseHue)) ? ((Number(v.baseHue) % 360) + 360) % 360 : 120,
       traits: clampTraits(v.traits)
@@ -101,11 +104,13 @@
     const initDefs = (GameData && GameData.INITIAL_VARIETIES) ? GameData.INITIAL_VARIETIES : {};
     const cropId = (raw.cropId && initDefs[raw.cropId]) ? raw.cropId : fallbackCropId;
     const base = initDefs[cropId] || null;
+    const by = Number(raw.bornYear);
     return {
       id: String(raw.id),
       cropId,
       name: String(raw.name || (base ? base.name : raw.id)),
       generation: Math.max(0, Math.floor(Number(raw.generation) || 0)),
+      bornYear: (Number.isFinite(by) && by >= 1) ? Math.floor(by) : null,
       parents: Array.isArray(raw.parents) && raw.parents.length === 2 ? [String(raw.parents[0]), String(raw.parents[1])] : null,
       baseHue: Number.isFinite(Number(raw.baseHue)) ? ((Number(raw.baseHue) % 360) + 360) % 360 : (base ? base.baseHue : 120),
       traits: clampTraits(raw.traits, base ? base.traits : null)
@@ -178,11 +183,16 @@
     const seq = options.id || `${cropId}_g${gen}_${Math.floor(rng() * 1e6).toString(36)}`;
     const name = options.name || generateVarietyName(cropId, childTraits, gen);
 
+    const bornYear = (Number.isFinite(Number(options.bornYear)) && Number(options.bornYear) >= 1)
+      ? Math.floor(Number(options.bornYear))
+      : null;
+
     return {
       id: String(seq),
       cropId: String(cropId),
       name: String(name),
       generation: gen,
+      bornYear,
       parents: [String(parentA.id), String(parentB.id)],
       baseHue: Math.round(baseHue),
       traits: childTraits
@@ -257,6 +267,7 @@
 
   return {
     TRAIT_KEYS,
+    MAX_VARIETIES_PER_CROP,
     getTraitRanges,
     clampTrait,
     clampTraits,

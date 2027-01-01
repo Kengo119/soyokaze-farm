@@ -995,12 +995,15 @@ function renderBreedingLab(sub, list) {
   if (!cropVars.some(v => v.id === breedLabState.parentA)) breedLabState.parentA = cropVars[0].id;
   if (!cropVars.some(v => v.id === breedLabState.parentB)) breedLabState.parentB = (cropVars[1] || cropVars[0]).id;
 
+  const maxPerCrop = window.Varieties.MAX_VARIETIES_PER_CROP || 12;
+  const atCap = cropVars.length >= maxPerCrop;
   const pA = state.varieties[breedLabState.parentA] || cropVars[0];
   const pB = state.varieties[breedLabState.parentB] || cropVars[0];
   const seedA = state.varietySeeds[pA.id] || 0;
   const seedB = state.varietySeeds[pB.id] || 0;
   const sameParent = pA.id === pB.id;
-  const canBreed = sameParent ? seedA >= 2 : (seedA >= 1 && seedB >= 1);
+  const hasSeeds = sameParent ? seedA >= 2 : (seedA >= 1 && seedB >= 1);
+  const canBreed = !atCap && hasSeeds;
 
   // 1. 交配パネル（作物＆親2品種選択＋期待値の目安表示）
   const est = window.Varieties.estimateBreedRange(pA, pB);
@@ -1016,11 +1019,12 @@ function renderBreedingLab(sub, list) {
   card.style.cssText = 'background:#ecfdf5;border:2px solid #10b981;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;';
   card.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-      <strong style="font-size:13px;color:#065f46;">🧬 交配ラボ（自宅・工房）</strong>
+      <strong style="font-size:13px;color:#065f46;">🧬 交配ラボ（${cropVars.length}/${maxPerCrop}品種）</strong>
       <select id="breedCropSel" style="padding:4px 8px;border-radius:6px;border:1.5px solid #10b981;background:#fff;font-weight:700;font-size:12px;">
         ${D.CROP_IDS.map(cid => `<option value="${cid}" ${cid === cropId ? 'selected' : ''}>${D.CROPS[cid].name}</option>`).join('')}
       </select>
     </div>
+    ${atCap ? `<div style="background:#fee2e2;border:1.5px solid #ef4444;border-radius:8px;padding:6px 8px;font-size:11px;color:#991b1b;font-weight:700;">⚠️ ${D.CROPS[cropId].name}の品種が上限（${maxPerCrop}品種）です！下の品種一覧から不要な品種を「手放す」と新しく交配できます。</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
       <div>
         <div style="font-size:10.5px;font-weight:700;color:#047857;margin-bottom:2px;">親品種 A（🌱${seedA}）</div>
@@ -1040,7 +1044,7 @@ function renderBreedingLab(sub, list) {
       <div style="display:flex;flex-wrap:wrap;gap:4px;">${estPills}</div>
     </div>
     <button id="doBreedBtn" class="primary-btn" type="button" ${canBreed ? '' : 'disabled style="opacity:0.55;"'}>
-      ${canBreed ? '🧬 交配する（親の種 各1個 → 新品種誕生！）' : '🌱 親の種が足りないよ（畑で収穫すると種が手に入る！）'}
+      ${atCap ? `⚠️ 上限（${maxPerCrop}品種）のため不要な品種を手放そう` : hasSeeds ? '🧬 交配する（親の種 各1個 → 新品種誕生！）' : '🌱 親の種が足りないよ（畑で収穫すると種が手に入る！）'}
     </button>
   `;
   card.querySelector('#breedCropSel').addEventListener('change', e => {
@@ -1061,6 +1065,7 @@ function renderBreedingLab(sub, list) {
   const doBtn = card.querySelector('#doBreedBtn');
   if (doBtn && canBreed) {
     doBtn.addEventListener('click', () => {
+      if (cropVars.length >= maxPerCrop) return;
       if (sameParent) {
         if ((state.varietySeeds[pA.id] || 0) < 2) return;
         state.varietySeeds[pA.id] -= 2;
@@ -1069,14 +1074,14 @@ function renderBreedingLab(sub, list) {
         state.varietySeeds[pA.id] -= 1;
         state.varietySeeds[pB.id] -= 1;
       }
-      const child = window.Varieties.breed(pA, pB);
+      const child = window.Varieties.breed(pA, pB, { bornYear: state.year || 1 });
       state.varieties[child.id] = child;
       state.varietySeeds[child.id] = (state.varietySeeds[child.id] || 0) + 1;
       breedLabState.lastChildId = child.id;
       SoundFX.fanfare();
       saveState();
       updateHUD();
-      showToast(`🧬 新品種「${child.name}」が誕生！図鑑に登録されたよ！`);
+      showToast(`🧬 第${child.bornYear}年・新品種「${child.name}」が誕生！図鑑に登録されたよ！`);
       renderCraftContent();
     });
   }
@@ -1087,6 +1092,7 @@ function renderBreedingLab(sub, list) {
     const ch = state.varieties[breedLabState.lastChildId];
     const ct = ch.traits;
     const isAct = state.activeVariety[ch.cropId] === ch.id;
+    const yrTag = ch.bornYear ? `（第${ch.bornYear}年誕生）` : '';
     const resCard = document.createElement('div');
     resCard.className = 'item-row';
     resCard.style.cssText = 'background:#fef3c7;border-color:#f59e0b;';
@@ -1094,7 +1100,7 @@ function renderBreedingLab(sub, list) {
       <div class="item-info">
         ${renderVarietySwatchHtml(ch)}
         <div>
-          <div class="item-title">✨ 誕生！${ch.name}</div>
+          <div class="item-title">✨ 誕生！${ch.name} <span style="font-size:10px;color:#b45309;">${yrTag}</span></div>
           <div class="item-meta">日数:${ct.days}日 収量:${ct.yield}個 甘味:${ct.sweetness} 耐寒:${ct.coldRes} 耐暑:${ct.heatRes} 耐病:${ct.pestRes} 日持:${ct.shelfLife}日</div>
         </div>
       </div>
@@ -1114,15 +1120,17 @@ function renderBreedingLab(sub, list) {
     list.appendChild(resCard);
   }
 
-  // 3. この作物の登録品種一覧＆植付品種（activeVariety）の切替
+  // 3. この作物の登録品種一覧＆植付品種（activeVariety）の切替・不要品種の手放し
   const head = document.createElement('div');
   head.style.cssText = 'font-size:11.5px;font-weight:800;color:#5a3317;margin-top:4px;';
-  head.textContent = `🌾 ${D.CROPS[cropId].name}の品種一覧（種まきに使う品種を選択）`;
+  head.textContent = `🌾 ${D.CROPS[cropId].name}の品種一覧（${cropVars.length}/${maxPerCrop}品種・種まき品種を選択／不要品種を手放す）`;
   list.appendChild(head);
 
   cropVars.forEach(v => {
     const t = v.traits;
     const isAct = state.activeVariety[cropId] === v.id;
+    const canRelease = v.generation > 0 && !isAct;
+    const yrTxt = v.bornYear ? `第${v.bornYear}年・` : (v.generation === 0 ? '在来・' : '');
     const row = document.createElement('div');
     row.className = 'item-row';
     if (isAct) row.style.cssText = 'background:#fffbeb;border-color:#d97706;';
@@ -1130,12 +1138,13 @@ function renderBreedingLab(sub, list) {
       <div class="item-info">
         ${renderVarietySwatchHtml(v)}
         <div>
-          <div class="item-title">${v.name} <span style="font-size:10px;color:#78441e;">(G${v.generation}・🌱${state.varietySeeds[v.id] || 0})</span></div>
+          <div class="item-title">${v.name} <span style="font-size:10px;color:#78441e;">(${yrTxt}G${v.generation}・🌱${state.varietySeeds[v.id] || 0})</span></div>
           <div class="item-meta">日数:${t.days}日 / 収量:${t.yield} / 甘:${t.sweetness} / 寒:${t.coldRes} / 暑:${t.heatRes} / 病:${t.pestRes} / 持:${t.shelfLife}日</div>
         </div>
       </div>
-      <div class="item-actions">
+      <div class="item-actions" style="display:flex;gap:4px;align-items:center;">
         ${isAct ? '<span class="upgrade-done">植付中</span>' : '<button class="mini-btn useVarBtn" type="button">選択</button>'}
+        ${canRelease ? '<button class="mini-btn releaseVarBtn" type="button" style="background:#fee2e2;color:#991b1b;border-color:#f87171;">手放す</button>' : ''}
       </div>
     `;
     const uBtn = row.querySelector('.useVarBtn');
@@ -1144,6 +1153,19 @@ function renderBreedingLab(sub, list) {
         state.activeVariety[cropId] = v.id;
         SoundFX.click(); saveState();
         showToast(`🌱 ${D.CROPS[cropId].name}の植付品種を「${v.name}」に変更！`);
+        renderCraftContent();
+      });
+    }
+    const rBtn = row.querySelector('.releaseVarBtn');
+    if (rBtn) {
+      rBtn.addEventListener('click', () => {
+        delete state.varieties[v.id];
+        if (state.varietySeeds) delete state.varietySeeds[v.id];
+        if (breedLabState.lastChildId === v.id) breedLabState.lastChildId = null;
+        if (breedLabState.parentA === v.id) breedLabState.parentA = '';
+        if (breedLabState.parentB === v.id) breedLabState.parentB = '';
+        SoundFX.click(); saveState(); updateHUD();
+        showToast(`🌿 品種「${v.name}」を手放しました`);
         renderCraftContent();
       });
     }
@@ -2860,8 +2882,10 @@ function renderBookContent() {
       if (Array.isArray(v.parents) && v.parents.length === 2) {
         const p1 = state.varieties[v.parents[0]];
         const p2 = state.varieties[v.parents[1]];
-        parentNote = `親: ${(p1 ? p1.name : v.parents[0])} × ${(p2 ? p2.name : v.parents[1])}`;
+        const yrPrefix = v.bornYear ? `第${v.bornYear}年誕生・` : '交配誕生・';
+        parentNote = `${yrPrefix}親: ${(p1 ? p1.name : v.parents[0])} × ${(p2 ? p2.name : v.parents[1])}`;
       }
+      const canRelease = v.generation > 0 && !isAct;
       const row = document.createElement('div');
       row.className = 'item-row';
       if (v.generation > 0) row.style.cssText = 'background:#f0fdf4;border-color:#34d399;';
@@ -2869,13 +2893,14 @@ function renderBookContent() {
         <div class="item-info">
           ${renderVarietySwatchHtml(v)}
           <div>
-            <div class="item-title">${v.name} <span style="font-size:10px;color:#047857;">[${cropDef.name} / G${v.generation}]</span></div>
+            <div class="item-title">${v.name} <span style="font-size:10px;color:#047857;">[${cropDef.name} / ${v.bornYear ? `第${v.bornYear}年・` : ''}G${v.generation}]</span></div>
             <div class="item-meta">日数:${t.days}日 収量:${t.yield} 甘:${t.sweetness} 寒:${t.coldRes} 暑:${t.heatRes} 病:${t.pestRes} 持:${t.shelfLife}日</div>
             <div class="item-meta" style="font-size:10px;color:#78441e;">${parentNote} ・ 種:🌱${seedCnt}</div>
           </div>
         </div>
-        <div class="item-actions">
+        <div class="item-actions" style="display:flex;gap:4px;align-items:center;">
           ${isAct ? '<span class="upgrade-done">植付中</span>' : '<button class="mini-btn setBookVarBtn" type="button">使う</button>'}
+          ${canRelease ? '<button class="mini-btn relBookVarBtn" type="button" style="background:#fee2e2;color:#991b1b;border-color:#f87171;">手放す</button>' : ''}
         </div>
       `;
       const btn = row.querySelector('.setBookVarBtn');
@@ -2884,6 +2909,16 @@ function renderBookContent() {
           state.activeVariety[v.cropId] = v.id;
           SoundFX.click(); saveState();
           showToast(`🌱 ${cropDef.name}の植付品種を「${v.name}」に変更！`);
+          renderBookContent();
+        });
+      }
+      const rBtn = row.querySelector('.relBookVarBtn');
+      if (rBtn) {
+        rBtn.addEventListener('click', () => {
+          delete state.varieties[v.id];
+          if (state.varietySeeds) delete state.varietySeeds[v.id];
+          SoundFX.click(); saveState(); updateHUD();
+          showToast(`🌿 品種「${v.name}」を手放しました`);
           renderBookContent();
         });
       }
@@ -3384,22 +3419,29 @@ function runTractorSweep() {
     if (!p || !p.tilled) return;
     if (p.crop) {
       const def = D.CROPS[p.crop.id];
-      if (def && p.crop.age >= def.days) {
+      const cropDays = getPlotCropDays(p);
+      if (def && p.crop.age >= cropDays) {
+        const variety = getPlotVariety(p);
+        const yieldQty = (variety && variety.traits && Number.isFinite(variety.traits.yield)) ? Math.max(1, variety.traits.yield) : 1;
         const q = rollHarvestQuality(p);
         const ik = makeItemKey(def.id, q);
-        state.bag[ik] = (state.bag[ik] || 0) + 1;
+        state.bag[ik] = (state.bag[ik] || 0) + yieldQty;
+        if (variety && variety.id) {
+          if (!state.varietySeeds) state.varietySeeds = {};
+          state.varietySeeds[variety.id] = (state.varietySeeds[variety.id] || 0) + 1;
+        }
         recordDiscovery(def.id);
-        state.stats.harvests = (state.stats.harvests || 0) + 1;
+        state.stats.harvests = (state.stats.harvests || 0) + yieldQty;
         if (q === 3) state.stats.star3 = (state.stats.star3 || 0) + 1;
         if (def.regrow > 0) {
-          p.crop.age = def.days - def.regrow;
+          p.crop.age = Math.max(0, cropDays - def.regrow);
           p.crop.sunPoints = 2;
           p.crop.waterPoints = 1;
         } else {
           p.crop = null;
           p.fertilized = false;
         }
-        harvested++;
+        harvested += yieldQty;
       }
     }
     if (!p.watered) {

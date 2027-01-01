@@ -1189,8 +1189,9 @@ function startSleepSequence(passOut = false) {
           } else if (def) {
             p.crop.sunPoints = (p.crop.sunPoints || 0) + prevWeather.sun;
             if (p.watered) {
+              const cropDays = getPlotCropDays(p);
               p.crop.waterPoints = (p.crop.waterPoints || 0) + 1;
-              if (p.crop.age < def.days) p.crop.age++;
+              if (p.crop.age < cropDays) p.crop.age++;
             }
           }
         }
@@ -1552,7 +1553,8 @@ function updateInfoSuiteBar() {
   Object.values(state.plots || {}).forEach(p => {
     if (p && p.crop) {
       const def = D.CROPS[p.crop.id];
-      if (def && p.crop.age >= def.days) ripeCount++;
+      const cropDays = getPlotCropDays(p);
+      if (def && p.crop.age >= cropDays) ripeCount++;
     }
   });
   if (ripeCount > 0) {
