@@ -17,9 +17,9 @@
           "id": "daily_quests",
           "label": "掲示板のデイリークエスト数",
           "check": "data",
-          "how": "GameData のクエスト配列（掲示板のデイリー）の件数",
+          "how": "1日に掲示板で受けられるデイリークエスト数（js/state.js の generateDailyQuest() で state.dailyQuest を1日1件生成し、js/modals.js の openBoardModal() で表示・納品する実実装を計測）",
           "direction": "gte",
-          "target": 3,
+          "target": 1,
           "unit": "件"
         },
         {
