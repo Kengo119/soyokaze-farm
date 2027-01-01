@@ -19,6 +19,13 @@ function closeAllModals() {
   elFadeCurtain.classList.remove('active');
   isSleeping = false;
   modalOpen = false;
+  if (typeof queueMicrotask === 'function') {
+    queueMicrotask(() => {
+      if (!modalOpen && !onTitleScreen && !storyQueueState && typeof checkStoryProgress === 'function') {
+        checkStoryProgress();
+      }
+    });
+  }
 }
 
 function openDevModal() {
@@ -3813,24 +3820,6 @@ function maybeTriggerOpeningStory() {
   return true;
 }
 
-function isStoryChapterConditionMet(chId) {
-  if (!state) return false;
-  const st = state.story || {};
-  const metCount = Object.keys(st.metVillagers || {}).length;
-  const devDone = Object.values(state.projects || {}).filter(Boolean).length;
-  const bundleDone = Object.values(state.bundleCompleted || {}).filter(Boolean).length;
-  const maxHeart = Math.max(0, ...Object.values(state.hearts || {}).map(h => Math.floor(h || 0)));
-  if (chId === 1) {
-    const shippedOrEarned = getPendingShipGold() > 0 || (state.stats && state.stats.totalEarned > 0);
-    return (state.stats && state.stats.harvests > 0) && shippedOrEarned && metCount >= 1;
-  }
-  if (chId === 2) return !!(state.projects && state.projects.bridge);
-  if (chId === 3) return bundleDone >= 1 || !!(state.projects && state.projects.secret_woods);
-  if (chId === 4) return maxHeart >= 3 || (state.festivalDoneSeason != null && state.festivalDoneSeason >= 0);
-  if (chId === 5) return devDone >= 5;
-  return false;
-}
-
 function checkStoryProgress() {
   if (!state || onTitleScreen || modalOpen) return false;
   if (!state.story) state.story = { openingSeen: true, chapter: 1, completedChapters: {}, metVillagers: {}, revealedFavorites: {}, bannerDismissed: false };
@@ -3839,7 +3828,7 @@ function checkStoryProgress() {
   const curId = state.story.chapter || 1;
   const ch = chapters.find(c => c.id === curId);
   if (!ch || (state.story.completedChapters && state.story.completedChapters[ch.id])) return false;
-  if (!isStoryChapterConditionMet(ch.id)) return false;
+  if (!isStoryChapterConditionMet(ch.id, state)) return false;
 
   if (!state.story.completedChapters) state.story.completedChapters = {};
   state.story.completedChapters[ch.id] = true;
