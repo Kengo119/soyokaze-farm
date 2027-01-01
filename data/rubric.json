@@ -286,6 +286,15 @@
           "direction": "gte",
           "target": 4000,
           "unit": "字"
+        },
+        {
+          "id": "cast_count",
+          "label": "登場人物帳に載っている人物の数",
+          "check": "data",
+          "how": "data/story-cast.json の cast 配列の件数",
+          "direction": "gte",
+          "target": 10,
+          "unit": "人"
         }
       ]
     },

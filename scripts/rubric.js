@@ -291,6 +291,18 @@ function measureMetric(metricId, GD) {
       return total;
     }
 
+    case 'cast_count': {
+      // data/story-cast.json の cast 配列の件数
+      const castPath = path.join(ROOT, 'data', 'story-cast.json');
+      if (!fs.existsSync(castPath)) return 0;
+      try {
+        const parsed = JSON.parse(fs.readFileSync(castPath, 'utf8'));
+        return Array.isArray(parsed && parsed.cast) ? parsed.cast.length : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+
     case 'crop_variety_sprite_coverage': {
       // js/sprites.js に品種別スプライト生成（createVarietyCropSprite / getCropSprite）があり、
       // GameData.CROP_IDS のうち INITIAL_VARIETIES に初期品種が定義されている作物数
