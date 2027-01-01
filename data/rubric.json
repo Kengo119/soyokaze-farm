@@ -26,7 +26,7 @@
           "id": "daily_services",
           "label": "1日1回の住人サービス数",
           "check": "data",
-          "how": "1日1回の特典を持つ住人（チェン・ミラ・リリィ・リリア等）を数える",
+          "how": "js/modals.js で state.dailyServices に登録された1日1回特典を持つ住人（チェン・ミラ・リリィ・リリア等）を数える（同行パッシブ COMPANION_PERKS は除く）",
           "direction": "gte",
           "target": 3,
           "unit": "人"

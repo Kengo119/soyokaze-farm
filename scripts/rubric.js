@@ -41,8 +41,16 @@ function measureMetric(metricId, GD) {
     }
 
     case 'daily_services': {
-      // 1日1回の特典・同行パークを持つ住人数（COMPANION_PERKS 登録数）
-      return Object.keys(GD.COMPANION_PERKS || {}).length;
+      // js/modals.js の renderVillagerWorkPanel 内で state.dailyServices.<flag> = true を持つ
+      // 「1日1回限定の住人サービス」の実装件数を数える（同行パッシブ COMPANION_PERKS とは別）
+      const modalsPath = path.join(ROOT, 'js', 'modals.js');
+      if (!fs.existsSync(modalsPath)) return 0;
+      const modalsCode = fs.readFileSync(modalsPath, 'utf8');
+      const flags = new Set();
+      for (const m of modalsCode.matchAll(/state\.dailyServices\.([a-zA-Z0-9_]+)\s*=\s*true/g)) {
+        flags.add(m[1]);
+      }
+      return flags.size;
     }
 
     case 'unlock_total': {
