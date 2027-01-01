@@ -110,7 +110,7 @@
           "id": "dialog_lines_min",
           "label": "セリフが最少の住人の登録数",
           "check": "data",
-          "how": "住人ごとの雑談・セリフ登録数を数え、その最小値",
+          "how": "住人ごとの固有セリフ数（data.js の lines＋getVillagerDialogue固有分＋heartEvents＋modals.js の仕事中セリフ、重複・共通文除外）の最小値",
           "direction": "gte",
           "target": 6,
           "unit": "本"

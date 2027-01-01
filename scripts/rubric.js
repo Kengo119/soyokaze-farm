@@ -83,9 +83,80 @@ function measureMetric(metricId, GD) {
     }
 
     case 'dialog_lines_min': {
-      // 住人ごとの基本セリフ（lines）登録数の最小値
+      // 住人ごとの固有セリフ登録数の最小値（前後「」除去で重複排除・全住人共通文は除外）
+      // 対象: js/data.js (v.lines + getVillagerDialogue の住人固有分 + v.heartEvents) + js/modals.js (VILLAGER_WORK_LINES)
       if (villagers.length === 0) return 0;
-      return Math.min(...villagers.map(v => (Array.isArray(v.lines) ? v.lines.length : 0)));
+      const norm = s => String(s || '').trim().replace(/^「|」$/g, '').trim();
+
+      // js/modals.js の VILLAGER_WORK_LINES から住人ごとの仕事中あいさつを抽出
+      const workLines = {};
+      const modalsPath = path.join(ROOT, 'js', 'modals.js');
+      if (fs.existsSync(modalsPath)) {
+        const modalsCode = fs.readFileSync(modalsPath, 'utf8');
+        const blockMatch = modalsCode.match(/const\s+VILLAGER_WORK_LINES\s*=\s*\{([\s\S]*?)\};/);
+        if (blockMatch) {
+          for (const m of blockMatch[1].matchAll(/([a-zA-Z0-9_]+)\s*:\s*['"]([^'"]+)['"]/g)) {
+            workLines[m[1]] = norm(m[2]);
+          }
+        }
+      }
+
+      // getVillagerDialogue から各条件で出現するセリフを収集し、全住人共通文（季節・誕生日など）を除外
+      const dialogueByVillager = {};
+      const lineOwners = new Map();
+      const scenarios = [
+        { weather: 'sunny', timeMinutes: 420, hearts: 0, seasonIndex: 0 },  // 朝
+        { weather: 'sunny', timeMinutes: 720, hearts: 0, seasonIndex: 0 },  // 昼
+        { weather: 'sunny', timeMinutes: 1140, hearts: 0, seasonIndex: 0 }, // 夜
+        { weather: 'rainy', timeMinutes: 720, hearts: 0, seasonIndex: 0 },  // 雨
+        { weather: 'sunny', timeMinutes: 720, hearts: 4, seasonIndex: 0 }   // 親密(♥4)
+      ];
+      villagers.forEach(v => {
+        const set = new Set();
+        (v.lines || []).forEach(l => { const n = norm(l); if (n) set.add(n); });
+        if (typeof GD.getVillagerDialogue === 'function') {
+          scenarios.forEach(sc => {
+            for (let day = 1; day <= 12; day++) {
+              // 誕生日共通文を避けつつプール全要素を網羅
+              if (v.birthday && v.birthday.season === sc.seasonIndex && v.birthday.day === day) continue;
+              const mockState = {
+                day,
+                seasonIndex: sc.seasonIndex,
+                weather: sc.weather,
+                timeMinutes: sc.timeMinutes,
+                hearts: { [v.id]: sc.hearts }
+              };
+              const n = norm(GD.getVillagerDialogue(v, mockState));
+              if (n) set.add(n);
+            }
+          });
+        }
+        dialogueByVillager[v.id] = set;
+        set.forEach(line => {
+          if (!lineOwners.has(line)) lineOwners.set(line, new Set());
+          lineOwners.get(line).add(v.id);
+        });
+      });
+
+      const counts = villagers.map(v => {
+        const uniqueOwn = new Set();
+        // 住人固有セリフのみ採用（複数住人で同一文面の共通セリフは除外）
+        dialogueByVillager[v.id].forEach(line => {
+          if (lineOwners.get(line).size === 1) uniqueOwn.add(line);
+        });
+        // ハートイベント固有セリフ（js/data.js v.heartEvents）
+        if (v.heartEvents && typeof v.heartEvents === 'object') {
+          Object.values(v.heartEvents).forEach(ev => {
+            const n = norm(ev && ev.text);
+            if (n) uniqueOwn.add(n);
+          });
+        }
+        // 仕事中あいさつ（js/modals.js VILLAGER_WORK_LINES）
+        if (workLines[v.id]) uniqueOwn.add(workLines[v.id]);
+        return uniqueOwn.size;
+      });
+
+      return Math.min(...counts);
     }
 
     case 'reachable_hours': {
