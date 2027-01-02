@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soyokaze-island-v57';
+const CACHE_NAME = 'soyokaze-island-v58';
 const ASSETS = [
   './',
   './index.html',

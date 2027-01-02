@@ -192,11 +192,6 @@ function rebuildMap(projects = (typeof state !== 'undefined' && state && state.p
     staticMap[12][13] = 'water'; staticMap[12][14] = 'water';
     staticMap[13][13] = 'water'; staticMap[13][14] = 'water';
 
-    // 西の精霊の祠（1,7..8）＆ 精霊の泉（1,9）
-    staticMap[7][1] = 'shrine';
-    staticMap[8][1] = 'shrine';
-    staticMap[9][1] = 'water';
-
     // 未拡張の畑エリアの岩（projects.field で撤去）
     if (!projects.field) {
       [[3, 17], [5, 18], [7, 17], [9, 18], [11, 17], [4, 19], [8, 19], [10, 19]].forEach(([x, y]) => {
