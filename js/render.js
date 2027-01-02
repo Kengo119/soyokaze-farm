@@ -846,15 +846,6 @@ function render() {
       }
     });
     drawables.push({ sortY: 8 * TILE, draw: () => drawSpr(Sprites.well, 14 * TILE, 7 * TILE - 4) });
-    // Mystical Forest Spirit Shrine (x=1, y=7..8)
-    drawables.push({
-      sortY: 9 * TILE,
-      draw: () => {
-        const spr = Sprites.shrine[shrineFrame];
-        if (spr && spr._ext) drawSpr(spr, 1.0 * TILE, 9 * TILE - spr._lh);
-        else drawSpr(spr, 1.0 * TILE, 7 * TILE);
-      }
-    });
     // Display owned Artisan Machines beside Shipping Bin (x=5, y=2)
     const ownedMachineTypes = ['mayo', 'cheese', 'jar'].filter(m => (state.machines && state.machines[m] > 0));
     ownedMachineTypes.forEach((mType, idx) => {
